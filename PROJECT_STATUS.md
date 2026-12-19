@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-갱신: 2026-12-20 · 버전 0.3.0 · 브랜치 `master`(후보: 로컬 `v0.3.1-candidate`, 인수인계 [`NEXT.md`](NEXT.md)) · 태그 `v0.3.0` (안정 기준선 `v0.2.0`)
+갱신: 2026-12-20 · 버전 0.3.1 · 브랜치 `master` · 태그 `v0.3.1` (v0.3.0 이하는 로그인 우회가 있어 사용하지 않음)
 
 ## 개발 진행도
 
@@ -13,12 +13,14 @@
 | 05 | Security Assurance & Trust Center | Completed — limitations documented |
 | 06 | Stable Baseline Release (v0.2.0) | Completed (v0.2.0) — limitations documented |
 | 07-A | Technical Accuracy & Visualization Assurance (v0.2.1) | Completed (v0.2.1) — 미검증 항목은 `docs/TEST_REPORT.md` §11·§12 |
+| 07-A+ | Security & Stability Update (v0.3.1) | Released — 실제 Engine 검증 전 |
+| — | v0.3.1 실제 Engine 통합 검증 | **Next** — `NEXT.md` |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
 
-**v0.3.1 안정화 진행 중 (미출시).** 1단계(상태 정확성), 2단계(취소 구분·템플릿 복사본·helper 무결성·토폴로지), R4 로그인 보호 개발과 가짜 Engine 검증 완료 — [`docs/TEST_REPORT.md` §13~§15](docs/TEST_REPORT.md). 다음: 실습 VM에서 [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) 실행. [위험 검토](docs/verification/RISK_REVIEW_V031.md)(8건 수용 미확정).
+**v0.3.1 보안·안정화 릴리스 (2026-12-20, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.1)).** 로그인 우회(v0.2.0~v0.3.0)와 쿠키를 통한 토큰 유출을 고쳤고, 상태 정확성·취소 구분·템플릿 복사본·helper 무결성·토폴로지를 개선했습니다. **실제 Engine에서는 검증하지 않았습니다** — [`docs/TEST_REPORT.md` §13~§16](docs/TEST_REPORT.md). 다음: 실습 VM에서 [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) 실행([`NEXT.md`](NEXT.md)). [위험 검토](docs/verification/RISK_REVIEW_V031.md)(8건 수용 미확정).
 
 **v0.3.0 디자인 통합 정식 릴리스.** [검증 기록](docs/verification/DOCK_DESIGN.md) · [실제 화면](README.md#화면-둘러보기) · [설치 및 업데이트](docs/STUDENT_INSTALL_KO.md).
 
@@ -72,6 +74,7 @@ UI/UX 고도화(기능 추가 없음) 완료: 변경 전후 캡처, 개선 노�
 
 ## 다음 작업
 
+0. **v0.3.1 실제 Engine 통합 검증**: 별도 Ubuntu 22.04 실습 VM에서 `NEXT.md` 순서대로 실행하고 `docs/TEST_REPORT.md` §17에 기록합니다.
 1. 깨끗한 VM 스냅샷 + sudo: 설치 센터 → Docker 설치 → docker 그룹 → `sg docker`, 서비스 관리, daemon.json 적용·복원, 제거. root 관련 수정(DEF-13, 32, 35, SEC-01, 02, 15)도 이때 실측합니다. 절차: `docs/SECURITY_ASSURANCE_REPORT.md` §8.1.
 2. `docs/verification/REMEDIATION_REPORT.md`의 남은 제한(터미널에서 바꾼 원격 Context 표시, 파일 쓰기 TOCTOU, Engine 상태 시간 초과)을 검토합니다. 파일 쓰기 TOCTOU·빌드 컨텍스트·NOPASSWD helper는 사용자 판단이 필요한 위험으로 기록했습니다(`docs/SECURITY_ASSURANCE_REPORT.md` §8.2).
 3. 릴리스 서명: 신뢰할 수 있는 서명 키 체계가 생기면 태그와 릴리스 파일에 서명합니다. v0.2.0·v0.2.1은 서명하지 않았습니다.

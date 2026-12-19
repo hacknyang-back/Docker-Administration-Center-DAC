@@ -1,7 +1,7 @@
 # v0.3.1 통합 검증 계획 (실제 Docker Engine)
 
-작성 2026-12-20. 대상: v0.3.0(`071fa2e`) 뒤의 로컬 브랜치 `v0.3.1-candidate`. VM 준비부터의 순서는 [NEXT.md](../../NEXT.md). 화면과 `package.json`의 버전은 아직 `0.3.0`입니다.
-**아래 개선은 모두 가짜 Engine으로만 확인했습니다. 이 계획을 실행하기 전에는 실제 환경에서 확인된 것이 없습니다.**
+작성 2026-12-20. 대상: 릴리스 v0.3.1. VM 준비부터의 순서는 [NEXT.md](../../NEXT.md).
+**v0.3.1은 이 검증보다 먼저 릴리스했습니다. 아래 개선은 모두 가짜 Engine으로만 확인했습니다. 이 계획을 실행하기 전에는 실제 환경에서 확인된 것이 없습니다.**
 
 ## 1. 지금까지의 개선
 
@@ -15,6 +15,7 @@
 | 2단계 | 토폴로지 글자 크기, 작업 버튼, 다크 테마 대비 | §14 | B(screens), F |
 | 2단계 | 빌드 컨텍스트를 프로젝트 안으로 제한 (R6) | [위험 검토](RISK_REVIEW_V031.md) | D10 |
 | 추가 | 편집기에서 빠르게 친 글자가 사라지던 문제 (v0.3.0에도 있음) | §15.3 | A(session), G5 |
+| 보안 | 로그인 우회 수정 (v0.2.0~v0.3.0) | §16 | B(security), G8 |
 | R4 | 쿠키를 없애고 브라우저별 세션 키 사용, 로그아웃·만료 | §15 | B(security), G |
 
 ## 2. 준비
@@ -24,11 +25,12 @@
 - 브라우저 검사용 시스템 라이브러리(sudo 필요, 새 VM에서 한 번): `npm ci` 뒤 `sudo env "PATH=$PATH" npx playwright install-deps chromium firefox`. 없으면 `browser` 항목이 실패로 기록됩니다.
 - **스냅샷 2개**: Docker 설치 전(E6용), 설치 후(B 시작 전).
 
-전달 파일을 풀고 무결성을 확인합니다. push 없이 옮기기 위한 파일이며 릴리스가 아닙니다.
+릴리스 파일을 받아 무결성을 확인하고 풉니다.
 
 ```bash
-sha256sum -c dac-v0.3.1-candidate.tar.gz.sha256
-mkdir -p ~/dac-candidate && tar -xzf dac-v0.3.1-candidate.tar.gz -C ~/dac-candidate && cd ~/dac-candidate
+mkdir -p ~/dac-release && cd ~/dac-release
+for f in dac-dock-v0.3.1-source.tar.gz dac-dock-v0.3.1-files.sha256 SHA256SUMS; do curl -fLO https://github.com/hacknyang-back/docker-administration-center/releases/download/v0.3.1/$f; done
+sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.3.1-source.tar.gz && cd dac-dock-0.3.1
 ```
 
 ## 3. 자동 검증 (A·B)
@@ -98,13 +100,14 @@ DAC_PORT=8012 DAC_DATA_DIR=$T/xdg/dac DAC_WORKSPACE=$T/ws DOCKER_CONFIG=$T/docke
 | 5 | Compose Studio에서 저장하지 않은 글이 있는 채로 로그아웃, 새 탭에서 다시 접속 | 원래 탭의 글이 그대로. 빠르게 친 글자도 빠짐없이 남음 |
 | 6 | `docker` 그룹 적용(`sg docker` 재시작) 또는 DAC 재시작 | 다시 로그인하지 않아도 됨 |
 | 7 | 설정 → 모든 브라우저에서 로그아웃 | VM과 PC 브라우저 모두 접속 안내 |
+| 8 | `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8012/%61pi/status` | `401` |
 
 **F. 선택**: Safari에서 로그인과 G3, java-tomcat 일반 사용자 실행(R8).
 
 ## 5. 판정과 기록
 
-- 모든 자동 항목과 C·D·E·G가 통과해야 릴리스 후보로 올립니다. 실패·미실행 항목은 그대로 적습니다.
-- 결과는 `docs/TEST_REPORT.md`에 새 절(§16)로 적고 §13~§15의 가짜 Engine 결과를 고치지 않습니다.
+- 모든 자동 항목과 C·D·E·G가 통과해야 "실제 Engine 검증 완료"로 적습니다. 실패·미실행 항목은 그대로 적고, 제품 결함은 다음 버전에서 고칩니다.
+- 결과는 `docs/TEST_REPORT.md`에 새 절(§17)로 적고 §13~§16의 가짜 Engine 결과를 고치지 않습니다.
 - 결과 폴더를 전달할 때: 접속 토큰은 스크립트가 지웁니다. `environment.txt`와 로그에 VM의 이름·경로가 남을 수 있으니 확인합니다.
-- 실패 시 스냅샷으로 되돌립니다. v0.3.0으로 되돌아가도 데이터 폴더는 그대로 쓸 수 있고, 접속 주소만 다시 엽니다(가짜 Engine으로 v0.3.0 → 현재 → v0.3.0 순서로 확인: 로그인과 작업 기록 유지).
-- 통과한 뒤: 버전 변경, `RELEASE-SHA256SUMS` 재생성, 위험 8건의 수용 여부 결정, 커밋·태그·릴리스(각각 승인 필요).
+- 실패 시 스냅샷으로 되돌립니다. v0.3.0은 로그인 우회가 있으므로 격리된 실습 VM에서만 되돌립니다. 되돌아가도 데이터 폴더는 그대로 쓸 수 있고, 접속 주소만 다시 엽니다(가짜 Engine으로 v0.3.0 → 현재 → v0.3.0 순서로 확인: 로그인과 작업 기록 유지).
+- 통과한 뒤: README·KNOWN_ISSUES의 "미검증" 표시를 결과로 바꾸고, 위험 8건의 수용 여부를 결정합니다.

@@ -2,13 +2,16 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) · 버전: SemVer
 
-## [Unreleased]
+## [0.3.1] - 2026-12-20
 
-**안정화 (v0.3.1 후보).** 가짜 Engine으로 확인했고 실제 Engine 확인 전입니다. 상세: `docs/TEST_REPORT.md` §13~§15, 검증 계획: `docs/verification/V031_INTEGRATION_PLAN.md`.
+> **보안 업데이트입니다. v0.2.0·v0.2.1·v0.3.0 사용자는 모두 v0.3.1로 업데이트하세요.** 이전 버전에는 토큰 없이 DAC API와 웹 터미널에 접근할 수 있는 로그인 우회가 있습니다.
+
+**보안·안정화 릴리스.** 자동 검사와 가짜 Engine으로 확인했습니다. **실제 Docker Engine에서는 아직 검증하지 않았습니다.** 상세: `docs/TEST_REPORT.md` §13~§16, 남은 검증: `docs/verification/V031_INTEGRATION_PLAN.md`.
 
 > **업데이트 뒤 한 번 다시 접속해야 합니다.** 접속 토큰이 새로 바뀌므로 DAC를 실행한 터미널의 새 접속 주소를 여세요. 이전 주소를 저장한 즐겨찾기는 쓸 수 없습니다.
 
 ### Security
+- **로그인 우회 (치명적, v0.2.0~v0.3.0).** 주소 일부를 다른 방식으로 표기하면 토큰 없이 모든 API와 WebSocket(웹 터미널 포함)이 열렸습니다. 이제 주소의 글자가 아니라 실제로 연결되는 경로를 기준으로 검사합니다.
 - 로그인 쿠키에 담긴 마스터 토큰이 같은 127.0.0.1의 다른 포트(실습 컨테이너)로 전송되던 문제. 쿠키를 없애고 포트별로 분리되는 브라우저 세션 키를 씁니다. 이전 토큰은 첫 실행 때 한 번 바꿉니다. 토큰 파일과 `Authorization: Bearer`를 쓰는 스크립트는 그대로 동작합니다.
 - 설정 화면의 로그아웃, 모든 브라우저에서 로그아웃. 30일 동안 쓰지 않은 세션은 만료됩니다.
 
@@ -176,6 +179,6 @@
 - 작업 로그 비밀 마스킹이 JSON 키 형태(`"token":"…"`)도 처리
 - 토큰 파일을 처음부터 0600으로 생성
 
-[Unreleased]: https://github.com/hacknyang-back/docker-administration-center/compare/v0.2.1...HEAD
+[0.3.1]: https://github.com/hacknyang-back/docker-administration-center/compare/v0.3.0...v0.3.1
 [0.2.1]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1
 [0.2.0]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0

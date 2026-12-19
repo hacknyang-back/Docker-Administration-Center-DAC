@@ -2,6 +2,7 @@
 // Real server from main.ts on a local port; no Docker needed.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +66,17 @@ describe('sign-in', () => {
     expect(await status(auth(await code()))).toBe(401);
   });
   it('the login call obeys the Host and Origin rules too', async () => { expect((await redeem(await code(), { Origin: 'http://127.0.0.1:1' })).status).toBe(403); });
+  it('another spelling of a path does not get around the sign-in', async () => {
+    const raw = (path: string, headers = {}) => new Promise<number>((r, no) => request({ host: '127.0.0.1', port: new URL(base).port, path, headers }, (x) => { x.resume(); r(x.statusCode!); }).on('upgrade', (x, s) => { s.destroy(); r(x.statusCode!); }).on('error', no).end());
+    const up = { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' };
+    for (const p of ['/api/settings', '/%61pi/settings', '/ap%69/settings', `${base}/api/settings`, '/api/none', '/%61pi/ports/free?from=x']) expect([p, await raw(p)]).toEqual([p, 401]);
+    for (const p of ['/ws/jobs/none', '/%77s/jobs/none', '//ws/jobs/none', `${base}/ws/jobs/none`]) expect([p, await raw(p, up)]).toEqual([p, 401]);
+    expect([await raw('/'), await raw('/%61pi/settings', auth(token))]).toEqual([200, 200]);
+  });
+  it('a port that is no number is refused instead of searched for ever', async () => {
+    for (const from of ['x', '-1', '0', '1.5', '70000']) expect([from, (await http(`/api/ports/free?from=${from}`, { headers: auth(token), signal: AbortSignal.timeout(3000) })).status]).toEqual([from, 400]);
+    expect((await (await http('/api/ports/free?from=8080', { headers: auth(token) })).json()).port).toBeGreaterThanOrEqual(8080);
+  });
   it('scripts keep using the token as a bearer', async () => { expect(await status(auth(token))).toBe(200); expect((await ws([], auth(token)))[0]).toBe('open'); });
   it('a browser WebSocket carries the key as a subprotocol, which is not echoed', async () => {
     const [r, s] = await ws(['dac', await signIn()]); expect(r).toBe('open'); expect(s.protocol).toBe('dac'); s.close();

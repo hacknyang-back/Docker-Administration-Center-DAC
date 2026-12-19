@@ -10,7 +10,7 @@
   "openCritical": 0,
   "verdict": {
     "title": "조건부: 로컬(127.0.0.1) 단일 사용자 도구로 사용 가능. 정식 배포 판정은 아님",
-    "text": "검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제는 확인되지 않았습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
+    "text": "정정(2026-12-20): 이 검증(커밋 b7f5d88)은 v0.2.0~v0.3.0에 있던 로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17)을 찾지 못했습니다. 두 문제는 v0.3.1에서 고쳤고 이전 버전은 사용하지 마세요. v0.3.1의 변경은 실제 Docker Engine에서 검증하지 않았습니다. 아래는 당시 기록입니다. 검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 당시에는 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제를 확인하지 못했습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
     "conditions": [
       "127.0.0.1에만 바인딩한 상태로 씁니다. DAC_HOST로 다른 주소에 노출하면 토큰이 평문 HTTP로 오갑니다.",
       "DAC 접속 토큰은 Docker 접근 권한, 즉 그 호스트의 root와 같은 권한입니다. 다른 사람과 공유하지 마세요.",
@@ -237,7 +237,7 @@
       "result": "접근 통제 32/32, 보안 헤더 5/5 통과. root helper 검사 27/27 통과(수정 전 코드에서는 당시 24개 중 11개 실패, 이후 리뷰로 3개 추가).",
       "found": "SEC-01·SEC-02·SEC-15(root helper), SEC-09(데이터 폴더 권한), SEC-10(토큰 비교).",
       "fixed": "모두 수정 후 다시 확인했습니다.",
-      "notTested": "실제 sudo로 helper를 실행하는 경로는 실행하지 않았습니다(BLOCKED). 받아들인 위험: NOPASSWD helper는 root와 같은 권한, 로그인 링크에 토큰, 1년짜리 쿠키와 로그아웃 없음(토큰 파일을 지우고 재시작하면 새 토큰)."
+      "notTested": "정정(2026-12-20): 경로를 정상 표기로만 요청해 로그인 우회(SEC-16)를 놓쳤고, 쿠키가 다른 포트로 전송되는 문제(SEC-17)를 검사하지 않았습니다. 둘 다 v0.3.1에서 고치고 검사를 추가했습니다. 실제 sudo로 helper를 실행하는 경로는 실행하지 않았습니다(BLOCKED). 받아들인 위험: NOPASSWD helper는 root와 같은 권한, 로그인 링크에 토큰, 1년짜리 쿠키와 로그아웃 없음(v0.3.1에서 해결)(토큰 파일을 지우고 재시작하면 새 토큰)."
     }
   ],
   "productChecks": [
@@ -246,7 +246,7 @@
       "title": "Docker 소켓·API 접근 통제",
       "status": "PASS",
       "how": "인증 없이 API 59개·WebSocket 5개 호출, 읽기 전용 Engine 프록시의 위험 경로(archive·export·images/get·attach) 호출.",
-      "result": "모두 401 또는 403·404. 토큰 없이 Docker API에 닿는 경로 없음(실제 Engine)."
+      "result": "모두 401 또는 403·404. 토큰 없이 Docker API에 닿는 경로 없음(실제 Engine). 정정: 주소 표기를 바꾸면 우회할 수 있었습니다(SEC-16, v0.3.1에서 수정)."
     },
     {
       "id": "D02",
@@ -302,7 +302,7 @@
       "title": "웹 터미널 인증·세션",
       "status": "PASS",
       "how": "토큰 없이·다른 Origin에서 /ws/exec 연결, 실제 컨테이너 터미널 중 Engine 연결 끊기(DEF-24).",
-      "result": "거부. 연결이 끊기면 터미널에 오류가 표시되고 DAC는 계속 동작."
+      "result": "거부. 연결이 끊기면 터미널에 오류가 표시되고 DAC는 계속 동작. 정정: 주소 표기를 바꾸면 우회할 수 있었습니다(SEC-16, v0.3.1에서 수정)."
     },
     {
       "id": "D10",
@@ -316,7 +316,7 @@
       "title": "빌드 컨텍스트·비밀 보호",
       "status": "ACCEPTED RISK",
       "how": "빌드 API의 컨텍스트 경로, 컨텍스트 미리보기.",
-      "result": "UI는 작업 폴더만 보내지만 API는 토큰 보유자에게 다른 컨텍스트 경로도 허용합니다(토큰 = Docker 권한, 경계 우회 아님). 미리보기의 민감 파일 경고는 아직 없습니다(DEFERRED). 사용자 판단이 필요한 위험으로 남깁니다."
+      "result": "UI는 작업 폴더만 보내지만 API는 토큰 보유자에게 다른 컨텍스트 경로도 허용합니다(토큰 = Docker 권한, 경계 우회 아님). 미리보기의 민감 파일 경고는 아직 없습니다(DEFERRED). 사용자 판단이 필요한 위험으로 남깁니다. v0.3.1에서 프로젝트 폴더 밖의 컨텍스트·Dockerfile을 거부합니다(실제 Engine 확인 전)."
     },
     {
       "id": "D12",
@@ -543,6 +543,30 @@
       "limits": "경쟁 자체를 결정적으로 재현하는 검사는 없음. 커밋 후 자동 보안 리뷰로 발견"
     },
     {
+      "id": "SEC-16",
+      "title": "주소 표기를 바꾸면 로그인 검사를 우회 (v0.2.0~v0.3.0)",
+      "category": "실제 취약점(인증 우회)",
+      "severity": "Critical",
+      "risk": "DAC 포트에 접속할 수 있는 프로그램이나 다른 로컬 사용자가 토큰 없이 API와 WebSocket(웹 터미널 포함)을 사용. Docker 권한, 즉 호스트 root와 같은 권한",
+      "fixed": true,
+      "fixedIn": "apps/server/main.ts (v0.3.1)",
+      "retest": "PASS",
+      "retestHow": "v0.2.0·v0.2.1·v0.3.0에서 재현. 등록된 API 60개·WebSocket 5개를 여러 표기로 토큰 없이 요청: v0.3.0은 2,748건 중 662건 열림 → v0.3.1은 2,796건 중 0건. 단위 테스트와 security-check에 검사 추가(가짜 Engine)",
+      "limits": "실제 Engine 환경에서는 검증하지 않음. 이전 버전은 설정으로 막을 수 없어 업데이트가 필요"
+    },
+    {
+      "id": "SEC-17",
+      "title": "로그인 쿠키가 같은 127.0.0.1의 다른 포트로 접속 토큰을 전송 (v0.2.0~v0.3.0)",
+      "category": "실제 취약점(비밀 유출)",
+      "severity": "High",
+      "risk": "실습 컨테이너의 웹 화면을 같은 브라우저로 열면 그 컨테이너가 DAC 토큰을 받음",
+      "fixed": true,
+      "fixedIn": "apps/server/lib/session.ts, apps/web/src/lib/session.ts (v0.3.1)",
+      "retest": "PASS",
+      "retestHow": "Chromium·Firefox에서 재현 → 쿠키를 없애고 포트별로 분리되는 세션 키로 바꾼 뒤 다른 포트가 아무 자격 증명도 받지 않음(tests/e2e/session-check.ts, 가짜 Engine)",
+      "limits": "접속 주소 안의 토큰은 남음. DAC를 끈 뒤 같은 포트를 다른 프로그램이 쓰면 브라우저가 같은 사이트로 봄. 실제 Engine 환경에서는 검증하지 않음"
+    },
+    {
       "id": "ZAP-SSTI",
       "title": "ZAP High: Server Side Template Injection",
       "category": "오탐(의도된 기능)",
@@ -581,6 +605,11 @@
   ],
   "residual": [
     {
+      "title": "v0.3.1 변경 전체의 실제 Docker Engine 검증",
+      "status": "NOT TESTED",
+      "why": "개발 노드에 Docker가 없어 자동 검사와 가짜 Engine으로만 확인했습니다. 릴리스 이후 별도의 Ubuntu 22.04 실습 VM에서 진행합니다(docs/verification/V031_INTEGRATION_PLAN.md)"
+    },
+    {
       "title": "root helper를 실제 sudo로 실행하는 경로(설치·Engine 설정·DEF-32·DEF-35)",
       "status": "BLOCKED",
       "why": "실제 sudo와 되돌릴 수 있는 VM이 필요. 컨테이너 root와 가짜 sudo로 대신 검증"
@@ -606,9 +635,9 @@
       "why": "코드 편집기·터미널이 실행 중 스타일을 넣음. 스크립트는 self만 허용"
     },
     {
-      "title": "로그인 링크의 토큰, 1년 쿠키, 로그아웃 없음",
+      "title": "접속 주소의 토큰",
       "status": "ACCEPTED RISK",
-      "why": "로컬 전용. 링크는 곧바로 쿠키로 바뀌고 Referrer를 보내지 않음. 토큰 파일 삭제 후 재시작으로 교체"
+      "why": "로컬 전용. v0.3.1에서 쿠키를 없애고 로그아웃과 30일 만료를 추가함. 접속 주소 자체는 Docker 전체 권한이므로 공유하지 않아야 함. DAC 포트를 다른 프로그램이 쓰지 않아야 함"
     },
     {
       "title": "파일 저장의 검사-쓰기 경쟁 조건",
@@ -617,8 +646,8 @@
     },
     {
       "title": "빌드 API가 프로젝트 밖 컨텍스트를 허용",
-      "status": "ACCEPTED RISK",
-      "why": "악용 조건: 웹 토큰이 필요합니다(웹 화면은 작업 폴더만 보내고 컨텍스트·Dockerfile 경로는 보내지 않음). 영향: 토큰 보유자가 API로 홈 폴더처럼 넓은 경로를 컨텍스트로 지정하면 그 안의 파일이 이미지 레이어에 들어가 이미지를 공유할 때 함께 퍼질 수 있습니다. 토큰은 이미 Docker 권한(= root)이라 권한 경계를 넘지는 않습니다. 남는 위험은 실수로 비밀 파일을 포함하는 것입니다. 사용자 판단 필요."
+      "status": "MITIGATED",
+      "why": "v0.3.1에서 프로젝트 폴더 밖의 컨텍스트·Dockerfile을 거부함. 가짜 Engine과 단위 테스트로만 확인"
     },
     {
       "title": "빌드 컨텍스트 미리보기의 민감 파일 경고",
@@ -648,12 +677,12 @@
     {
       "title": "릴리스·태그 서명 없음",
       "status": "DEFERRED",
-      "why": "이 저장소에는 신뢰할 수 있는 서명 체계(GPG·SSH 서명 키, Sigstore)가 없어 v0.2.0 태그와 릴리스 파일에 서명하지 않았습니다. 릴리스 파일의 SHA-256은 내려받은 파일이 깨지거나 바뀌지 않았는지만 확인하며, 누가 배포했는지는 증명하지 않습니다."
+      "why": "이 저장소에는 신뢰할 수 있는 서명 체계(GPG·SSH 서명 키, Sigstore)가 없어 태그와 릴리스 파일에 서명하지 않았습니다. 릴리스 파일의 SHA-256은 내려받은 파일이 깨지거나 바뀌지 않았는지만 확인하며, 누가 배포했는지는 증명하지 않습니다."
     },
     {
       "title": "Chromium 이외 브라우저, Ubuntu 22.04 이외 OS",
       "status": "NOT TESTED",
-      "why": "검증 환경 한 가지에서만 실행"
+      "why": "검증 환경 한 가지에서만 실행. v0.3.1의 로그인과 편집기는 Firefox에서도 가짜 Engine으로 확인"
     }
   ],
   "statusMeaning": {
@@ -681,23 +710,31 @@
     "docs/TEST_REPORT.md"
   ],
   "release": {
-    "version": "0.3.0",
-    "tag": "v0.3.0",
-    "date": "2026-12-12",
+    "version": "0.3.1",
+    "tag": "v0.3.1",
+    "date": "2026-12-20",
     "basedOn": "b7f5d88",
-    "sourceFiles": 227,
-    "sourceDigest": "sha256:9ef33c1154556b9647662110a145e0c4067b76b4f084d72c2a45ef4ec878c3f4",
-    "changes": "v0.2.1의 교육 정확성 개선에 이어 공통 디자인 토큰·React UI·Dock을 적용했다. 설치 경로 분리와 버전 정보를 갱신했다. Docker 관리 API와 의존성 버전은 v0.2.1과 같다.",
+    "sourceFiles": 232,
+    "sourceDigest": "sha256:b14f20583ace2b6b309e6b99bcd69800c72bec7755dce6452580ec12e363589b",
+    "changes": "로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17) 수정, 브라우저별 세션과 로그아웃, 느린·실패한 Engine의 상태 표시, 취소 결과 구분, 템플릿 복사본 분리, root helper 무결성 확인, 빌드 컨텍스트 제한, 편집기 글자 유실 수정, 토폴로지 표시 개선. 의존성 버전은 v0.3.0과 같다.",
     "checks": [
       {
-        "name": "릴리스 회귀",
-        "result": "타입 검사·프로덕션 빌드·단위 테스트 53/53, 참조 URL 126개 통과"
+        "name": "자동 검사 (Engine 없음)",
+        "result": "단위 테스트 165/165(Node 22·26), 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0, 패키지 서명 177개 확인"
       },
       {
-        "name": "실제 Engine과 브라우저",
-        "result": "인증 전 401, 인증 후 Engine과 Docker 자원 4종 조회. 두 Studio 파일 읽기·편집·저장·다시 열기 확인. Chromium 12개 캡처 중 브라우저 오류 0건."
+        "name": "모의 검사 (가짜 Engine)",
+        "result": "security-check 79/79(Node 22·26), 장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 28/28(Chromium·Firefox), 화면 125개 문제 0"
+      },
+      {
+        "name": "로그인 우회 점검 (가짜 Engine)",
+        "result": "모든 경로를 다른 주소 표기로 토큰 없이 요청 2,796건, 열림 0"
+      },
+      {
+        "name": "실제 Docker Engine",
+        "result": "실행하지 않음 (미검증)"
       }
     ],
-    "notRerun": "공통 10개 분야 외부 스캐너, 실제 sudo helper, Docker 서비스 중지, 자원 삭제, 새 VM 설치 및 Chromium 이외 브라우저는 이번 릴리스에서 검사하지 않았다."
+    "notRerun": "실제 Docker Engine 검사 전체(e2e:real, e2e:functional), 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
   }
 }

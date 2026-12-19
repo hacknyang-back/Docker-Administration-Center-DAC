@@ -52,6 +52,14 @@ check('access', `no credentials → 401 on all ${API.length} API routes`, API.le
 const wsOpen: string[] = [];
 for (const r of WSR) { const x = await req('GET', r.path, { headers: UPGRADE() }); if (x.status !== 401) wsOpen.push(`${r.path} → ${x.status}`); }
 check('access', `no credentials → 401 on all ${WSR.length} WebSocket routes (incl. terminal)`, WSR.length >= 5 && wsOpen.length === 0, wsOpen.join(', '));
+// v0.3.0 and earlier compared the text of the address only: an encoded letter or an absolute address reached the same handler without signing in
+const spellings = (p: string) => [`/%${p.charCodeAt(1).toString(16)}${p.slice(2)}`, `/${p.slice(1, 3)}%${p.charCodeAt(3).toString(16)}${p.slice(4)}`, `/${p}`, `/x/..${p}`, `/x/%2e%2e${p}`, `http://${HP}${p}`, `http://evil.example${p}`];
+const around: string[] = [];
+for (const r of API) for (const p of spellings(r.path)) { const x = await req(r.method, p, r.method === 'GET' ? {} : { body: {} }); if (![401, 403, 404].includes(x.status) && !/^<!doctype html/i.test(x.body)) around.push(`${r.method} ${p} → ${x.status}`); }
+check('access', 'no credentials, other spellings of every API address → no answer from the API', around.length === 0, around.join(', '));
+around.length = 0;
+for (const r of WSR) for (const p of spellings(r.path)) { const x = await req('GET', p, { headers: UPGRADE() }); if (x.status !== 401) around.push(`${p} → ${x.status}`); }
+check('access', '… and of every WebSocket address → 401', around.length === 0, around.join(', '));
 const flip = TOKEN.slice(0, -1) + (TOKEN.endsWith('0') ? '1' : '0');
 for (const [name, h] of [['random token', { Authorization: `Bearer ${randomBytes(24).toString('hex')}` }], ['token with last char changed', { Authorization: `Bearer ${flip}` }],
   ['token + extra char', { Authorization: `Bearer ${TOKEN}0` }], ['token uppercased', { Authorization: `Bearer ${TOKEN.toUpperCase()}` }], ['empty bearer', { Authorization: 'Bearer ' }],

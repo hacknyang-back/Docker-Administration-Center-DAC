@@ -174,9 +174,10 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/http-check', async (req) => httpCheck((req.body as any).url));
   app.get('/ports/free', async (req) => {
     const want = +((req.query as any).from ?? 8080);
+    if (!Number.isInteger(want) || want < 1 || want > 65535) throw Object.assign(new Error('from must be a port (1-65535)'), { statusCode: 400, code: 'bad_port' });
     const ss = await run('ss', ['-Htln'], { timeoutMs: 8000 });
     if (ss.code !== 0) throw Object.assign(new Error(`cannot read listening ports: ${ss.stderr.trim() || `ss exited ${ss.code}`}`), { statusCode: 503, code: 'ports_unknown' });
-    const taken = new Set(ss.stdout.split('\n').map((l) => +l.trim().split(/\s+/)[3]?.split(':').pop()!));
+    const taken = new Set(ss.stdout.split('\n').filter(Boolean).map((l) => +l.trim().split(/\s+/)[3]?.split(':').pop()!));
     let p = want; while (taken.has(p)) p++;
     return { port: p, taken: [...taken].filter(Boolean).sort((a, b) => a - b) };
   });

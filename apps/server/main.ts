@@ -41,7 +41,9 @@ export async function build() {
         return reply.redirect(`/#login=${loginCode()}`);
       }
     }
-    if ((url.startsWith('/api/') && url !== '/api/login') || url.startsWith('/ws/')) {
+    // the matched route decides, not only the text of the address: `/%61pi/…` and `http://host/api/…` reach the same handlers
+    const route = req.routeOptions.url ?? '';
+    if (route !== '/api/login' && (req.ws || [route, url].some((p) => /^\/(api|ws)\//.test(p)))) {
       const c = credential(req.headers);
       if (!isToken(c) && !sessionOf(c)) return reply.code(401).send({ error: 'login_required', message: 'run.sh가 출력한 접속 주소(토큰 포함)로 여세요.' });
     }

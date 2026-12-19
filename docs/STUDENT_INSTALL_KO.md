@@ -15,7 +15,7 @@ sudo apt install -y git curl ca-certificates
 
 ```bash
 cd ~
-git clone --branch v0.3.0 https://github.com/hacknyang-back/docker-administration-center.git
+git clone --branch v0.3.1 https://github.com/hacknyang-back/docker-administration-center.git
 cd docker-administration-center
 ./install.sh
 ```
@@ -70,6 +70,8 @@ fi
 
 ## 기존 설치 업데이트와 복구
 
+**v0.3.0 이하에는 로그인 우회가 있으므로 반드시 v0.3.1로 업데이트합니다.** 업데이트하기 전에는 DAC를 종료해 둡니다.
+
 1. DAC의 작업이 끝날 때까지 기다립니다. DAC를 실행한 터미널에서 Ctrl+C를 누릅니다. Docker Engine과 컨테이너는 그대로 둡니다.
 2. 같은 사용자로 백업합니다. 아래는 기본 경로를 사용한 예입니다. 사용자 지정 설치에서는 실제 `DAC_DATA_DIR`, `DAC_DB`, `DAC_WORKSPACE`와 접속 토큰을 포함하세요.
 
@@ -83,13 +85,13 @@ fi
 3. 기존 소스·웹 빌드를 보관하고 별도 경로에 설치합니다.
 
    ```bash
-   git clone --branch v0.3.0 https://github.com/hacknyang-back/docker-administration-center.git ~/dac-v0.3.0
-   cd ~/dac-v0.3.0
+   git clone --branch v0.3.1 https://github.com/hacknyang-back/docker-administration-center.git ~/dac-v0.3.1
+   cd ~/dac-v0.3.1
    ./install.sh
    ./run.sh --no-browser --port 8002
    ```
 
-4. 기존 로그인으로 버전, 설정, 작업 기록, Docker 자원을 확인합니다. 이전 실행에서 환경 변수나 Docker context를 지정했다면 같은 값으로 시작하세요.
-5. 복구 시 새 DAC를 종료하고 보관한 경로에서 기존 버전을 시작합니다. 이번 업데이트는 DB 마이그레이션을 수행하지 않습니다. 데이터 복원까지 필요하면 현재 폴더를 별도로 보관한 뒤 정지 상태에서 백업 사본을 복사하세요.
+4. 터미널에 새로 출력된 **관리자 접속 주소**를 한 번 엽니다. 이전 접속 토큰은 자동으로 바뀌므로 저장해 둔 이전 주소는 쓸 수 없습니다. 이어서 버전, 설정, 작업 기록, Docker 자원을 확인합니다. 이전 실행에서 환경 변수나 Docker context를 지정했다면 같은 값으로 시작하세요.
+5. 복구 시 새 DAC를 종료하고 보관한 경로에서 기존 버전을 시작합니다. v0.3.0 이하는 로그인 우회가 있으므로 잠시만 사용하세요. 이번 업데이트는 DB에 세션 표 하나를 추가하며 기존 자료는 바꾸지 않습니다. 데이터 복원까지 필요하면 현재 폴더를 별도로 보관한 뒤 정지 상태에서 백업 사본을 복사하세요.
 
 `install.sh`는 종속성과 웹 빌드를 설치하고 작업 폴더와 데스크톱 항목을 준비합니다. 다중 설치 시 `DAC_WORKSPACE`와 `XDG_DATA_HOME`으로 작업 폴더와 데스크톱 항목의 경로를 분리할 수 있습니다.

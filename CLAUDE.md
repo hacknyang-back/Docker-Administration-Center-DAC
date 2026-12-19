@@ -86,6 +86,7 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 
 - 웹에서 임의 호스트 셸/임의 root 명령 실행 기능을 만들지 않는다. root는 helper의 고정 작업 ID만.
 - 인증에 쿠키를 쓰지 않는다(같은 127.0.0.1의 모든 포트로 전송됨). 웹의 API 호출은 `http()`, WebSocket은 `openWs()`만 쓴다. `/api` 주소를 `<a href>`·`<img src>`로 직접 열 수 없다.
+- 로그인·권한 판단을 `req.url` 글자 비교만으로 하지 않는다(인코딩된 주소·절대 주소가 같은 핸들러에 닿음). `/api`·`/ws`의 모든 경로는 `main.ts`의 검사를 거치며 새 경로는 `security-check`가 자동으로 포함한다.
 - sudo 비밀번호를 저장·로그·DB에 남기지 않는다 (작업 args에서 `password` 삭제, 로그는 `mask()`).
 - 레퍼런스 URL을 추측하지 않는다 — `content/references.yaml`에 있고 검증된 것만.
 - Docker/이미지 버전을 하드코딩하지 않는다 — Engine API 협상값, Docker Hub 조회값 사용.

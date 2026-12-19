@@ -22,6 +22,7 @@
 | 같은 네트워크의 다른 기기 | 기본값은 `127.0.0.1` 바인딩. VM 밖에서 접속할 때는 [SSH 포트 전달](STUDENT_INSTALL_KO.md)을 사용 |
 | 다른 사이트의 CSRF / DNS rebinding | Host 헤더 = 127.0.0.1/localhost 만, 교차 Origin 거부. 쿠키를 쓰지 않으므로 브라우저가 스스로 보내는 자격 증명이 없음 |
 | 같은 127.0.0.1의 다른 포트(실습 컨테이너 웹 화면) | 세션 키를 localStorage(포트별로 분리)에 두고 화면이 직접 헤더·WebSocket 서브프로토콜로 전송. 30일 미사용 만료, 로그아웃 (`lib/session.ts`) |
+| 주소 표기를 바꾼 로그인 우회 (v0.2.0~v0.3.0의 결함) | 주소 글자가 아니라 연결된 경로(`req.routeOptions.url`)로 로그인을 검사. 모든 경로를 `security-check`로 확인 |
 | 같은 VM의 다른 로컬 사용자 | 토큰 파일 0600 (`~/.local/share/dac/token`) |
 | root 권한 남용 | 웹에는 임의 셸 없음. root 작업은 `privileged/dac-helper.sh`의 **고정 작업 ID**와 형식이 정해진 인자만 |
 | 비밀번호 유출 | sudo 비밀번호는 요청 본문 → `sudo -S` stdin으로만 전달, 저장·로그 안 함. 작업 args에서 삭제, 로그는 `mask()` (env/JSON/플래그 형태) |
