@@ -1,9 +1,9 @@
 // Every state-changing GUI action goes through here: preview CLI/API → confirm (risk/privilege) → run → history.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Lock, ShieldAlert, Terminal, X, Square, CheckCircle2, XCircle, Loader2, LifeBuoy } from 'lucide-react';
-import { ACTIONS, type A } from '../../../../packages/actions/registry';
-import { get, post, useWs, ApiError } from '../lib/api';
-import { toast, jobDrawer, statusStore, go } from '../lib/state';
+import { Lock, ShieldAlert, Terminal, X, Square, CheckCircle2, CircleHelp, XCircle, Loader2, LifeBuoy } from 'lucide-react';
+import { ACTIONS, cancelInfo, type A } from '../../../../packages/actions/registry';
+import { get, post, useApi, useWs, ApiError } from '../lib/api';
+import { toast, jobDrawer, statusStore, go, type Status } from '../lib/state';
 import { L, tr } from '../lib/i18n';
 import { Badge, Cmd, Dialog, Callout } from './ui';
 import { matchTrouble } from './trouble';
@@ -23,6 +23,8 @@ export function runAction<T = any>(id: string, args: A = {}, opts: Opts = {}): P
 
 async function exec(id: string, args: A, password: string | undefined, opts: Opts) {
   const def = ACTIONS[id];
+  // no time limit on changes: say where the wait stands and how to end it
+  const slow = setTimeout(() => toast('info', `${L(def.title)}: ${cancelInfo(id, args).kind === 'never' ? tr('아직 끝나지 않았습니다. 작업 기록에서 로그를 볼 수 있습니다.', 'still running. You can follow it in History.') : tr('아직 끝나지 않았습니다. 작업 기록에서 로그를 보거나 취소할 수 있습니다.', 'still running. You can follow or cancel it in History.')}`, def.cli(args)), 5000);
   try {
     const r = await post(`/actions/${id}`, { args, password });
     if (def.job && opts.drawer !== false) jobDrawer.set(r.jobId);
@@ -32,10 +34,24 @@ async function exec(id: string, args: A, password: string | undefined, opts: Opt
     return r.result ?? r;
   } catch (e) {
     const err = e as ApiError;
+    if (err.code === 'cancelled') { toast('info', `${L(def.title)}: ${L(cancelInfo(id, args).note)}`, def.cli(args)); throw e; }
+    // the request broke off (a browser limit, DAC or the Engine went away): the action itself may still be running or done
+    if (!(e instanceof ApiError) || (def.risk !== 'read' && ['connection_lost', 'exit_unknown'].includes(err.code))) { toast('err', `${L(def.title)}: ${tr('결과를 확인하지 못했습니다. 작업 기록에서 상태를 확인하세요.', 'the result is unknown. Check its status in History.')}`, def.cli(args)); throw e; }
     const hint = matchTrouble(err.message);
     toast('err', `${L(def.title)} ${tr('실패', 'failed')}: ${err.message}${hint ? `  → ${tr('트러블슈팅', 'Troubleshooting')}: ${L(hint.title)}` : ''}`, def.cli(args));
     throw e;
-  }
+  } finally { clearTimeout(slow); }
+}
+
+/** Why the installed root helper is not used, and whether the file about to run as root is the released one. */
+export function helperWarning(h?: Status['helperInfo']) {
+  const redo = <Cmd cmd={'sudo ./privileged/setup-helper.sh'} />;
+  return <>
+    {h?.problem === 'different' && <Callout kind="warn" title={tr('설치된 helper가 이 DAC의 helper와 다릅니다', "The installed helper is not this DAC's helper")}>{tr('DAC를 업데이트했거나 파일이 바뀌었습니다. 설치본은 쓰지 않고 비밀번호를 묻습니다. DAC 폴더에서 다시 설치하세요.', 'DAC was updated or the file was changed. The installed copy is not used and a password is asked. Install it again from the DAC folder.')}{redo}</Callout>}
+    {h?.problem === 'unsafe' && <Callout kind="warn" title={tr('설치된 helper의 소유자나 권한이 안전하지 않습니다', 'The installed helper has an unsafe owner or mode')}>{tr('root만 바꿀 수 있어야 하는 파일입니다. 설치본은 쓰지 않습니다. 누가 바꿨는지 확인한 뒤 다시 설치하세요.', 'Only root may be able to change this file. The installed copy is not used. Find out who changed it, then install it again.')}{redo}</Callout>}
+    {h?.problem === 'not_allowed' && <Callout kind="info">{tr('helper가 설치되어 있지만 이 사용자에게는 허용되지 않아 비밀번호를 묻습니다.', 'A helper is installed but not allowed for this user, so a password is asked.')}</Callout>}
+    {h?.release === false && <Callout kind="warn" title={tr('root로 실행할 helper 파일이 릴리스와 다릅니다', 'The helper file to run as root differs from the release')}>{tr('직접 수정한 것이 아니라면 실행하지 말고 DAC를 다시 받으세요.', 'Unless you changed it yourself, do not run it and download DAC again.')} <code>privileged/dac-helper.sh</code></Callout>}
+  </>;
 }
 
 /** Mounted once in App: renders the confirm dialog. */
@@ -59,7 +75,7 @@ export function ActionHost() {
   };
   return (
     <Dialog title={L(def.title)} onClose={close} footer={<>
-      <button className="btn" onClick={close}>{tr('취소', 'Cancel')}</button>
+      <button className="btn" onClick={close}>{busy ? tr('닫기 (작업은 계속됨)', 'Close (the action goes on)') : tr('취소', 'Cancel')}</button>
       <button className={'btn ' + (def.risk === 'destructive' ? 'danger solid' : 'primary')} disabled={!ok || busy} onClick={go_}>{busy ? <Loader2 className="spin" /> : null}{def.risk === 'destructive' ? tr('삭제 실행', 'Delete') : tr('실행', 'Run')}</button>
     </>}>
       <div className="row">
@@ -69,6 +85,7 @@ export function ActionHost() {
       {p.opts.warning && <Callout kind="warn">{p.opts.warning}</Callout>}
       {def.impact && <div><div className="small muted">{tr('영향 범위', 'Affects')}</div><div className="row mt" style={{ marginTop: 4 }}>{def.impact.map((i) => <Badge key={i}>{i}</Badge>)}</div></div>}
       <div><div className="small muted" style={{ marginBottom: 4 }}>{tr('실행될 명령', 'Command to run')}</div><Cmd cmd={def.cli(p.args)} api={def.api?.(p.args)} /></div>
+      {needPw && helperWarning(statusStore.get()?.helperInfo)}
       {needPw && <label className="field">{tr('sudo 비밀번호', 'sudo password')}<input className="input" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && go_()} />
         <span className="hint">{tr('이 작업 한 번에만 사용하고 즉시 폐기합니다. 저장·기록하지 않습니다. (설정 → 권한 방식에서 helper 설치 시 생략 가능)', 'Used for this action only and discarded right away; never stored or logged. (Not needed once the helper is installed under Settings → Privileges.)')}</span></label>}
       {p.opts.typeConfirm && <label className="field">{tr('확인을 위해 다음을 입력하세요:', 'To confirm, type:')} <code>{p.opts.typeConfirm}</code><input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
@@ -88,7 +105,7 @@ export function useJob(jobId: string | null) {
     else if (m.type === 'log') setLog((l) => (l + m.data).slice(-300_000));
     else if (m.type === 'step') setSteps((s) => ({ ...s, [m.step.id]: m.step }));
     else if (m.type === 'end') setEnd(m);
-  });
+  }, (last) => (last?.type === 'end' ? null : `/jobs/${jobId}`)); // reconnect: a job's end must not be missed
   return { log, steps, end };
 }
 
@@ -99,24 +116,45 @@ export function LogBox({ text, max = 420 }: { text: string; max?: number }) {
   return <pre ref={ref} className="log" style={{ maxHeight: max }} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>{text || ' '}</pre>;
 }
 
-export function JobDrawer() {
-  const id = jobDrawer.use();
+/** What an ended job may claim. "cancelled" alone would read as "undone". */
+export const outcome = (status: string, action: string, args: A = {}) => {
+  const kind = cancelInfo(action, args).kind;
+  return status === 'interrupted' || (status === 'cancelled' && kind === 'waits') ? tr('결과 미확인', 'result unknown')
+    : status === 'cancelled' && kind === 'partial' ? tr('일부만 적용됐을 수 있음', 'may be partly applied') : '';
+};
+const STATE_PAGE: Record<string, string> = { container: 'containers', image: 'images', network: 'networks', volume: 'volumes', build: 'build', builder: 'build', compose: 'compose', install: 'install', service: 'install', postinstall: 'install', uninstall: 'install', daemon: 'engine', context: 'engine', registry: 'registry' };
+
+export function JobDrawer() { const id = jobDrawer.use(); return id ? <Job key={id} id={id} /> : null; }
+function Job({ id }: { id: string }) {
   const { log, steps, end } = useJob(id);
-  if (!id) return null;
+  const { data: row } = useApi<{ action: string; args?: string }>(`/jobs/${id}`);
+  const [ask, setAsk] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const args: A = (() => { try { return JSON.parse(row?.args ?? '{}'); } catch { return {}; } })();
+  const action = row?.action ?? '', how = cancelInfo(action, args);
+  const stop = how.kind === 'waits' ? tr('그만 기다리기', 'Stop waiting') : tr('작업 중단', 'Stop the action');
+  const unsure = end ? outcome(end.status, action, args) : '';
   const layers = steps.layers?.title ? (() => { try { return JSON.parse(steps.layers.title!); } catch { return null; } })() : null;
   const hint = end?.status === 'failed' ? matchTrouble(log + ' ' + (end.error ?? '')) : null;
   return (
     <aside className="drawer" aria-label={tr('작업 로그', 'Action log')}>
       <div className="dh">
-        {!end ? <Loader2 className="spin" /> : end.status === 'success' ? <CheckCircle2 color="var(--ok)" /> : <XCircle color="var(--err)" />}
-        <b style={{ flex: 1 }}>{tr('작업', 'Action')} {end ? ({ success: tr('성공', 'succeeded'), failed: tr('실패', 'failed'), cancelled: tr('취소됨', 'cancelled') } as any)[end.status] ?? end.status : tr('진행 중', 'running')}</b>
-        {!end && <button className="btn sm danger" onClick={() => post(`/jobs/${id}/cancel`)}><Square />{tr('취소', 'Cancel')}</button>}
+        {!end ? <Loader2 className="spin" /> : end.status === 'success' ? <CheckCircle2 color="var(--ok)" /> : unsure ? <CircleHelp color="var(--warn)" /> : <XCircle color="var(--err)" />}
+        <b style={{ flex: 1 }}>{L(ACTIONS[action]?.title) || tr('작업', 'Action')} · {!end ? (asked ? tr('중단 요청함, 끝나기를 기다리는 중', 'stop requested, waiting for it to end') : tr('진행 중', 'running'))
+          : unsure || (({ success: tr('성공', 'succeeded'), failed: tr('실패', 'failed'), cancelled: tr('중단됨', 'stopped') } as any)[end.status] ?? end.status)}</b>
+        {!end && row && !asked && !ask && how.kind !== 'never' && <button className="btn sm danger" onClick={() => setAsk(true)}><Square />{stop}</button>}
         <button className="btn ghost icon" onClick={() => jobDrawer.set(null)} aria-label={tr('닫기', 'Close')}><X /></button>
       </div>
       <div className="db">
+        {!end && ask && <Callout kind="warn" title={tr('중단하면 이렇게 됩니다', 'What stopping does')}>{L(how.note)}
+          <div className="row mt"><button className="btn sm danger" onClick={async () => { setAsk(false); try { await post(`/jobs/${id}/cancel`); setAsked(true); } catch (e) { toast('err', (e as Error).message); } }}>{tr('네, ', 'Yes, ')}{how.kind === 'waits' ? tr('그만 기다리기', 'stop waiting') : tr('중단하기', 'stop it')}</button>
+            <button className="btn sm" onClick={() => setAsk(false)}>{tr('계속 실행', 'Keep running')}</button></div></Callout>}
+        {!end && row && how.kind === 'never' && <p className="small muted">{L(how.note)}</p>}
         {layers && <LayerProgress layers={layers} />}
         <LogBox text={log} max={9999} />
-        {end?.error && <Callout kind="err">{end.error}</Callout>}
+        {end?.error && (unsure || end.status === 'cancelled'
+          ? <Callout kind="warn">{end.status === 'cancelled' ? L(how.note) : end.error}{unsure && <div className="mt"><a href={`#/${STATE_PAGE[action.split('.')[0]] ?? 'dashboard'}`} onClick={() => jobDrawer.set(null)}>{tr('Engine에서 지금 상태 확인', 'Check the current state on the Engine')}</a></div>}</Callout>
+          : <Callout kind="err">{end.error}</Callout>)}
         {hint && <Callout kind="info" title={tr('관련 트러블슈팅:', 'Related troubleshooting:')}><a href={`#/troubleshooting/${hint.id}`} onClick={() => jobDrawer.set(null)}>{L(hint.title)}</a></Callout>}
       </div>
     </aside>

@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-갱신: 2026-12-12 · 버전 0.3.0 · 브랜치 `master` · 태그 `v0.3.0` (안정 기준선 `v0.2.0`)
+갱신: 2026-12-20 · 버전 0.3.0 · 브랜치 `master`(후보: 로컬 `v0.3.1-candidate`, 인수인계 [`NEXT.md`](NEXT.md)) · 태그 `v0.3.0` (안정 기준선 `v0.2.0`)
 
 ## 개발 진행도
 
@@ -17,6 +17,8 @@
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
+
+**v0.3.1 안정화 진행 중 (미출시).** 1단계(상태 정확성), 2단계(취소 구분·템플릿 복사본·helper 무결성·토폴로지), R4 로그인 보호 개발과 가짜 Engine 검증 완료 — [`docs/TEST_REPORT.md` §13~§15](docs/TEST_REPORT.md). 다음: 실습 VM에서 [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) 실행. [위험 검토](docs/verification/RISK_REVIEW_V031.md)(8건 수용 미확정).
 
 **v0.3.0 디자인 통합 정식 릴리스.** [검증 기록](docs/verification/DOCK_DESIGN.md) · [실제 화면](README.md#화면-둘러보기) · [설치 및 업데이트](docs/STUDENT_INSTALL_KO.md).
 

@@ -51,7 +51,7 @@ export async function evalCond(c: Cond): Promise<CondResult> {
     case 'container.health': { const i = await ctr(val.name); return R(i?.State?.Health?.Status === (val.status ?? 'healthy'), i?.State?.Health?.Status); }
     case 'container.exec': {
       const i = await ctr(val.name); if (!i?.State?.Running) return R(false, 'not running');
-      const r = await execCollect(val.name, ['sh', '-c', val.cmd]);
+      const r = await execCollect(val.name, ['sh', '-c', val.cmd], 30_000);
       return R(r.code === 0 && (!val.contains || r.out.includes(val.contains)), r.out.slice(0, 200));
     }
     case 'http.get': {

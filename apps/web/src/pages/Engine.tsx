@@ -3,7 +3,7 @@ import { ShieldCheck, Save, Trash2, CheckCircle2, AlertTriangle } from 'lucide-r
 import { lineDiff } from '../../../../packages/lint/diff';
 import { useApi, post, cliText, fmtBytes } from '../lib/api';
 import { useStatus } from '../lib/state';
-import { PageHead, Card, Tabs, Badge, Callout, Cmd, KV, RealBadge, NeedDocker, Field } from '../components/ui';
+import { PageHead, Card, Tabs, Badge, Callout, Cmd, KV, RealBadge, NeedDocker, Field, ErrorState } from '../components/ui';
 import { Editor } from '../components/Editor';
 import { runAction } from '../components/actions';
 import { ACTIONS } from '../../../../packages/actions/registry';
@@ -84,11 +84,12 @@ function Daemon() {
 
 // ── Logging
 function Logging() {
-  const { data } = useApi<any[]>('/engine/security', 15000);
+  const { data, error, reload } = useApi<any[]>('/engine/security', 15000);
   const { data: info } = useApi<any>('/docker/info');
   return (
     <div className="grid g-side">
       <Card title="컨테이너별 로그 파일" extra={<RealBadge />}>
+        {!data && error && <ErrorState error={error} onRetry={reload} />}
         <div className="table-wrap"><table className="t"><thead><tr><th>컨테이너</th><th>로그 크기</th><th /></tr></thead><tbody>
           {(data ?? []).sort((a, b) => (b.logSize ?? 0) - (a.logSize ?? 0)).map((c) => <tr key={c.name}><td>{c.name}</td><td className="mono small">{c.logSize == null ? <span className="muted">권한 필요</span> : fmtBytes(c.logSize)}</td><td>{c.logSize > 100 * 2 ** 20 && <Badge kind="warn">큼 — 회전 설정 권장</Badge>}</td></tr>)}
         </tbody></table></div>
@@ -119,24 +120,25 @@ const CHECKS: [string, (c: any) => boolean, string][] = [
 ];
 
 function Security() {
-  const { data } = useApi<any[]>('/engine/security', 15000);
+  const { data, error, reload } = useApi<any[]>('/engine/security', 15000);
   const { data: info } = useApi<any>('/docker/info');
   const sec: string[] = info?.SecurityOptions ?? [];
   return (
     <div className="grid g-side">
       <Card title="컨테이너 보안 점검표" extra={<RealBadge />}>
+        {!data && error && <ErrorState error={error} onRetry={reload} />}
         <div className="table-wrap"><table className="t"><thead><tr><th>컨테이너</th>{CHECKS.map(([k]) => <th key={k} className="small" style={{ minWidth: 70 }}>{k}</th>)}</tr></thead><tbody>
           {(data ?? []).map((c) => <tr key={c.name}><td><b>{c.name}</b>{!c.running && <div className="small muted">중지됨</div>}</td>{CHECKS.map(([k, f]) => <td key={k} title={k}>{f(c) ? <AlertTriangle size={16} className="warn-c" aria-label="주의" /> : <CheckCircle2 size={16} className="ok-c" aria-label="양호" />}</td>)}</tr>)}
         </tbody></table></div>
         <ul className="small mt">{CHECKS.map(([k, , fix]) => <li key={k}><b>{k}</b> → {fix}</li>)}</ul>
       </Card>
       <div className="col" style={{ gap: 16 }}>
-        <Card title="커널 보안 기능 (docker info)"><KV rows={[
+        <Card title="커널 보안 기능 (docker info)">{!info ? <p className="small muted">—</p> : <KV rows={[
           ['seccomp', sec.some((x) => x.includes('seccomp')) ? <Badge kind="ok">{sec.find((x) => x.includes('seccomp'))?.replace('name=', '')}</Badge> : <Badge kind="warn">꺼짐</Badge>],
           ['AppArmor', sec.some((x) => x.includes('apparmor')) ? <Badge kind="ok">docker-default</Badge> : <Badge>없음</Badge>],
           ['userns-remap', sec.some((x) => x.includes('userns')) ? <Badge kind="ok">사용</Badge> : <Badge>미사용</Badge>],
           ['rootless', sec.some((x) => x.includes('rootless')) ? <Badge kind="ok">rootless</Badge> : <Badge>rootful</Badge>],
-        ]} /></Card>
+        ]} />}</Card>
         <Callout kind="warn" title="docker 그룹 = root 권한">docker.sock 에 접근할 수 있으면 <code>docker run -v /:/host</code> 로 호스트 전체를 읽고 쓸 수 있습니다. 신뢰하는 사용자만 docker 그룹에 넣으세요. DAC는 API를 TCP로 노출하지 않습니다 (원격 노출에는 TLS가 필요).</Callout>
         <Card title="이미지 보안 습관"><ul className="small"><li>공식/검증 이미지 + 다이제스트 고정 (<code>nginx@sha256:…</code>)</li><li>slim/alpine 같은 작은 이미지</li><li>비밀을 ARG/ENV에 넣지 않기 (Build Checks: SecretsUsedInArgOrEnv)</li><li>USER 로 일반 사용자 실행</li></ul></Card>
       </div>
@@ -176,6 +178,7 @@ function Context() {
         <div className="table-wrap"><table className="t"><thead><tr><th>이름</th><th>엔드포인트</th><th /></tr></thead><tbody>
           {list.map((c) => <tr key={c.Name}><td><b>{c.Name}</b> {c.Current && <Badge kind="ok">현재</Badge>}</td><td className="mono small">{c.DockerEndpoint}</td><td className="actions">{!c.Current && <button className="btn sm" onClick={() => runAction('context.use', { name: c.Name }).then(reload).catch(() => {})}>use</button>}</td></tr>)}
         </tbody></table></div>
+        {list.some((c) => c.Current && !c.DockerEndpoint?.startsWith('unix:')) && <Callout kind="warn" title="터미널과 DAC가 다른 Engine을 봅니다">현재 context는 원격 Engine이지만 DAC는 이 VM의 소켓 <code>{s?.socketPath}</code>에 연결되어 있습니다.</Callout>}
         <KV rows={[['DAC 연결 대상', <code>{s?.socketPath}</code>], ['DAC가 읽은 context', <code>{s?.contextName}</code>]]} />
       </Card>
       <Card title="우선순위">
@@ -189,20 +192,20 @@ function Context() {
 
 // ── Prune
 function Prune() {
-  const { data: df, reload } = useApi<any>('/docker/system/df');
+  const { data: df, error, reload } = useApi<any>('/docker/system/df');
   const { data: nets } = useApi<any[]>('/docker/networks');
   const labF = encodeURIComponent(JSON.stringify({ label: ['com.hacknyang.dac.managed=true'] }));
   const { data: lab } = useApi<any[]>('/docker/containers/json?all=1&filters=' + labF);
   const { data: labNets } = useApi<any[]>('/docker/networks?filters=' + labF);
   const [all, setAll] = useState(false);
-  if (!df) return null;
+  if (!df || !nets) return error ? <ErrorState error={error} onRetry={reload} /> : <div className="card" style={{ padding: 16 }}><span className="skel" style={{ height: 22 }} /></div>;
   // same sets the Engine removes: prune skips paused containers and any image a container still uses
   const stopped = (df.Containers ?? []).filter((c: any) => ['exited', 'created', 'dead'].includes(c.State));
   const imgs = (df.Images ?? []).filter((i: any) => i.Containers === 0 && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
   const vols = (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount && (all || /^[0-9a-f]{64}$/.test(v.Name)));
   const cache = (df.BuildCache ?? []).filter((b: any) => !b.InUse);
   const usedNets = new Set((df.Containers ?? []).flatMap((c: any) => Object.keys(c.NetworkSettings?.Networks ?? {})));
-  const freeNets = (nets ?? []).filter((n) => !['bridge', 'host', 'none'].includes(n.Name) && !usedNets.has(n.Name));
+  const freeNets = nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name) && !usedNets.has(n.Name));
   const sum = (xs: any[], f: (x: any) => number) => xs.reduce((a, x) => a + (f(x) || 0), 0);
   const rows: [string, string, any[], number, string, Record<string, unknown>][] = [
     ['중지된 컨테이너', 'container.prune', stopped, sum(stopped, (c) => c.SizeRw), stopped.map((c: any) => c.Names?.[0]?.slice(1)).join(', '), {}],
@@ -224,7 +227,7 @@ function Prune() {
       <div className="col" style={{ gap: 16 }}>
         <Card title="실습 자원만 정리" icon={<ShieldCheck size={16} />}>
           <p className="small">DAC 실습이 만든 자원(라벨 <code>com.hacknyang.dac.managed=true</code>)만 지웁니다. 내 다른 컨테이너는 건드리지 않습니다.</p>
-          <Field label="대상"><span className="small" data-testid="lab-targets">컨테이너 {lab?.length ?? 0}개 (익명 볼륨 포함) · 네트워크 {labNets?.length ?? 0}개</span></Field>
+          <Field label="대상"><span className="small" data-testid="lab-targets">컨테이너 {lab?.length ?? '—'}개 (익명 볼륨 포함) · 네트워크 {labNets?.length ?? '—'}개</span></Field>
           <button className="btn primary" disabled={!lab?.length && !labNets?.length} onClick={() => runAction('lab.cleanup', {}).catch(() => {}).then(reload)}><Trash2 />실습 자원 정리</button>
           <Cmd cmd={ACTIONS['lab.cleanup'].cli({})} />
         </Card>

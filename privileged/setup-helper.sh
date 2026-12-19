@@ -10,6 +10,7 @@ if [ "${1:-}" = --remove ]; then rm -f "$RULE"; rm -rf "$DEST"; echo "helper 제
 install -d -o root -g root -m 0755 "$DEST"
 install -o root -g root -m 0755 "$(dirname "$0")/dac-helper.sh" "$DEST/dac-helper.sh"
 TMP=$(mktemp); echo "$U ALL=(root) NOPASSWD: $DEST/dac-helper.sh" > "$TMP"
-visudo -cf "$TMP" >/dev/null && install -o root -g root -m 0440 "$TMP" "$RULE"; rm -f "$TMP"
+visudo -cf "$TMP" >/dev/null || { rm -f "$TMP"; echo "sudoers 규칙 검사에 실패해 등록하지 않았습니다 (사용자 이름: $U)" >&2; exit 1; }
+install -o root -g root -m 0440 "$TMP" "$RULE"; rm -f "$TMP"
 echo "설치됨: $DEST/dac-helper.sh (사용자 $U, 이 스크립트만 비밀번호 없이 sudo 가능)"
-echo "주의: helper를 수정하면 이 스크립트를 다시 실행해야 반영됩니다."
+echo "주의: DAC를 업데이트하면 이 스크립트를 다시 실행하세요. DAC의 helper와 다르면 설치본을 쓰지 않고 비밀번호를 묻습니다."

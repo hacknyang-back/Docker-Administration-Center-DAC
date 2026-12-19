@@ -24,7 +24,8 @@ function List() {
   const [prune, setPrune] = useState(false);
   const used = useMemo(() => new Set((cs ?? []).map((c) => c.ImageID)), [cs]);
   const all = (data ?? []).flatMap((i) => (i.RepoTags?.length ? i.RepoTags : ['<none>:<none>']).map((t: string) => ({ ...i, tag: t })));
-  const is = (r: any, k: IFilter) => k === 'all' || (k === 'used' ? used.has(r.Id) : k === 'unused' ? !used.has(r.Id) : r.tag === '<none>:<none>');
+  const is = (r: any, k: IFilter) => k === 'all' || (k === 'dangling' ? r.tag === '<none>:<none>' : !!cs && used.has(r.Id) === (k === 'used'));
+  const count = (k: IFilter) => (data && (cs || k === 'all' || k === 'dangling') ? all.filter((r) => is(r, k)).length : undefined); // unknown is not 0
   const rows = all.filter((r) => is(r, f) && (r.tag + r.Id).toLowerCase().includes(q.toLowerCase()));
   const { view, pager } = usePaged(rows, 25);
   const total = (data ?? []).reduce((a, i) => a + i.Size, 0);
@@ -44,8 +45,8 @@ function List() {
           <div className="toolbar" style={{ paddingTop: 0 }}>
             <SearchBox value={q} onChange={setQ} placeholder={tr('태그 또는 ID로 검색', 'Search tag or ID')} />
             <FilterChips value={f} onChange={setF} label={tr('이미지 필터', 'Image filter')} options={[
-              { k: 'all', label: t('f.all'), n: all.length }, { k: 'used', label: t('f.inUse'), n: all.filter((r) => is(r, 'used')).length, tone: 'ok' },
-              { k: 'unused', label: t('f.unused'), n: all.filter((r) => is(r, 'unused')).length }, { k: 'dangling', label: t('f.dangling'), n: all.filter((r) => is(r, 'dangling')).length, tone: 'warn' }]} />
+              { k: 'all', label: t('f.all'), n: count('all') }, { k: 'used', label: t('f.inUse'), n: count('used'), tone: 'ok' },
+              { k: 'unused', label: t('f.unused'), n: count('unused') }, { k: 'dangling', label: t('f.dangling'), n: count('dangling'), tone: 'warn' }]} />
           </div>
           {error && !data ? <ErrorState error={error} onRetry={reload} /> : <div className="table-wrap flush">
             <table className="t stack"><thead><tr><th>Repository:Tag</th><th>Image ID</th><th className="num">{tr('크기', 'Size')}</th><th>{tr('생성', 'Created')}</th><th>{tr('사용', 'Usage')}</th><th><span className="sr-only">{tr('작업', 'Actions')}</span></th></tr></thead>
@@ -55,14 +56,14 @@ function List() {
                 <tr key={r.Id + r.tag}>
                   <td className="cell-name"><a href={'#/images/' + encodeURIComponent(r.tag === '<none>:<none>' ? r.Id : r.tag)} className="mono"><b>{r.tag}</b></a>{r.tag === '<none>:<none>' && <> <Badge kind="warn">dangling</Badge></>}{r.Labels?.['com.hacknyang.dac.managed'] && <> <Badge>DAC</Badge></>}</td>
                   <td className="mono small" data-label="ID">{shortId(r.Id)}</td><td className="nowrap num" data-label={tr('크기', 'Size')}>{fmtBytes(r.Size)}</td><td className="small muted nowrap" data-label={tr('생성', 'Created')}>{fmtAgo(r.Created * 1000)}</td>
-                  <td data-label={tr('사용', 'Usage')}>{used.has(r.Id) ? <Badge kind="ok">{tr('사용 중', 'In use')}</Badge> : <span className="small muted">{tr('미사용', 'Unused')}</span>}</td>
+                  <td data-label={tr('사용', 'Usage')}>{used.has(r.Id) ? <Badge kind="ok">{tr('사용 중', 'In use')}</Badge> : <span className="small muted">{cs ? tr('미사용', 'Unused') : '—'}</span>}</td>
                   <td className="actions"><button className="btn sm icon danger" aria-label={tr(`${r.tag} 삭제`, `Remove ${r.tag}`)} title={tr('삭제', 'Remove')} onClick={() => runAction('image.remove', { image: r.tag === '<none>:<none>' ? r.Id : r.tag }).then(reload).catch(() => {})}><Trash2 /></button></td>
                 </tr>))}</tbody></table>
             {data && !all.length && <Empty title={tr('이미지가 없습니다', 'No images')}><p>{tr('위 입력창에', 'Type')} <code>nginx:alpine</code>{tr('을 넣고 Pull 해 보세요.', ' above and press Pull.')}</p></Empty>}
             {data && all.length > 0 && !rows.length && <div className="state"><h3>{tr('조건에 맞는 이미지가 없습니다', 'No images match')}</h3><button className="btn sm" onClick={() => { setQ(''); setF('all'); }}>{tr('검색·필터 초기화', 'Reset search and filter')}</button></div>}
           </div>}
           {pager}
-          <div className="row small muted" style={{ padding: '10px 12px', borderTop: '1px solid var(--border)' }}><span>{tr(`합계 ${fmtBytes(total)} (공유 레이어 포함 — 실제 디스크 사용은 대시보드의 system df 참고)`, `Total ${fmtBytes(total)} (shared layers counted per image; see system df on the dashboard for real disk use)`)}</span><span className="spacer" /><RealBadge /></div>
+          <div className="row small muted" style={{ padding: '10px 12px', borderTop: '1px solid var(--border)' }}><span>{tr(`합계 ${data ? fmtBytes(total) : '—'} (공유 레이어 포함 — 실제 디스크 사용은 대시보드의 system df 참고)`, `Total ${data ? fmtBytes(total) : '—'} (shared layers counted per image; see system df on the dashboard for real disk use)`)}</span><span className="spacer" /><RealBadge /></div>
         </Card>
         <div className="col" style={{ gap: 16 }}>
           <HubSearch onPick={(n) => setPull(n)} />
@@ -70,18 +71,18 @@ function List() {
         </div>
       </div>
       <div className="grid g2 mt"><ScenePlayer scene={SCENES['scene-pull']} /><ScenePlayer scene={SCENES['scene-layers']} /></div>
-      {prune && <PruneDialog images={data ?? []} used={used} onClose={() => { setPrune(false); reload(); }} />}
+      {prune && <PruneDialog images={data ?? []} used={data && cs ? used : null} onClose={() => { setPrune(false); reload(); }} />}
     </>
   );
 }
 
-function PruneDialog({ images, used, onClose }: { images: any[]; used: Set<string>; onClose: () => void }) {
+function PruneDialog({ images, used, onClose }: { images: any[]; used: Set<string> | null; onClose: () => void }) {
   const [all, setAll] = useState(false);
-  const targets = images.filter((i) => !used.has(i.Id) && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
+  const targets = images.filter((i) => used && !used.has(i.Id) && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
   return (
     <Dialog title="이미지 정리 미리보기" onClose={onClose} footer={<><button className="btn" onClick={onClose}>닫기</button><button className="btn danger solid" disabled={!targets.length} onClick={() => runAction('image.prune', { all }).then(onClose).catch(() => {})}>{targets.length}개 정리</button></>}>
       <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />-a: 컨테이너가 사용하지 않는 모든 이미지 (태그 있는 것 포함)</label>
-      <div className="log" style={{ maxHeight: 240 }}>{targets.map((t) => `${shortId(t.Id)}  ${(t.RepoTags ?? ['<none>']).join(', ')}  ${fmtBytes(t.Size)}`).join('\n') || '정리할 이미지 없음'}</div>
+      <div className="log" style={{ maxHeight: 240 }}>{targets.map((t) => `${shortId(t.Id)}  ${(t.RepoTags ?? ['<none>']).join(', ')}  ${fmtBytes(t.Size)}`).join('\n') || (used ? '정리할 이미지 없음' : '이미지나 컨테이너 목록을 읽지 못해 미리보기를 만들 수 없습니다.')}</div>
       <div className="small">회수 예상: <b>{fmtBytes(targets.reduce((a, t) => a + t.Size, 0))}</b> (공유 레이어는 실제로 덜 회수될 수 있음)</div>
       <Cmd cmd={`docker image prune -f${all ? ' -a' : ''}`} />
     </Dialog>

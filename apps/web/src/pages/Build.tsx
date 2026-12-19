@@ -95,7 +95,7 @@ function CacheTab() {
   return (
     <div className="grid g2">
       <Card title="빌드 캐시 사용량" extra={<RealBadge />}>
-        <KV rows={[['항목', bc.length], ['합계', fmtBytes(total)], ['회수 가능', fmtBytes(reclaim)]]} />
+        <KV rows={[['항목', df ? bc.length : '—'], ['합계', df ? fmtBytes(total) : '—'], ['회수 가능', df ? fmtBytes(reclaim) : '—']]} />
         <div className="row mt"><button className="btn danger" onClick={() => runAction('builder.prune', {}).then(reload).catch(() => {})}><Trash2 />사용 안 하는 캐시 정리</button><button className="btn danger ghost" onClick={() => runAction('builder.prune', { all: true }).then(reload).catch(() => {})}>모두 정리 (--all)</button></div>
         <Cmd cmd="docker buildx du\ndocker buildx prune -f" />
       </Card>

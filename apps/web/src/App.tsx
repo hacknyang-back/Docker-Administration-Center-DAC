@@ -4,12 +4,13 @@ import {
   SquareTerminal, Activity, LifeBuoy, ShieldCheck, BookOpen, History, Settings, Info, Search, Sun, Moon, Monitor, PanelLeftClose, PanelLeft, Languages, RefreshCw, X, Lock, Menu,
   CheckCircle2, XCircle, AlertTriangle, CornerDownLeft, ArrowUpDown, BadgeCheck,
 } from 'lucide-react';
-import { useRoute, go, useStatus, refreshStatus, toastStore, themeStore, setTheme, applyTheme, paletteOpen, learnPanel, sidebarCollapsed, navOpen, type Status } from './lib/state';
-import { useT, setLang, L } from './lib/i18n';
-import { get, useApi } from './lib/api';
+import { useRoute, go, useStatus, refreshStatus, toastStore, themeStore, setTheme, applyTheme, paletteOpen, learnPanel, sidebarCollapsed, navOpen, statusLost, engineUp, type Status } from './lib/state';
+import { useT, setLang, L, tr } from './lib/i18n';
+import { get, useApi, readFailures, fmtAgo } from './lib/api';
 import { DockMark, Badge, Cmd, PageSkeleton } from './components/ui';
 import { ActionHost, JobDrawer } from './components/actions';
 import { loadTrouble } from './components/trouble';
+import { signedOut } from './lib/session';
 
 const P = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 export const PAGES: { id: string; group: string; icon: ComponentType<any>; C: ComponentType<any>; docker?: boolean }[] = [
@@ -58,8 +59,9 @@ export default function App() {
   useEffect(() => { document.title = `${t(('nav.' + page.id) as any)} · DAC`; }, [page.id, lang]);
   const toggleCollapse = () => { const v = !collapsed; localStorage.setItem('dac.collapsed', v ? '1' : '0'); sidebarCollapsed.set(v); };
 
-  return (
-    <div className={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' nav-open' : '')}>
+  const out = signedOut.use();
+  return (<>
+    <div inert={out} className={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' nav-open' : '')}>
       <aside className="sidebar" id="sidebar">
         <a className="brand" href="#/dashboard" aria-label={t('c.home')} style={{ color: 'inherit', textDecoration: 'none' }}>
           <DockMark /><div><b>HackNyang DAC</b><small>Docker Administration Center</small></div>
@@ -72,7 +74,7 @@ export default function App() {
                 <a key={p.id} href={'#/' + p.id} className={p.id === page.id ? 'active' : ''} title={t(('nav.' + p.id) as any)} aria-current={p.id === page.id ? 'page' : undefined}>
                   <p.icon aria-hidden="true" /><span>{t(('nav.' + p.id) as any)}</span>
                   {p.id === 'easy' && prog && <span className="pill">{prog.done}/{prog.total}</span>}
-                  {p.docker && status && status.engine !== 'ok' && <Lock className="lock" aria-label={t('c.dockerNeeded')} />}
+                  {p.docker && status && !engineUp(status) && <Lock className="lock" aria-label={t('c.dockerNeeded')} />}
                 </a>
               ))}
             </div>
@@ -93,6 +95,7 @@ export default function App() {
         <ThemeBtn />
       </header>
       <main className="main" id="main">
+        <ReadNotice s={status} docker={!!page.docker || page.id === 'dashboard'} />
         <Suspense fallback={<PageSkeleton />}>
           <page.C key={page.id} route={route} />
         </Suspense>
@@ -103,14 +106,56 @@ export default function App() {
       <Palette />
       <Toasts />
     </div>
+    {out && <SignIn />}
+  </>);
+}
+
+/** Over the app, not instead of it: unsaved Studio edits are still there after signing in again in another tab. */
+function SignIn() {
+  return (
+    <div className="overlay signin" role="alertdialog" aria-modal="true" aria-labelledby="signin-h"><div className="dialog">
+      <div className="dh"><DockMark /><h2 id="signin-h">{tr('DAC에 다시 접속하세요', 'Sign in to DAC again')}</h2></div>
+      <div className="db">
+        <p>{tr('이 브라우저는 접속되어 있지 않습니다. DAC를 실행한 터미널에 표시된 ', 'This browser is not signed in. Open the ')}<b>{tr('관리자 접속 주소', 'access address')}</b>{tr('를 이 브라우저에서 여세요.', ' shown in the terminal that runs DAC.')}</p>
+        <p className="small muted">{tr('주소가 보이지 않으면 DAC가 실행 중인 컴퓨터(VM)의 터미널에서 다음 명령으로 다시 볼 수 있습니다. 데이터 폴더를 바꿨다면 그 폴더의 token 파일을 쓰세요.', 'If you cannot see it, run this in a terminal on the machine (VM) that runs DAC. With a custom data folder, use the token file there.')}</p>
+        <Cmd cmd={`echo "${location.origin}/?token=$(cat ~/.local/share/dac/token)"`} />
+        <p className="small muted">{tr('DAC를 업데이트했거나 로그아웃했거나 30일 동안 쓰지 않으면 다시 접속해야 합니다. 새 탭에서 접속하면 이 화면은 그대로 이어집니다.', 'Needed after a DAC update, after logging out, or after 30 days without use. Sign in from a new tab and this screen goes on where it was.')}</p>
+      </div>
+    </div></div>
+  );
+}
+
+/** One place that says the screen is not up to date: failed reads (with the age of what is still shown) and a slow Engine. */
+function ReadNotice({ s, docker }: { s: Status | null; docker: boolean }) {
+  useT();
+  // with the Engine known to be down the page already shows why, instead of its data
+  const all = Object.values(readFailures.use()).filter((f) => !(s && !engineUp(s) && ['daemon_down', 'no_permission'].includes(f.code ?? '')));
+  const slow = docker && s?.engine === 'unresponsive';
+  const [, tick] = useState(0);
+  useEffect(() => { if (!all.length) return; const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, [!all.length]);
+  if (!all.length && !slow) return null;
+  const old = all.map((f) => f.at).filter(Boolean);
+  const retry = all.filter((f) => f.retry);
+  return (
+    <div className="read-notice"><div className="callout warn"><AlertTriangle aria-hidden="true" /><div>
+      <span role="alert">
+        {slow && <><b>{tr('Docker Engine이 제때 응답하지 않습니다.', 'Docker Engine is not answering in time.')}</b> {tr('중지된 것으로 확인된 것은 아닙니다.', 'It is not known to be stopped.')} </>}
+        {all.length > 0 && <b>{tr('일부 정보를 새로 읽지 못했습니다.', 'Some information could not be refreshed.')} </b>}
+      </span>
+      {old.length > 0 && <span>{tr(`화면에 남은 값은 ${fmtAgo(Math.min(...old))}에 읽은 것입니다.`, `Values still shown were read ${fmtAgo(Math.min(...old))}.`)} </span>}
+      {old.length < all.length && <span>{tr('한 번도 읽지 못한 값은 비어 있거나 —로 표시됩니다.', 'Values never read are blank or shown as —.')} </span>}
+      {all[0] && <div className="small mono ellipsis" title={all.map((f) => `${f.what} · ${f.message}`).join('\n')}>{all[0].what} · {all[0].message}{all.length > 1 ? tr(` 외 ${all.length - 1}건`, ` and ${all.length - 1} more`) : ''}</div>}
+    </div>{retry.length > 0 && <button className="btn sm" onClick={() => retry.forEach((f) => f.retry!())}><RefreshCw />{tr('다시 시도', 'Retry')}</button>}</div></div>
   );
 }
 
 /** Host status strip: engine health first (colour + text), then versions as label/value pairs. */
 function HostStrip({ s }: { s: Status | null }) {
   const { t } = useT();
+  const refresh = <button className="btn ghost sm icon" onClick={() => refreshStatus(true)} aria-label={t('hs.refresh')} title={t('hs.refresh')}><RefreshCw /></button>;
+  if (statusLost.use()) return <div className="hoststrip" role="status"><span className="hs-engine warn" title={tr('DAC 서버가 응답하지 않아 Engine 상태를 알 수 없습니다', 'The DAC server does not answer, so the Engine state is unknown')}><AlertTriangle size={15} aria-hidden="true" />{t('st.lost')}</span>{refresh}</div>;
   if (!s) return <span className="skel" style={{ width: 220, height: 26 }} aria-label={t('c.loading')} />;
-  const eng = { 'not-installed': ['err', t('st.notInstalled'), 'install', XCircle], stopped: ['err', t('st.stopped'), 'install/manage', XCircle], 'no-permission': ['warn', t('st.noPerm'), 'troubleshooting/socket-permission', AlertTriangle], ok: ['ok', t('st.ok'), 'architecture/real', CheckCircle2] }[s.engine] as [string, string, string, ComponentType<any>];
+  const eng = { 'not-installed': ['err', t('st.notInstalled'), 'install', XCircle], stopped: ['err', t('st.stopped'), 'install/manage', XCircle], 'no-permission': ['warn', t('st.noPerm'), 'troubleshooting/socket-permission', AlertTriangle], unresponsive: ['warn', t('st.slow'), 'troubleshooting', AlertTriangle], ok: ['ok', t('st.ok'), 'architecture/real', CheckCircle2] }[s.engine] as [string, string, string, ComponentType<any>];
   const I = eng[3];
   const grp = s.group.activeInProcess ? ['ok', t('hs.applied')] : s.group.member ? ['warn', t('hs.relogin')] : ['', t('hs.none')];
   return (
@@ -122,7 +167,7 @@ function HostStrip({ s }: { s: Status | null }) {
       {s.buildx && <span className="hs-item"><small>{t('hs.buildx')}</small><b>{s.buildx}</b></span>}
       {s.engine !== 'not-installed' && <a className={'hs-item' + (s.contextName !== 'default' ? ' warn' : '')} href="#/engine/context"><small>{t('hs.context')}</small><b>{s.contextName}</b></a>}
       {s.engine !== 'not-installed' && <span className={'hs-item ' + grp[0]}><small>{t('hs.group')}</small><b>{grp[1]}</b></span>}
-      <button className="btn ghost sm icon" onClick={() => refreshStatus(true)} aria-label={t('hs.refresh')} title={t('hs.refresh')}><RefreshCw /></button>
+      {refresh}
     </div>
   );
 }

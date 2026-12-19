@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { wsUrl } from '../lib/api';
+import { openWs } from '../lib/api';
 import { Cmd } from './ui';
 
 export function XTerm({ id, shell = 'auto' }: { id: string; shell?: 'auto' | 'bash' | 'sh' }) {
@@ -14,7 +14,7 @@ export function XTerm({ id, shell = 'auto' }: { id: string; shell?: 'auto' | 'ba
     const term = new Terminal({ fontFamily: 'JetBrains Mono, monospace', fontSize: 13.5, cursorBlink: true, theme: { background: '#050C16', foreground: '#D7E6F5', cursor: '#DDFBF5' } });
     const fit = new FitAddon(); term.loadAddon(fit);
     term.open(box.current!); fit.fit();
-    const ws = new WebSocket(wsUrl(`/exec/${encodeURIComponent(id)}?shell=${shell}&cols=${term.cols}&rows=${term.rows}`));
+    const ws = openWs(`/exec/${encodeURIComponent(id)}?shell=${shell}&cols=${term.cols}&rows=${term.rows}`);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { setState('open'); term.focus(); ws.send(`\x00resize:${term.cols}x${term.rows}`); };
     ws.onmessage = (e) => { if (typeof e.data === 'string') { if (!e.data.startsWith('{"exit"')) term.write(e.data); return; } term.write(new Uint8Array(e.data)); };

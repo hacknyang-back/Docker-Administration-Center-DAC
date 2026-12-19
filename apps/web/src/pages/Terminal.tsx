@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TerminalSquare, Play } from 'lucide-react';
 import { useApi, post } from '../lib/api';
 import { useStatus } from '../lib/state';
-import { PageHead, Card, Tabs, Cmd, Callout, Field, Badge, RealBadge, NeedDocker, Empty } from '../components/ui';
+import { PageHead, Card, Tabs, Cmd, Callout, Field, Badge, RealBadge, NeedDocker, Empty, ErrorState } from '../components/ui';
 import { XTerm } from '../components/XTerm';
 import { LogStream } from '../components/LogStream';
 
@@ -24,11 +24,11 @@ export default function Terminal() {
   );
 }
 
-const useRunning = () => useApi<any[]>('/docker/containers/json', 5000).data ?? [];
+const useRunning = () => useApi<any[]>('/docker/containers/json', 5000);
 const cname = (c: any) => c.Names?.[0]?.slice(1) ?? c.Id.slice(0, 12);
 
 function TermTab() {
-  const list = useRunning();
+  const { data, error, reload } = useRunning(); const list = data ?? [];
   const [id, setId] = useState('');
   const [shell, setShell] = useState<'auto' | 'bash' | 'sh'>('auto');
   const sel = list.find((c) => c.Id === id);
@@ -40,6 +40,7 @@ function TermTab() {
       </div>
       {sel ? <><Card title={<span className="row"><TerminalSquare size={16} />{cname(sel)}</span>} extra={<RealBadge />} pad={false}><XTerm key={id + shell} id={id} shell={shell} /></Card>
         <Cmd cmd={`docker container exec -it ${cname(sel)} ${shell === 'auto' ? 'sh' : shell}`} api="POST /containers/{id}/exec → POST /exec/{id}/start (WebSocket 업그레이드)" /></>
+        : !data ? (error ? <ErrorState error={error} onRetry={reload} /> : <span className="skel" style={{ height: 120 }} />)
         : <Empty title={list.length ? '컨테이너를 고르세요' : '실행 중인 컨테이너가 없습니다'}>컨테이너 안에서 ls, ps, cat /etc/os-release 를 실행해 보세요. 컨테이너는 호스트와 다른 파일 시스템과 프로세스 목록을 봅니다.</Empty>}
       <p className="small muted">복사: 드래그 후 Ctrl+Shift+C · 붙여넣기: Ctrl+Shift+V · exit 로 종료하면 셸만 끝나고 컨테이너는 계속 실행됩니다.</p>
     </>
@@ -47,7 +48,7 @@ function TermTab() {
 }
 
 function LogsTab() {
-  const list = useApi<any[]>('/docker/containers/json?all=1', 5000).data ?? [];
+  const { data, error, reload } = useApi<any[]>('/docker/containers/json?all=1', 5000); const list = data ?? [];
   const [ids, setIds] = useState<string[]>([]);
   const toggle = (id: string) => setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id].slice(-3)));
   return (
@@ -55,7 +56,8 @@ function LogsTab() {
       <div className="row mb">{list.map((c) => <button key={c.Id} className={'btn sm ' + (ids.includes(c.Id) ? 'primary' : '')} aria-pressed={ids.includes(c.Id)} onClick={() => toggle(c.Id)}>{cname(c)}</button>)}</div>
       <p className="small muted">최대 3개까지 나란히 봅니다. 서로 다른 컨테이너의 시간 순서를 비교하면 서비스 간 호출 흐름을 볼 수 있습니다.</p>
       <div className={'grid ' + (ids.length > 1 ? 'g2' : '')}>{ids.map((id) => { const c = list.find((x) => x.Id === id); return <Card key={id} title={c ? cname(c) : id.slice(0, 12)}><LogStream id={id} compact /></Card>; })}</div>
-      {!ids.length && <Empty title="로그를 볼 컨테이너를 고르세요" />}
+      {!data && error && <ErrorState error={error} onRetry={reload} />}
+      {data && !ids.length && <Empty title="로그를 볼 컨테이너를 고르세요" />}
     </>
   );
 }

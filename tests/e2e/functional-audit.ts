@@ -223,6 +223,16 @@ async function containers() {
   const pr = await act('container.prune', { label: `${LAB}=audit` });
   check('label 필터 prune → 정지된 audit 컨테이너만 삭제', pr.status === 200 && !inspect(`${R}-exit3`) && !inspect(`${R}-oom`) && !inspect(`${R}-p2`) && !!inspect(`${R}-p1`) && others() === before, `${pr.j.result?.ContainersDeleted?.length ?? 0}개 삭제, 그 외 컨테이너 변화 없음`);
   await act('container.remove', { id: `${R}-p1`, force: true });
+  // ignores SIGTERM, so stop takes the whole 12 s: DAC must neither give up early nor report a result before the Engine has one
+  docker('run', '-d', '--name', `${R}-slow`, '--label', `${LAB}=audit`, 'busybox:latest', 'sh', '-c', 'trap "" TERM; while :; do sleep 1; done');
+  const s0 = Date.now(); const ss = await waitJob(await act('container.stop', { id: `${R}-slow`, t: 12 }), 60000);
+  check('12초 걸리는 stop → success, 실제로 exited', ss?.status === 'success' && Date.now() - s0 > 10000 && inspect(`${R}-slow`)?.State?.Status === 'exited', `${ss?.status} ${Date.now() - s0} ms`);
+  docker('start', `${R}-slow`);
+  const pending = act('container.stop', { id: `${R}-slow`, t: 12 }); await sleep(1500); // answers only when the stop is over, so take the job from the list
+  const jobId = (await api('GET', '/jobs?limit=1&action=container.stop')).j[0]?.id; await api('POST', `/jobs/${jobId}/cancel`); await pending;
+  const csj = await waitJob({ j: { jobId } }, 30000);
+  check('stop 중 "그만 기다리기" → 성공으로 기록하지 않음, Engine은 끝까지 중지', csj?.status === 'cancelled' && !!(await until(() => inspect(`${R}-slow`)?.State?.Status === 'exited', 20000)), csj?.status);
+  await act('container.remove', { id: `${R}-slow`, force: true });
 }
 
 // ── Scenario B: images, Build Checks, build → run, versions
@@ -585,27 +595,44 @@ async function templates() {
   const pickT = arg('tpl', '') ? new Set(arg('tpl', '').split(',')) : null; // --tpl a,b re-runs only those
   for (const t of list.filter((x) => !pickT || pickT.has(x.dir))) {
     const name = `${R}-tpl-${t.dir}`;
-    // a project of that name already on this Engine is the user's (templates pin `name:`): never touch it
-    const owned = t.project && (lines(dockerTry('ps', '-aq', '--filter', `label=com.docker.compose.project=${t.project}`).out).length
-      || lines(dockerTry('volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${t.project}`).out).length);
-    if (owned) { check(`${t.dir}: BLOCKED — 기존 Compose 프로젝트 ${t.project} 존재 (건드리지 않음)`, false); continue; }
-    if (t.project) projects.add(t.project);
     const busy: number[] = [];
     for (const p of t.ports ?? []) if ((await freePort(p)) !== p) busy.push(p);
     if (busy.length) { check(`${t.dir}: BLOCKED — 포트 사용 중`, false, busy.join(',')); continue; }
     const cp = await api('POST', `/templates/${t.dir}/copy`, { name });
     if (cp.status !== 200) { check(`${t.dir}: 복사`, false, cp.j.message); continue; }
+    // a copy under its own folder name is its own Compose project, so a template project the user runs is never touched
+    const project = cp.j.project as string;
+    if (!project.startsWith(R)) { check(`${t.dir}: 복사본이 독립 프로젝트`, false, project); continue; }
+    projects.add(project);
     if (t.dir === 'mariadb') { const f = join(workspace, name, 'db_root_password.txt'); check('mariadb: 복사 시 secret 파일 생성(0600, 48자)', existsSync(f) && (statSync(f).mode & 0o777) === 0o600 && readFileSync(f, 'utf8').trim().length === 48); }
     // one-shot templates (verify expects an exited container) are run without --wait, as their README says
     const oneShot = (t.verify ?? []).some((c: any) => c['container.status']?.status === 'exited');
     const up = await waitJob(await act('compose.up', { dir: name, wait: !oneShot }), 900000);
-    const v = (await api('POST', `/templates/${t.dir}/verify`)).j;
+    const v = (await api('POST', `/templates/${t.dir}/verify`, { copy: name })).j;
     check(`${t.dir}: up${oneShot ? "" : " --wait"} → ${up?.status} · 템플릿 검증 ${v.ok ? '통과' : '실패'}`, up?.status === 'success' && v.ok,
       up?.status !== 'success' ? up?.error : v.results?.filter((r: any) => !r.ok).map((r: any) => `${r.cond} → ${r.detail}`).join('; '));
     const down = await waitJob(await act('compose.down', { dir: name, volumes: true, removeOrphans: true }), 300000);
-    const left = t.project ? docker('ps', '-aq', '--filter', `label=com.docker.compose.project=${t.project}`) : '';
+    const left = docker('ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`);
     check(`${t.dir}: down -v → 남은 컨테이너 0`, down?.status === 'success' && !left, down?.error);
   }
+  if (pickT && !pickT.has('three-tier')) return;
+  // two copies of one template at the same time: `down -v` of one leaves the other and its data
+  const two: { name: string; project: string; port: number }[] = [];
+  for (const n of ['one', 'two']) {
+    const port = await freePort(18300 + two.length * 10), name = `${R}-${n}`;
+    const cp = await api('POST', '/templates/three-tier/copy', { name, port });
+    if (cp.status !== 200) { check(`복사본 ${n}`, false, cp.j.message); return; }
+    projects.add(cp.j.project); two.push({ name, project: cp.j.project, port });
+    const up = await waitJob(await act('compose.up', { dir: name, wait: true }), 600000);
+    check(`복사본 ${n}: up --wait → success`, up?.status === 'success', up?.error);
+  }
+  const [x, y] = two, vols = (p: string) => lines(docker('volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${p}`));
+  const http = (p: number) => fetch(`http://127.0.0.1:${p}/`).then((r) => r.status, () => 0);
+  check('복사본 2개 동시 실행: 프로젝트·볼륨 분리, 둘 다 HTTP 200', x.project !== y.project && !vols(x.project).some((v) => vols(y.project).includes(v)) && (await http(x.port)) === 200 && (await http(y.port)) === 200);
+  const keep = vols(y.project);
+  await waitJob(await act('compose.down', { dir: x.name, volumes: true }), 300000);
+  check('한쪽 down -v → 다른 쪽 컨테이너·볼륨·응답 유지', vols(x.project).length === 0 && keep.length > 0 && keep.every((v) => exists('volume', v)) && (await http(y.port)) === 200);
+  await waitJob(await act('compose.down', { dir: y.name, volumes: true }), 300000);
 }
 
 // ── Monitoring: df / host / events / security view
@@ -701,7 +728,7 @@ async function content() {
   const learn = (await api('GET', '/content/learn')).j as any[];
   const files = readdirSync(join(import.meta.dirname, '../../content/learn')).filter((f) => f.endsWith('.ko.md'));
   check('학습 모듈 목록 = content/learn 파일 수', learn.length === files.length, `${learn.length}/${files.length}`);
-  const bad = [];
+  const bad: string[] = [];
   for (const m of learn) { const r = await api('GET', `/content/learn/${m.id}?lang=ko`); if (r.status !== 200 || !r.j.body) bad.push(m.id); }
   check('학습 모듈 전부 열림(본문 있음)', bad.length === 0, bad.join(','));
   const refs = (await api('GET', '/content/references')).j as any[];
@@ -822,5 +849,5 @@ try {
   console.log(`\n${results.length - bad.length}/${results.length} passed  (${byArea})`);
   const out = arg('out', '');
   if (out) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'functional-audit.json'), JSON.stringify({ at: new Date().toISOString(), base, run: R, results }, null, 2).replaceAll(SECRET, '•••')); }
-  process.exitCode = bad.length ? 1 : 0;
+  process.exit(bad.length ? 1 : 0); // not exitCode: a section that crashed may leave its browser open, which would keep this process alive
 }

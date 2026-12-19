@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { getLang } from './i18n';
+import { store } from './store';
+import { authHeaders, signedOut, wsProtocols } from './session';
 
 export class ApiError extends Error { status: number; code: string; jobId?: string; constructor(m: string, s: number, c: string, j?: string) { super(m); this.status = s; this.code = c; this.jobId = j; } }
 
 export async function http<T = any>(method: string, url: string, body?: unknown): Promise<T> {
-  const r = await fetch('/api' + url, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  const auth = authHeaders();
+  const r = await fetch('/api' + url, { method, headers: { ...auth, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit' });
   const text = await r.text();
   let j: any = null; try { j = text ? JSON.parse(text) : null; } catch { j = text; }
+  if (r.status === 401 && j?.error === 'login_required' && auth.Authorization === authHeaders().Authorization) signedOut.set(true); // not for a late answer from before another tab signed in
   if (!r.ok) throw new ApiError(j?.message ?? r.statusText, r.status, j?.error ?? 'error', j?.jobId);
   return j as T;
 }
@@ -14,49 +18,84 @@ export const get = <T = any>(u: string) => http<T>('GET', u);
 export const post = <T = any>(u: string, b: unknown = {}) => http<T>('POST', u, b);
 export const put = <T = any>(u: string, b: unknown) => http<T>('PUT', u, b);
 
-/** Fetch hook with reload + optional polling. `null` url = skip. */
+/** Reads of the current screen whose last attempt failed. The shell shows them in one place, so no page can pass old or missing data for current. */
+export interface ReadFailure { what: string; message: string; code?: string; /** when the data still on screen was read; 0 = never */ at: number; retry?: () => void }
+export const readFailures = store<Record<string, ReadFailure>>({});
+const report = (id: string, f: ReadFailure | null) => {
+  if (!f && !readFailures.get()[id]) return;
+  readFailures.set((all) => { const { [id]: _, ...rest } = all; return f ? { ...rest, [id]: f } : rest; });
+};
+
+/** Fetch hook with reload + optional polling. `null` url = skip. Data always belongs to the current url; after a failed poll it stays, with `error` set. */
 export function useApi<T = any>(url: string | null, poll = 0) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const id = useId();
+  const [st, setSt] = useState<{ url: string | null; data: T | null; error: ApiError | null }>({ url, data: null, error: null });
   const [loading, setLoading] = useState(!!url);
-  const alive = useRef(true);
+  const want = useRef<string | null>(null); // what is on screen now; an answer for anything else is dropped
+  const at = useRef(0), sent = useRef(0), shown = useRef(0);
   const load = useCallback(async () => {
     if (!url) return;
+    const n = ++sent.current;
+    const late = () => want.current !== url || n < shown.current; // a slow older answer must not replace a newer one
     setLoading(true);
-    try { const d = await get<T>(url); if (alive.current) { setData(d); setError(null); } }
-    catch (e) { if (alive.current) setError(e as ApiError); }
-    finally { if (alive.current) setLoading(false); }
-  }, [url]);
+    try {
+      const data = await get<T>(url); if (late()) return;
+      shown.current = n; at.current = Date.now(); setSt({ url, data, error: null }); report(id, null);
+    } catch (e) {
+      if (late()) return;
+      const error = e as ApiError; shown.current = n;
+      setSt((p) => ({ url, data: p.url === url ? p.data : null, error }));
+      // 404 = the thing is gone, which the page itself says; that is an answer, not a failed read
+      report(id, error.status === 404 ? null : { what: `GET ${url.replace(/\?.*/, '')}`, message: error.message, code: error.code, at: at.current, retry: load });
+    } finally { if (want.current === url) setLoading(false); }
+  }, [url, id]);
   useEffect(() => {
-    alive.current = true; load();
-    const t = poll ? setInterval(load, poll) : null;
-    return () => { alive.current = false; if (t) clearInterval(t); };
-  }, [load, poll]);
-  return { data, error, loading, reload: load, setData };
+    want.current = url; at.current = 0; setLoading(!!url);
+    let busy = false;
+    const tick = async () => { if (busy) return; busy = true; await load(); busy = false; }; // a slow Engine must not collect a queue of polls
+    tick();
+    const t = poll ? setInterval(tick, poll) : null;
+    return () => { want.current = null; report(id, null); if (t) clearInterval(t); };
+  }, [load, poll, url, id]);
+  const cur = st.url === url;
+  return { data: cur ? st.data : null, error: cur ? st.error : null, loading, reload: load };
 }
 
-export function wsUrl(path: string) { return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${path}`; }
+export const openWs = (path: string) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${path}`, wsProtocols());
 
-/** Subscribe to a JSON websocket stream. With `resume`, a stream the server closed (daemon restart) is reopened at resume(last message) after 3 s. */
-export function useWs(path: string | null, onMsg: (m: any) => void, resume?: (last: any) => string) {
+/**
+ * Subscribe to a JSON websocket stream. `{ closed: true }` is delivered when the stream ends without us ending it.
+ * With `resume`, a stream the server closed (daemon restart) is reopened at resume(last message) after 3 s (null = finished); while it is broken it is listed in readFailures.
+ */
+export function useWs(path: string | null, onMsg: (m: any) => void, resume?: (last: any) => string | null) {
   const cb = useRef(onMsg); cb.current = onMsg;
+  const id = useId();
   useEffect(() => {
     if (!path) return;
-    let ws: WebSocket, timer = 0, stop = false, last: any = null, edge = new Set<string>();
+    let ws: WebSocket, timer = 0, stop = false, last: any = null, at = 0, edge = new Set<string>();
+    const broken = (message: string) => { if (resume) report(id, { what: path.replace(/\?.*/, ''), message, at }); };
     const open = (p: string) => {
-      ws = new WebSocket(wsUrl(p));
+      ws = openWs(p);
       ws.onmessage = (e) => {
+        if (stop) return;
         let m: any; try { m = JSON.parse(e.data); } catch { m = e.data; }
+        if (m?.error) broken(m.error); else { at = Date.now(); report(id, null); }
         // resumed streams restart at the last message's second: drop what was already delivered in that second
         if (resume && m?.time !== undefined) { if (m.time !== last?.time) edge = new Set(); if (edge.has(e.data)) return; edge.add(e.data); }
-        if (!m?.error) last = m;
+        if (!m?.error && !m?.open) last = m;
         cb.current(m);
       };
-      if (resume) ws.onclose = () => { if (!stop) timer = window.setTimeout(() => open(resume(last)), 3000); };
+      ws.onclose = (e) => {
+        if (stop) return;
+        if (e.code === 1006) broken(getLang() === 'en' ? 'no connection to the DAC server' : 'DAC 서버와 연결되지 않습니다');
+        const next = resume?.(last);
+        if (next) timer = window.setTimeout(() => open(next), 3000);
+        cb.current({ closed: true });
+      };
     };
     open(path);
-    return () => { stop = true; clearTimeout(timer); ws.close(); };
-  }, [path]);
+    return () => { stop = true; clearTimeout(timer); report(id, null); ws.close(); };
+  }, [path, id]);
 }
 /** Engine events from where a dropped stream stopped (its last second again; useWs drops the repeats). */
 export const resumeEvents = (last: any) => (last?.time ? `/events?since=${last.time}` : '/events');

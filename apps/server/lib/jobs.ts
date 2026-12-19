@@ -1,9 +1,10 @@
 // Job runner: every Docker/admin action becomes a job row (this table *is* the History).
 import { randomUUID } from 'node:crypto';
+import { jobSignal } from './exec.ts';
 import { db } from './store.ts';
 
 export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
-export interface JobMeta { action: string; title: string; privilege?: string; risk?: string; cli?: string; api?: string; args?: unknown }
+export interface JobMeta { action: string; title: string; privilege?: string; risk?: string; cli?: string; api?: string; args?: unknown; /** What a cancel leaves behind (cancelInfo): recorded as the reason. */ cancelNote?: string }
 export interface JobCtx {
   id: string; log: (s: string) => void; step: (s: StepEvent) => void; signal: AbortSignal;
   /** The command ran and returned a result, but exited non-zero: record the job as failed with that code (History must match the CLI). */
@@ -39,13 +40,20 @@ export function startJob<T>(meta: JobMeta, fn: (ctx: JobCtx) => Promise<T>): { i
   };
   const done = (async () => {
     try {
-      const r = await fn(ctx);
-      finish(id, abort.signal.aborted ? 'cancelled' : failed ? 'failed' : 'success', failed?.code ?? 0, failed?.message ?? null);
+      const r = await jobSignal.run(abort.signal, () => fn(ctx));
+      // also after a cancel that came too late: the work is done
+      finish(id, failed ? 'failed' : 'success', failed?.code ?? 0, failed?.message ?? null);
       return r;
     } catch (e) {
-      const err = e as Error & { exitCode?: number };
+      const err = e as Error & { exitCode?: number; code?: string };
+      // only the cancel itself counts as cancelled; the job's own error stays one
+      const cancelled = abort.signal.aborted && err.code === 'cancelled';
+      // the Engine had the request but its answer is missing: nobody knows the result, so it is neither failed nor done
+      const unknown = meta.risk !== 'read' && ['connection_lost', 'exit_unknown'].includes(err.code ?? '');
+      if (cancelled && meta.cancelNote) err.message = meta.cancelNote;
+      if (unknown) err.message += ' — the action may have finished; check the current state';
       ctx.log(`\n[DAC] ${err.message}\n`);
-      finish(id, abort.signal.aborted ? 'cancelled' : 'failed', err.exitCode ?? 1, err.message);
+      finish(id, cancelled ? 'cancelled' : unknown ? 'interrupted' : 'failed', err.exitCode ?? 1, err.message);
       throw e;
     }
   })();

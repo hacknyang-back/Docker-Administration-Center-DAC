@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { useApi, useWs, fmtBytes, resumeEvents } from '../lib/api';
-import { PageHead, Card, Tabs, Badge, Meter, StateBadge, RealBadge, NeedDocker, Empty, Cmd, Kpi } from '../components/ui';
+import { PageHead, Card, Tabs, Badge, Meter, StateBadge, RealBadge, NeedDocker, Empty, Cmd, Kpi, ErrorState } from '../components/ui';
 import { useStats } from '../components/StatsPanel';
 
 type Tab = 'live' | 'events' | 'disk';
@@ -20,24 +20,25 @@ export default function Monitoring() {
 type Sample = { cpu: number; mem: number; limit: number; pids?: number };
 
 function Live() {
-  const { data: list } = useApi<any[]>('/docker/containers/json?all=1', 5000);
+  const { data: list, error, reload } = useApi<any[]>('/docker/containers/json?all=1', 5000);
   const { data: sys } = useApi<any>('/system', 5000);
   const [stats, setStats] = useState<Record<string, Sample>>({});
   const running = (list ?? []).filter((c) => c.State === 'running');
   const sum = (ids: string[], k: keyof Sample) => ids.reduce((a, id) => a + ((stats[id]?.[k] as number) ?? 0), 0);
+  const known = (v: string) => (list && (!running.length || running.some((c) => stats[c.Id])) ? v : '—'); // no sample yet is not 0
   const memTotal = sys?.mem?.total ?? 0;
   const contMem = sum(running.map((c) => c.Id), 'mem');
   const projects = Object.entries((list ?? []).reduce<Record<string, any[]>>((m, c) => { const p = c.Labels?.['com.docker.compose.project']; if (p) (m[p] ??= []).push(c); return m; }, {}));
   return (
     <>
       <div className="grid g4 mb">
-        <Kpi label="실행 중" value={`${running.length} / ${list?.length ?? 0}`} sub="컨테이너" />
-        <Kpi label="컨테이너 CPU 합계" value={sum(running.map((c) => c.Id), 'cpu').toFixed(1) + '%'} sub={`호스트 ${sys?.cpu?.cores ?? '?'}코어 = ${(sys?.cpu?.cores ?? 0) * 100}% · 호스트 사용 ${sys?.cpuPercent?.toFixed?.(1) ?? '?'}%`} />
-        <Kpi label="컨테이너 메모리 합계" value={fmtBytes(contMem)} sub={`호스트 ${fmtBytes(memTotal)} 중 ${memTotal ? ((100 * contMem) / memTotal).toFixed(1) : 0}%`} />
+        <Kpi label="실행 중" value={list ? `${running.length} / ${list.length}` : '—'} sub="컨테이너" />
+        <Kpi label="컨테이너 CPU 합계" value={known(sum(running.map((c) => c.Id), 'cpu').toFixed(1) + '%')} sub={`호스트 ${sys?.cpu?.cores ?? '?'}코어 = ${sys?.cpu ? sys.cpu.cores * 100 : '?'}% · 호스트 사용 ${sys?.cpuPercent?.toFixed?.(1) ?? '?'}%`} />
+        <Kpi label="컨테이너 메모리 합계" value={known(fmtBytes(contMem))} sub={memTotal ? `호스트 ${fmtBytes(memTotal)} 중 ${known(((100 * contMem) / memTotal).toFixed(1) + '%')}` : '—'} />
         <Kpi label="호스트 메모리 사용" value={memTotal ? `${((100 * (memTotal - sys.mem.available)) / memTotal).toFixed(0)}%` : '…'} sub="컨테이너도 결국 호스트 프로세스" />
       </div>
       <Card title="컨테이너별 자원" extra={<RealBadge />}>
-        {list && !list.length ? <Empty title="컨테이너가 없습니다" /> : <div className="table-wrap"><table className="t">
+        {!list && error ? <ErrorState error={error} onRetry={reload} /> : list && !list.length ? <Empty title="컨테이너가 없습니다" /> : <div className="table-wrap"><table className="t">
           <thead><tr><th>이름</th><th>상태</th><th>CPU</th><th>메모리 (제한 대비)</th><th>PIDs</th><th>재시작</th></tr></thead>
           <tbody>{(list ?? []).map((c) => <Row key={c.Id} c={c} onSample={(s) => setStats((x) => ({ ...x, [c.Id]: s }))} />)}</tbody></table></div>}
         <p className="small muted mt">stats 스트림은 실행 중인 컨테이너만 구독합니다. CPU 100% = 코어 1개를 꽉 쓴 상태.</p>
@@ -92,7 +93,7 @@ function Events() {
         {shown.filter((e) => now - e.time < span).map((e, i) => <circle key={i} cx={600 - ((now - e.time) / span) * 600} cy={18} r={4} fill={TYPE_COLOR[e.Type] ?? '#64748B'} opacity={0.8}><title>{e.Type} {e.Action} {e.Actor?.Attributes?.name}</title></circle>)}
       </svg>
       <div className="col mt" style={{ gap: 4, maxHeight: 460, overflow: 'auto' }}>
-        {shown.length === 0 && <div className="small muted">최근 10분 동안 이벤트가 없습니다. 컨테이너를 시작·중지해 보세요.</div>}
+        {shown.length === 0 && <div className="small muted">받은 이벤트가 없습니다 (연결할 때 최근 10분 것부터 읽습니다). 컨테이너를 시작·중지해 보세요.</div>}
         {shown.map((e, i) => <div key={i} className="row small" style={{ flexWrap: 'nowrap' }}><span className="muted mono nowrap">{new Date(e.time * 1000).toLocaleTimeString()}</span><Badge>{e.Type}</Badge><b className="nowrap">{e.Action}</b><span className="ellipsis muted">{e.Actor?.Attributes?.name ?? e.Actor?.ID?.slice(0, 12)}</span>{e.Actor?.Attributes?.exitCode && <Badge kind={e.Actor.Attributes.exitCode === '0' ? 'ok' : 'err'}>exit {e.Actor.Attributes.exitCode}</Badge>}</div>)}
       </div>
       <Cmd cmd="docker system events --since 10m" api="GET /events?since=…" />
@@ -101,8 +102,8 @@ function Events() {
 }
 
 function Disk() {
-  const { data: df } = useApi<any>('/docker/system/df', 15000);
-  if (!df) return null;
+  const { data: df, error, reload } = useApi<any>('/docker/system/df', 15000);
+  if (!df) return error ? <Card title="docker system df"><ErrorState error={error} onRetry={reload} /></Card> : <Card title="docker system df"><span className="skel" style={{ height: 22 }} /></Card>;
   const rows: [string, number, number, string][] = [
     ['이미지', (df.Images ?? []).reduce((a: number, i: any) => a + i.Size, 0), (df.Images ?? []).filter((i: any) => !i.Containers).reduce((a: number, i: any) => a + i.Size, 0), 'images'],
     ['컨테이너 (쓰기 레이어)', (df.Containers ?? []).reduce((a: number, c: any) => a + (c.SizeRw ?? 0), 0), (df.Containers ?? []).filter((c: any) => c.State !== 'running').reduce((a: number, c: any) => a + (c.SizeRw ?? 0), 0), 'containers'],

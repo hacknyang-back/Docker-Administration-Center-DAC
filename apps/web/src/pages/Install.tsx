@@ -3,7 +3,7 @@ import { CheckCircle2, AlertTriangle, XCircle, Info, Play, RotateCw, Power, Load
 import { INSTALL_STEPS } from '../../../../packages/actions/registry';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, get, post } from '../lib/api';
-import { useStatus, refreshStatus, go, statusStore } from '../lib/state';
+import { useStatus, refreshStatus, go, statusStore, engineUp, jobDrawer } from '../lib/state';
 import { L } from '../lib/i18n';
 import { PageHead, Card, Tabs, Cmd, Callout, Badge, RealBadge, KV, CatTip, Field } from '../components/ui';
 import { runAction, useJob, LogBox } from '../components/actions';
@@ -21,7 +21,7 @@ const ICON = { ok: <CheckCircle2 color="var(--ok)" />, warn: <AlertTriangle colo
 
 export default function Install({ route }: { route: { parts: string[] } }) {
   const s = useStatus();
-  const tab = (route.parts[1] ?? (s?.engine === 'ok' ? 'manage' : 'check')) as string;
+  const tab = (route.parts[1] ?? (engineUp(s) ? 'manage' : 'check')) as string;
   return (
     <div className="page">
       <PageHead page="install" learn={['install-structure', 'docker-group']} />
@@ -143,7 +143,7 @@ function AptInstall() {
           <p className="small">{step.learn}</p>
           <Cmd cmd={step.cmd} />
         </Card>
-        <Card title="실시간 설치 로그" extra={jobId && <a className="small" href={`/api/jobs/${jobId}`} target="_blank" rel="noreferrer">전체 로그(JSON)</a>}>
+        <Card title="실시간 설치 로그" extra={jobId && <button className="btn sm" onClick={() => jobDrawer.set(jobId)}>전체 로그</button>}>
           <LogBox text={log || (jobId ? '' : '설치를 시작하면 실제 apt 출력이 여기에 표시됩니다.')} max={360} />
           {end?.status === 'failed' && <Callout kind="err" title="실패:">{end.error} — 로그의 마지막 줄을 확인하세요. GPG/저장소/잠금 오류는 <a href="#/troubleshooting/apt-install">트러블슈팅</a>에 해결 방법이 있습니다.</Callout>}
         </Card>
@@ -206,7 +206,7 @@ function Manage() {
   const s = useStatus();
   const { data: st, reload } = useApi<any>('/install/state', 8000);
   const { data: versions } = useApi<string[]>('/install/versions');
-  const { data: info } = useApi<any>(s?.engine === 'ok' ? '/docker/info' : null);
+  const { data: info } = useApi<any>(engineUp(s) ? '/docker/info' : null);
   const [ver, setVer] = useState('');
   if (!st) return <div className="muted">불러오는 중…</div>;
   const ce = st.pkgs.find((p: any) => p.name === 'docker-ce' && p.installed);
@@ -293,8 +293,8 @@ function Methods() {
 function Uninstall() {
   const { data: st } = useApi<any>('/install/state');
   const s = useStatus();
-  const { data: vols } = useApi<any>(s?.engine === 'ok' ? '/docker/volumes' : null);
-  const { data: df } = useApi<any>(s?.engine === 'ok' ? '/docker/system/df' : null);
+  const { data: vols } = useApi<any>(engineUp(s) ? '/docker/volumes' : null);
+  const { data: df } = useApi<any>(engineUp(s) ? '/docker/system/df' : null);
   const after = () => setTimeout(() => refreshStatus(true), 1000);
   return (
     <div className="grid g3">
@@ -305,7 +305,7 @@ function Uninstall() {
       </Card>
       <Card title="2. 데이터 영구 삭제" icon={<AlertTriangle size={16} color="var(--err)" />}>
         <Callout kind="err">모든 이미지, 컨테이너, 볼륨이 <b>영구 삭제</b>됩니다. 되돌릴 수 없습니다.</Callout>
-        {df && <p className="small mt">삭제될 데이터: 이미지 {df.Images?.length}개 ({(df.LayersSize / 1e9).toFixed(2)} GB), 볼륨 {vols?.Volumes?.length ?? 0}개 {vols?.Volumes?.length ? `(${vols.Volumes.map((v: any) => v.Name).slice(0, 5).join(', ')}…)` : ''}</p>}
+        {df && <p className="small mt">삭제될 데이터: 이미지 {df.Images?.length}개 ({(df.LayersSize / 1e9).toFixed(2)} GB), 볼륨 {vols ? `${vols.Volumes?.length ?? 0}개` : '개수 확인 못 함'} {vols?.Volumes?.length ? `(${vols.Volumes.map((v: any) => v.Name).slice(0, 5).join(', ')}…)` : ''}</p>}
         <p className="small"><a href="#/volumes">볼륨 백업 먼저 하기 →</a></p>
         <Cmd cmd={'sudo rm -rf /var/lib/docker\nsudo rm -rf /var/lib/containerd'} />
         <button className="btn danger solid mt" onClick={() => runAction('uninstall.data', {}, { typeConfirm: 'delete docker data' }).then(after).catch(() => {})}>데이터 삭제</button>

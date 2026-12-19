@@ -51,6 +51,16 @@ describe('input validation', () => {
     }
   });
 
+  it('build context and Dockerfile stay inside the project folder (a secret elsewhere must not end up in an image)', async () => {
+    const log = join(tmp, 'docker.log'); writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\necho "$*" >> ${log}\n`, { mode: 0o755 });
+    mkdirSync(join(ws, 'ctx/app'), { recursive: true }); mkdirSync(join(tmp, 'secret'), { recursive: true }); symlinkSync(join(tmp, 'secret'), join(ws, 'ctx/link'));
+    for (const a of [{ context: '/etc' }, { context: '..' }, { context: 'link' }, { context: 'https://example.com/x.git' }, { context: '-' }, { file: '../../x' }, { file: '/etc/passwd' }])
+      await expect(m.handlers['build.run']({ dir: 'ctx', ...a }, ctx()), JSON.stringify(a)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(m.handlers['build.check']({ dir: 'ctx', file: '/etc/passwd' }, ctx())).rejects.toMatchObject({ statusCode: 400 });
+    expect(existsSync(log)).toBe(false);
+    for (const a of [{}, { context: '.' }, { context: './app', file: 'app/Dockerfile' }]) await m.handlers['build.run']({ dir: 'ctx', ...a }, ctx()); // what the page and the course use
+  });
+
   it('workspace paths: traversal, absolute paths, symlinks out of it (dangling too) and link loops are refused', async () => {
     const out = join(tmp, 'outside'); mkdirSync(out, { recursive: true });
     symlinkSync(out, join(ws, 'link-out'));

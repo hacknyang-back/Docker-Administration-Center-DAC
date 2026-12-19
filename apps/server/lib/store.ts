@@ -13,9 +13,9 @@ mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
 try { chmodSync(DATA_DIR, 0o700); } catch { /* not ours: leave it, the token file itself is 0600 */ }
 mkdirSync(WORKSPACE, { recursive: true });
 
-// Token persists across restarts so the browser cookie survives a `sg docker` relaunch.
+// Token persists across restarts. Up to v0.3.0 (48 characters) it was also the browser's cookie, which every port of 127.0.0.1 receives: replace that one once.
 const tokenFile = join(DATA_DIR, 'token');
-if (!existsSync(tokenFile)) { writeFileSync(tokenFile, randomBytes(24).toString('hex'), { mode: 0o600 }); }
+if (!existsSync(tokenFile) || /^[a-f0-9]{48}$/.test(readFileSync(tokenFile, 'utf8').trim())) writeFileSync(tokenFile, randomBytes(32).toString('hex'), { mode: 0o600 });
 export const TOKEN = readFileSync(tokenFile, 'utf8').trim();
 
 export const db = new DatabaseSync(process.env.DAC_DB || join(DATA_DIR, 'dac.db'));

@@ -30,7 +30,7 @@ function List() {
   const { view, pager } = usePaged(rows, 25);
   const act = async (id: string, a: string, args: any = {}) => { await runAction('container.' + a, { id, name: id, ...args }).catch(() => {}); reload(); };
   const bulk = async (a: string) => { for (const id of sel) await runAction('container.' + a, { id, name: id, force: true }).catch(() => {}); setSel(new Set()); reload(); };
-  const count = (k: CFilter) => all.filter((c) => is(c, k)).length;
+  const count = (k: CFilter) => (data ? all.filter((c) => is(c, k)).length : undefined); // unknown is not 0
   return (
     <>
       <PageHead page="containers" learn={['container-lifecycle', 'port-mapping']}
@@ -39,7 +39,7 @@ function List() {
         <div className="toolbar">
           <SearchBox value={q} onChange={setQ} placeholder={tr('이름, 이미지, 상태, Compose 프로젝트로 검색', 'Search name, image, state or project')} />
           <FilterChips value={f} onChange={setF} label={tr('상태 필터', 'State filter')} options={[
-            { k: 'all', label: t('f.all'), n: all.length }, { k: 'running', label: t('f.running'), n: count('running'), tone: 'ok' }, { k: 'stopped', label: t('f.stopped'), n: count('stopped') },
+            { k: 'all', label: t('f.all'), n: count('all') }, { k: 'running', label: t('f.running'), n: count('running'), tone: 'ok' }, { k: 'stopped', label: t('f.stopped'), n: count('stopped') },
             { k: 'compose', label: 'Compose', n: count('compose') }, { k: 'dac', label: t('f.dac'), n: count('dac') }]} />
         </div>
         <div className="toolbar" style={{ paddingTop: 0 }}>
@@ -219,7 +219,7 @@ function InspectTab({ c }: { c: any }) {
 
 function Detail({ id, tab = 'overview' }: { id: string; tab?: string }) {
   const { data: c, error, reload } = useApi<any>(`/docker/containers/${encodeURIComponent(id)}/json`, 4000);
-  if (error) return <><button className="btn ghost" onClick={() => go('containers')}><ArrowLeft />목록</button><Callout kind="err">{error.message}</Callout></>;
+  if (error && (!c || error.status === 404)) return <><button className="btn ghost" onClick={() => go('containers')}><ArrowLeft />목록</button><Callout kind="err">{error.message}</Callout></>;
   if (!c) return <div className="muted">불러오는 중…</div>;
   const name = c.Name.slice(1); const st = c.State;
   const act = (a: string, args: any = {}) => runAction('container.' + a, { id: name, name, ...args }).then(reload).catch(() => {});
@@ -295,7 +295,7 @@ function Relation({ c }: { c: any }) {
       <text x={280} y={cy - 4} textAnchor="middle" style={{ fontSize: 15, fontWeight: 700, fill: 'var(--text)' }}>{c.Name.slice(1).slice(0, 18)}</text>
       <text x={280} y={cy + 18} textAnchor="middle" style={{ fontSize: 12, fill: 'var(--dg-green-tx)', fontFamily: 'var(--mono)' }}>{c.State.Status}</text>
       {nets.map(([n, v]: any, i) => { const y = rowY(i, nets.length); return <g key={n}><rect x={4} y={y} width={150} height={52} rx={8} fill="var(--dg-amber-bg)" stroke="var(--dg-amber)" /><text x={79} y={y + 22} textAnchor="middle" style={{ fontSize: 13, fontWeight: 600, fill: 'var(--text)' }}>{n.slice(0, 18)}</text><text x={79} y={y + 40} textAnchor="middle" style={{ fontSize: 11.5, fill: 'var(--dg-amber-tx)', fontFamily: 'var(--mono)' }}>{v.IPAddress || '—'}</text><line x1={154} y1={y + 26} x2={195} y2={cy} stroke="var(--dg-amber)" /></g>; })}
-      {mounts.map((m: any, i: number) => { const y = rowY(i, mounts.length); return <g key={i}><rect x={406} y={y} width={150} height={52} rx={8} fill={m.Type === 'volume' ? '#F3E8FF' : '#F1F5F9'} stroke={m.Type === 'volume' ? 'var(--dg-violet)' : 'var(--dg-slate)'} /><text x={481} y={y + 22} textAnchor="middle" style={{ fontSize: 13, fontWeight: 600, fill: 'var(--text)' }}>{(m.Name ?? m.Source).slice(0, 18)}</text><text x={481} y={y + 40} textAnchor="middle" style={{ fontSize: 11, fill: 'var(--text-2)', fontFamily: 'var(--mono)' }}>{m.Type} → {m.Destination.slice(0, 14)}</text><line x1={365} y1={cy} x2={406} y2={y + 26} stroke="var(--dg-violet)" /></g>; })}
+      {mounts.map((m: any, i: number) => { const y = rowY(i, mounts.length); return <g key={i}><rect x={406} y={y} width={150} height={52} rx={8} fill={m.Type === 'volume' ? 'var(--dg-violet-bg)' : 'var(--dg-gray-bg)'} stroke={m.Type === 'volume' ? 'var(--dg-violet)' : 'var(--dg-slate)'} /><text x={481} y={y + 22} textAnchor="middle" style={{ fontSize: 13, fontWeight: 600, fill: 'var(--text)' }}>{(m.Name ?? m.Source).slice(0, 18)}</text><text x={481} y={y + 40} textAnchor="middle" style={{ fontSize: 11, fill: 'var(--text-2)', fontFamily: 'var(--mono)' }}>{m.Type} → {m.Destination.slice(0, 14)}</text><line x1={365} y1={cy} x2={406} y2={y + 26} stroke="var(--dg-violet)" /></g>; })}
       {!mounts.length && <text x={481} y={cy + 4} textAnchor="middle" style={{ fontSize: 12, fill: 'var(--dg-slate)' }}>볼륨 없음</text>}
       {ports.length > 0 && <text x={280} y={H - 16} textAnchor="middle" style={{ fontSize: 13, fill: 'var(--accent-text)', fontFamily: 'var(--mono)' }}>host:{ports.join(', ')}</text>}
     </svg>
@@ -303,17 +303,17 @@ function Relation({ c }: { c: any }) {
 }
 
 function FsTab({ name, running }: { name: string; running: boolean }) {
-  const { data: changes } = useApi<any[]>(`/docker/containers/${name}/changes`);
+  const { data: changes, error: chErr } = useApi<any[]>(`/docker/containers/${name}/changes`);
   const [path, setPath] = useState('/');
-  const { data: ls } = useApi<any>(running ? `/containers/${name}/fs?path=${encodeURIComponent(path)}` : null);
+  const { data: ls, error: lsErr } = useApi<any>(running ? `/containers/${name}/fs?path=${encodeURIComponent(path)}` : null);
   return (
     <div className="grid g2">
       <Card title="쓰기 레이어 변경 사항 (docker container diff)" extra={<code className="small muted">GET /containers/{'{id}'}/changes</code>}>
         <p className="small muted">C=수정 · A=추가 · D=삭제. 이미지에서 바뀐 파일만 컨테이너의 쓰기 레이어에 있습니다 (Copy-on-Write).</p>
-        <div className="log" style={{ maxHeight: 400 }}>{(changes ?? []).map((ch) => `${['C', 'A', 'D'][ch.Kind]} ${ch.Path}`).join('\n') || '변경 없음'}</div>
+        <div className="log" style={{ maxHeight: 400 }}>{(changes ?? []).map((ch) => `${['C', 'A', 'D'][ch.Kind]} ${ch.Path}`).join('\n') || (changes ? '변경 없음' : chErr ? `읽지 못했습니다: ${chErr.message}` : '읽는 중…')}</div>
       </Card>
       <Card title="파일 탐색 (ls -la)">
-        {running ? <><div className="row"><input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} /></div><LogBox text={ls?.out ?? ''} max={380} /></> : <p className="muted small">실행 중일 때만 탐색할 수 있습니다.</p>}
+        {running ? <><div className="row"><input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} /></div><LogBox text={ls?.out ?? (lsErr ? `읽지 못했습니다: ${lsErr.message}` : '읽는 중…')} max={380} /></> : <p className="muted small">실행 중일 때만 탐색할 수 있습니다.</p>}
         <Cmd cmd={`docker container cp ${name}:/etc/hostname ./hostname\ndocker container cp ./index.html ${name}:/usr/share/nginx/html/`} />
       </Card>
     </div>

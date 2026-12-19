@@ -1,7 +1,7 @@
 import { useState, type ReactNode, useEffect, useMemo } from 'react';
 import { Copy, Check, Info, AlertTriangle, XCircle, CheckCircle2, X, Download, Server, BookOpen, ShieldAlert, Power, Search, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useT, t, tr, type I18nKey } from '../lib/i18n';
-import { go, useStatus, refreshStatus, learnPanel, type Status } from '../lib/state';
+import { go, useStatus, refreshStatus, learnPanel, engineUp, type Status } from '../lib/state';
 import { post } from '../lib/api';
 
 export function DockMark({ className }: { className?: string }) {
@@ -199,10 +199,10 @@ export function NeedDocker({ children }: { children: ReactNode }) {
   const s = useStatus();
   useT();
   if (!s) return <div className="card" style={{ padding: 16 }} aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="skel" style={{ height: 14, width: `${80 - i * 15}%` }} />)}</div>;
-  if (s.engine === 'ok') return <>{children}</>;
+  if (engineUp(s)) return <>{children}</>;
   return <DockerGate s={s} />;
 }
-export function DockerGate({ s }: { s: Status }) {
+function DockerGate({ s }: { s: Status }) {
   const [busy, setBusy] = useState(false);
   // the group is already active in this process: the socket itself refuses (owner/mode changed, another socket) — re-login would not help
   if (s.engine === 'no-permission' && s.group.activeInProcess) return (

@@ -2,9 +2,9 @@
 import { mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, dirname, basename } from 'node:path';
 import os from 'node:os';
-import { ACTIONS, INSTALL_STEPS, LABEL, labelsOf as labels, type A } from '../../packages/actions/registry.ts';
-import { api, streamJson, request, demux, DockerError, conn } from './adapters/docker.ts';
-import { run } from './lib/exec.ts';
+import { ACTIONS, cancelInfo, INSTALL_STEPS, LABEL, labelsOf as labels, type A } from '../../packages/actions/registry.ts';
+import { api, streamJson, open, drain, demux, DockerError, conn } from './adapters/docker.ts';
+import { run, jobSignal } from './lib/exec.ts';
 import { startJob, getJob, type JobCtx } from './lib/jobs.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
@@ -45,6 +45,9 @@ export async function projectPath(p: string) {
   if (cs.some((c) => { const d = c.Labels?.['com.docker.compose.project.working_dir']; return d && d !== '/' && resolve(d) !== os.homedir() && inside(d); })) return abs;
   throw bad('path is outside the workspace and every known Compose project');
 }
+
+/** A build context or Dockerfile named by the caller: only inside the project folder, no URL and no '-' (stdin). */
+const inProject = (dir: string, p?: string) => { if (p && (p.startsWith('-') || /^\w+:/.test(p) || !within(dir, resolve(dir, p)))) throw bad(`must be inside the project folder: ${p}`); };
 
 /** An existing project folder (a missing cwd would otherwise surface as a misleading "spawn docker ENOENT"). */
 async function projectDir(p: string) {
@@ -139,7 +142,7 @@ export async function pull(image: string, ctx?: JobCtx, platform?: string) {
     if (!o.progressDetail?.current) ctx?.log(`${o.id ? o.id + ': ' : ''}${o.status}${o.progress ? '' : ''}\n`);
     const now = Date.now();
     if (now - last > 250) { last = now; ctx?.step({ id: 'layers', status: 'running', title: JSON.stringify(layers) }); }
-  }, ctx?.signal);
+  });
   ctx?.step({ id: 'layers', status: 'success', title: JSON.stringify(layers) });
 }
 
@@ -159,7 +162,12 @@ export async function runContainer(a: A, ctx?: JobCtx) {
   (c.Warnings as string[] | undefined)?.forEach((w) => ctx?.log(`WARNING: ${w}\n`)); // e.g. ports ignored with --network host, as the CLI prints
   await api('POST', `/containers/${c.Id}/start`);
   if (!fg) return { id: c.Id, warnings: c.Warnings };
-  const w = await api('POST', `/containers/${c.Id}/wait`, { timeoutMs: 600000 });
+  const w = await api('POST', `/containers/${c.Id}/wait`).catch(async (e) => {
+    // cancelled or connection lost: --rm is DAC's job here (see above), so do it; without --rm the container goes on running
+    if (a.rm) await api('DELETE', `/containers/${c.Id}`, { query: { force: 1 }, signal: null, timeoutMs: 30_000 }).catch(() => {});
+    else ctx?.log(`\n[DAC] container ${c.Id.slice(0, 12)} was not stopped; check it with: docker ps\n`);
+    throw e;
+  });
   const out = await logsOf(c.Id);
   ctx?.log(out);
   if (a.rm) await api('DELETE', `/containers/${c.Id}`, { query: { force: 1 } });
@@ -167,20 +175,19 @@ export async function runContainer(a: A, ctx?: JobCtx) {
   return { id: c.Id, exitCode: w.StatusCode as number, output: out };
 }
 
-/** A finished container's output. Settles on close/error too (daemon gone), and an error reply (e.g. log-driver none) is an error, not output. */
+/** A finished container's output. Cut-off output and an error reply (e.g. log-driver none) are errors, not output. */
 async function logsOf(id: string) {
-  const res = await request('GET', `/containers/${id}/logs`, { query: { stdout: 1, stderr: 1 } });
+  const res = await open('GET', `/containers/${id}/logs`, { query: { stdout: 1, stderr: 1 }, timeoutMs: 60_000 });
   const chunks: Buffer[] = [];
-  await new Promise<void>((r, j) => { res.on('data', (d: Buffer) => chunks.push(d)); res.on('end', r); res.on('close', r); res.on('error', j); });
-  const raw = Buffer.concat(chunks);
-  if ((res.statusCode ?? 200) >= 400) throw new DockerError(`logs: ${raw.toString().trim() || res.statusCode}`, res.statusCode!, 'logs_failed');
+  await drain(res, (d: Buffer) => chunks.push(d));
   let out = '';
-  demux((s) => (out += s))(raw);
+  demux((s) => (out += s))(Buffer.concat(chunks));
   return out;
 }
 
-/** Run a throwaway helper container and return its output (network test, volume browse/backup). */
-export async function oneShot(image: string, cmd: string[], host: A = {}, lab = 'tools') {
+/** Run a throwaway helper container and return its output (network test, volume browse/backup). `timeoutMs` 0 = as long as it takes (volume data of any size). */
+export async function oneShot(image: string, cmd: string[], host: A = {}, timeoutMs = 120_000) {
+  const lab = 'tools';
   const a = { image, cmd, labels: { [`${LABEL}.managed`]: 'true', [`${LABEL}.lab`]: lab } };
   const body: any = createBody(a); body.Cmd = cmd; Object.assign(body.HostConfig, host);
   let c;
@@ -188,15 +195,16 @@ export async function oneShot(image: string, cmd: string[], host: A = {}, lab = 
   catch (e) { if ((e as DockerError).status !== 404) throw e; await pull(image); c = await api('POST', '/containers/create', { body }); }
   try {
     await api('POST', `/containers/${c.Id}/start`);
-    const w = await api('POST', `/containers/${c.Id}/wait`, { timeoutMs: 120000 });
+    const w = await api('POST', `/containers/${c.Id}/wait`, { timeoutMs }).catch((e: DockerError) => { throw e.code === 'engine_timeout' ? new DockerError(`The helper container did not finish within ${timeoutMs / 1000} s and was removed`, 504, 'helper_timeout') : e; });
     return { code: w.StatusCode as number, out: await logsOf(c.Id) };
-  } finally { await api('DELETE', `/containers/${c.Id}`, { query: { force: 1 } }).catch(() => {}); }
+  } finally { await api('DELETE', `/containers/${c.Id}`, { query: { force: 1 }, signal: null, timeoutMs: 30_000 }).catch(() => {}); }
 }
 
 /** docker CLI with argv array; streams into the job log. */
-export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean } = {}) {
+export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean; timeoutMs?: number } = {}) {
   // pin the CLI to the Engine the API calls use: a tcp/ssh context would otherwise send compose/build to another Engine
-  const r = await run('docker', args, { cwd: o.cwd, input: o.input, onData: (s) => ctx?.log(s), signal: ctx?.signal, env: { DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
+  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: (s) => ctx?.log(s), signal: ctx?.signal, env: { DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
+  if (r.code !== 0 && ctx?.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'cancelled', exitCode: r.code });
   if (r.code !== 0 && !o.allowFail) throw Object.assign(new Error((r.stderr || r.stdout).trim().split('\n').slice(-3).join('\n') || `docker exited ${r.code}`), { exitCode: r.code, stdout: r.stdout, stderr: r.stderr });
   return r;
 }
@@ -238,7 +246,7 @@ export const handlers: Record<string, Handler> = {
     const { fromImage, tag } = splitRef(a.image);
     await streamJson('POST', `/images/${enc(fromImage)}/push`, { query: { tag }, headers: { 'X-Registry-Auth': await registryAuth(a.image) } }, (o) => {
       if (o.error) throw new DockerError(o.error, 500); if (o.status && !o.progressDetail?.current) ctx.log(`${o.id ? o.id + ': ' : ''}${o.status}\n`);
-    }, ctx.signal);
+    });
   },
   'image.prune': (a) => api('POST', '/images/prune', { query: { filters: a.all ? { dangling: ['false'] } : undefined } }),
   'network.create': (a) => api('POST', '/networks/create', { body: {
@@ -268,7 +276,7 @@ export const handlers: Record<string, Handler> = {
     const dir = join(WORKSPACE, 'backups'); mkdirSync(dir, { recursive: true });
     const file = `${a.name}-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
     try {
-      const r = await oneShot('busybox', ['tar', 'czf', `/backup/${file}`, '-C', '/data', '.'], { Binds: [`${a.name}:/data:ro`, `${dir}:/backup`] });
+      const r = await oneShot('busybox', ['tar', 'czf', `/backup/${file}`, '-C', '/data', '.'], { Binds: [`${a.name}:/data:ro`, `${dir}:/backup`] }, 0);
       ctx.log(r.out + `\n→ ${join(dir, file)}\n`);
       if (r.code) throw new Error(`backup failed (tar exited ${r.code})`);
       // hand the file to the host user, not root
@@ -276,7 +284,7 @@ export const handlers: Record<string, Handler> = {
       if (o.code) throw new Error(`backup written but not handed to the host user: ${o.out.trim()}`);
     } catch (e) {
       // a partial archive must not be listed as a backup (restoring it would be destructive)
-      await oneShot('busybox', ['rm', '-f', `/backup/${file}`], { Binds: [`${dir}:/backup`] }).catch(() => {});
+      await jobSignal.exit(() => oneShot('busybox', ['rm', '-f', `/backup/${file}`], { Binds: [`${dir}:/backup`] })).catch(() => {}); // also after a cancel
       throw e;
     }
     return { file: join(dir, file) };
@@ -285,12 +293,13 @@ export const handlers: Record<string, Handler> = {
     need(a, 'name', 'file'); await existingVolume(a.name);
     if (!/^[\w.-]+\.tar\.gz$/.test(a.file)) throw bad('invalid backup file');
     const dir = join(WORKSPACE, 'backups');
-    const r = await oneShot('busybox', ['tar', 'xzf', `/backup/${a.file}`, '-C', '/data'], { Binds: [`${a.name}:/data`, `${dir}:/backup:ro`] });
+    const r = await oneShot('busybox', ['tar', 'xzf', `/backup/${a.file}`, '-C', '/data'], { Binds: [`${a.name}:/data`, `${dir}:/backup:ro`] }, 0);
     if (r.code) { ctx.log(r.out); throw new Error(`restore failed (tar exited ${r.code})`); }
     ctx.log(r.out || 'restored\n');
   },
   'build.run': async (a, ctx) => {
     const cwd = await projectDir(a.dir);
+    inProject(cwd, a.context); inProject(cwd, a.file);
     const args = ['buildx', 'build', '--load', '--progress=plain', ...(a.tag ? ['-t', a.tag] : []), ...(a.file ? ['-f', a.file] : []), ...(a.target ? ['--target', a.target] : []),
       ...(a.platform ? ['--platform', a.platform] : []), ...(a.noCache ? ['--no-cache'] : []),
       ...Object.entries(a.buildArgs ?? {}).flatMap(([k, v]) => ['--build-arg', `${k}=${v}`]),
@@ -301,6 +310,7 @@ export const handlers: Record<string, Handler> = {
   },
   'build.check': async (a, ctx) => {
     const cwd = await projectDir(a.dir);
+    inProject(cwd, a.file);
     const r = await dockerCli(['build', '--check', ...(a.file ? ['-f', a.file] : []), '.'], ctx, { cwd, allowFail: true });
     if (r.code) ctx.fail(r.code, 'docker build --check reported warnings or errors');
     return { code: r.code, output: r.stdout + r.stderr };
@@ -337,9 +347,10 @@ export const handlers: Record<string, Handler> = {
     const cs = await api('GET', '/containers/json', { query: { all: 1, filters: f } });
     for (const c of cs) { ctx.log(`rm container ${c.Names[0]}\n`); await api('DELETE', `/containers/${c.Id}`, { query: { force: 1, v: 1 } }); }
     const ns = await api('GET', '/networks', { query: { filters: f } });
+    const kept = (e: DockerError) => { if (['cancelled', 'connection_lost'].includes(e.code ?? '')) throw e; left++; ctx.log(`  not removed: ${e.message}\n`); }; // no answer is not "in use"
     let left = 0; // a network/volume still in use (e.g. by a container started from a terminal) stays: report it, like `docker network rm` exiting 1
-    for (const n of ns) { ctx.log(`rm network ${n.Name}\n`); await api('DELETE', `/networks/${n.Id}`).catch((e) => { left++; ctx.log(`  not removed: ${e.message}\n`); }); }
-    if (a.volumes) { const vs = await api('GET', '/volumes', { query: { filters: f } }); for (const v of vs.Volumes ?? []) { ctx.log(`rm volume ${v.Name}\n`); await api('DELETE', `/volumes/${enc(v.Name)}`).catch((e) => { left++; ctx.log(`  not removed: ${e.message}\n`); }); } }
+    for (const n of ns) { ctx.log(`rm network ${n.Name}\n`); await api('DELETE', `/networks/${n.Id}`).catch(kept); }
+    if (a.volumes) { const vs = await api('GET', '/volumes', { query: { filters: f } }); for (const v of vs.Volumes ?? []) { ctx.log(`rm volume ${v.Name}\n`); await api('DELETE', `/volumes/${enc(v.Name)}`).catch(kept); } }
     if (left) ctx.fail(1, `${left} lab resource(s) still in use and not removed`);
     return { containers: cs.length, networks: ns.length };
   },
@@ -356,11 +367,12 @@ export const handlers: Record<string, Handler> = {
     const from = Math.max(0, INSTALL_STEPS.findIndex((s) => s.id === a.from));
     for (const [i, s] of INSTALL_STEPS.entries()) {
       if (i < from || (s.id === 'group' && a.skipGroup)) { ctx.step({ id: s.id, status: 'skipped' }); continue; }
+      if (ctx.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
       ctx.step({ id: s.id, status: 'running' });
       ctx.log(`\n━━ [${i + 1}/${INSTALL_STEPS.length}] ${s.title.ko}\n`);
       const t0 = Date.now();
       try {
-        if (s.helper) await runHelper(s.helper, s.id === 'packages' ? a.version : undefined, pw, (d) => ctx.log(d), ctx.signal);
+        if (s.helper) await runHelper(s.helper, s.id === 'packages' ? a.version : undefined, pw, (d) => ctx.log(d));
         else { const { negotiate } = await import('./adapters/docker.ts'); const v = await negotiate(); ctx.log(`GET /version → Engine ${v.Version}, API ${v.ApiVersion} (min ${v.MinAPIVersion})\n`); }
         ctx.step({ id: s.id, status: 'success', ms: Date.now() - t0 });
       } catch (e) {
@@ -372,8 +384,8 @@ export const handlers: Record<string, Handler> = {
     return { ok: true };
   },
   ...Object.fromEntries(['postinstall.docker-group', 'postinstall.fix-dotdocker', 'uninstall.purge', 'uninstall.data', 'uninstall.repo', 'daemon.restore', 'firewall.inspect', 'journal.docker', 'rootless.linger']
-    .map((id) => [id, (async (_a, ctx, pw) => runHelper(id, undefined, pw, (d) => ctx.log(d), ctx.signal)) as Handler])),
-  ...Object.fromEntries(['start', 'stop', 'restart', 'enable', 'disable'].map((v) => [`service.${v}`, (async (a, ctx, pw) => runHelper(`service.${v}`, a.unit ?? 'docker', pw, (d) => ctx.log(d), ctx.signal)) as Handler])),
+    .map((id) => [id, (async (_a, ctx, pw) => runHelper(id, undefined, pw, (d) => ctx.log(d))) as Handler])),
+  ...Object.fromEntries(['start', 'stop', 'restart', 'enable', 'disable'].map((v) => [`service.${v}`, (async (a, ctx, pw) => runHelper(`service.${v}`, a.unit ?? 'docker', pw, (d) => ctx.log(d))) as Handler])),
   'daemon.apply': async (a, ctx, pw) => {
     const { writeFileSync, unlinkSync } = await import('node:fs');
     const parsed = typeof a.json === 'string' ? JSON.parse(a.json) : a.json;
@@ -381,7 +393,7 @@ export const handlers: Record<string, Handler> = {
     const tmp = `/tmp/dac-daemon-${process.pid}-${Date.now()}.json`;
     // 'wx' (O_CREAT|O_EXCL): a file or symlink another local user planted at this predictable path makes this fail instead of being written and later read by root
     writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n', { mode: 0o644, flag: 'wx' });
-    try { return await runHelper('daemon.apply', tmp, pw, (d) => ctx.log(d), ctx.signal); } finally { try { unlinkSync(tmp); } catch { /* */ } }
+    try { return await runHelper('daemon.apply', tmp, pw, (d) => ctx.log(d)); } finally { try { unlinkSync(tmp); } catch { /* */ } }
   },
 };
 
@@ -394,7 +406,7 @@ export async function execute(id: string, args: A, password?: string) {
   const cleanArgs = { ...args }; delete cleanArgs.password;
   if (def.privilege === 'root' && (await helperMode()) === 'password' && !(await checkPassword(password ?? '')))
     throw Object.assign(new Error('sudo 비밀번호가 올바르지 않습니다'), { statusCode: 401, code: 'bad_password' });
-  const job = startJob({ action: id, title: def.title.ko, privilege: def.privilege, risk: def.risk, cli: def.cli(cleanArgs), api: def.api ? `${def.api(cleanArgs)}  (API v${conn().apiVersion ?? '?'})` : '', args: cleanArgs },
+  const job = startJob({ action: id, title: def.title.ko, privilege: def.privilege, risk: def.risk, cli: def.cli(cleanArgs), api: def.api ? `${def.api(cleanArgs)}  (API v${conn().apiVersion ?? '?'})` : '', args: cleanArgs, cancelNote: cancelInfo(id, cleanArgs).note.ko },
     (ctx) => h(args, ctx, password));
   if (def.job) return { jobId: job.id };
   try {

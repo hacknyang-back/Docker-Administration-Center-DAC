@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
-import { go, useStatus } from '../lib/state';
+import { go, useStatus, engineUp } from '../lib/state';
 import { L } from '../lib/i18n';
-import { PageHead, Card, Tabs, KV, Cmd, RealBadge, ConceptBadge, DockerGate, Badge } from '../components/ui';
+import { PageHead, Card, Tabs, KV, Cmd, RealBadge, ConceptBadge, NeedDocker, Badge } from '../components/ui';
 import { ScenePlayer } from '../components/ScenePlayer';
 import { Topology } from '../components/Topology';
 import { studioRoute } from './Compose';
@@ -24,15 +24,15 @@ export default function Architecture({ route }: { route: { parts: string[] } }) 
 
 function Real() {
   const s = useStatus();
-  const ok = s?.engine === 'ok';
+  const ok = !!s && engineUp(s);
   const { data: info } = useApi<any>(ok ? '/docker/info' : null);
   const v = s?.version;
   const comp = (n: string) => v?.Components?.find((c: any) => c.Name === n)?.Version ?? '—';
   if (!s) return null;
-  if (!ok) return <DockerGate s={s} />;
+  if (!ok) return <NeedDocker>{null}</NeedDocker>;
   const boxes: [string, string, string][] = [
-    ['CLI · DAC', `API ${s?.apiVersion}`, 'var(--dg-blue-bg)'], ['Engine API', s?.socketPath ?? '/var/run/docker.sock', '#F1F5F9'], ['dockerd', `Engine ${v?.Version}`, 'var(--dg-green-bg)'],
-    ['containerd', comp('containerd'), 'var(--dg-amber-bg)'], ['runc', comp('runc'), '#F3E8FF'], ['컨테이너', `${info?.ContainersRunning ?? 0} running / ${info?.Containers ?? 0}`, 'var(--dg-green-bg)'],
+    ['CLI · DAC', `API ${s.apiVersion ?? '—'}`, 'var(--dg-blue-bg)'], ['Engine API', s?.socketPath ?? '/var/run/docker.sock', 'var(--dg-gray-bg)'], ['dockerd', `Engine ${v?.Version ?? '—'}`, 'var(--dg-green-bg)'],
+    ['containerd', comp('containerd'), 'var(--dg-amber-bg)'], ['runc', comp('runc'), 'var(--dg-violet-bg)'], ['컨테이너', info ? `${info.ContainersRunning} running / ${info.Containers}` : '—', 'var(--dg-green-bg)'],
   ];
   return (
     <div className="col" style={{ gap: 16 }}>
@@ -50,9 +50,9 @@ function Real() {
             {i < boxes.length - 1 && <path d={`M${112 + i * 118} 85 l6 0`} stroke="#2496ED" strokeWidth={2} markerEnd="url(#ah)" />}</g>)}
           <defs><marker id="ah" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#2496ED" /></marker></defs>
           <text x={360} y={30} textAnchor="middle" style={{ fontSize: 12, fill: 'var(--muted)' }}>HTTP over Unix socket → gRPC → OCI runtime</text>
-          <text x={360} y={152} textAnchor="middle" style={{ fontSize: 12, fill: 'var(--muted)' }}>Storage: {info?.Driver} · cgroup v{info?.CgroupVersion} ({info?.CgroupDriver}) · Runtime: {info?.DefaultRuntime}</text>
+          <text x={360} y={152} textAnchor="middle" style={{ fontSize: 12, fill: 'var(--muted)' }}>{info ? `Storage: ${info.Driver} · cgroup v${info.CgroupVersion} (${info.CgroupDriver}) · Runtime: ${info.DefaultRuntime}` : '—'}</text>
         </svg>
-        <KV rows={[['Engine', v?.Version], ['API (협상됨)', `${s?.apiVersion} (최소 ${v?.MinAPIVersion})`], ['containerd', comp('containerd')], ['runc', comp('runc')], ['Context', s?.contextName], ['Socket', <code>{s?.socketPath}</code>],
+        <KV rows={[['Engine', v?.Version], ['API (협상됨)', `${s.apiVersion ?? '—'} (최소 ${v?.MinAPIVersion ?? '—'})`], ['containerd', comp('containerd')], ['runc', comp('runc')], ['Context', s?.contextName], ['Socket', <code>{s?.socketPath}</code>],
           ['Storage driver', <>{info?.Driver} <span className="small muted">{info?.DriverStatus?.map((d: string[]) => d.join('=')).join(' ')}</span></>], ['Docker Root', <code>{info?.DockerRootDir}</code>], ['Security', info?.SecurityOptions?.join(', ')], ['Logging', info?.LoggingDriver], ['Compose / Buildx', `${s?.compose ?? '—'} / ${s?.buildx ?? '—'}`]]} />
       </Card>
       <Card title="직접 확인"><Cmd cmd={'docker version\ndocker info\ncurl --unix-socket /var/run/docker.sock http://localhost/version'} /><p className="small muted">DAC도 이 소켓으로 Engine API를 호출합니다. 상단 "API" 칩의 값은 시작 시 <code>GET /version</code>으로 협상한 결과입니다.</p></Card>

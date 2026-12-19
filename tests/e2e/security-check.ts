@@ -33,7 +33,7 @@ function req(method: string, path: string, o: { headers?: Record<string, string>
 const AUTH = { Authorization: `Bearer ${TOKEN}` };
 const UPGRADE = () => ({ Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') });
 
-const results: { area: string; check: string; result: 'PASS' | 'FAIL'; detail?: string }[] = [];
+const results: { area: string; check: string; result: 'PASS' | 'FAIL' | 'SKIP'; detail?: string }[] = [];
 const check = (area: string, name: string, ok: boolean, detail = '') => {
   results.push({ area, check: name, result: ok ? 'PASS' : 'FAIL', ...(detail ? { detail: detail.slice(0, 300) } : {}) });
   console.log(`${ok ? 'PASS' : 'FAIL'}  [${area}] ${name}${!ok && detail ? '  → ' + detail.slice(0, 200) : ''}`);
@@ -42,7 +42,7 @@ const check = (area: string, name: string, ok: boolean, detail = '') => {
 // every route the server registers, read from its source so a new endpoint cannot be left out of the auth sweep
 const routes = (file: string, prefix: string) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/app\.(get|post|put|delete)\('([^']+)'/g)]
   .map(([, m, p]) => ({ method: m.toUpperCase(), path: prefix + p.replace(/:\w+/g, 'x').replace('*', 'version') }));
-const API = routes('apps/server/routes/api.ts', '/api');
+const API = [...routes('apps/server/routes/api.ts', '/api'), { method: 'POST', path: '/api/logout' }];
 const WSR = routes('apps/server/routes/ws.ts', '/ws');
 
 // ── Access control
@@ -60,7 +60,15 @@ for (const [name, h] of [['random token', { Authorization: `Bearer ${randomBytes
   check('access', `${name} → 401`, x.status === 401, String(x.status));
 }
 check('access', 'valid bearer token → 200', (await req('GET', '/api/status', { headers: AUTH })).status === 200);
-check('access', 'valid cookie → 200', (await req('GET', '/api/status', { headers: { Cookie: `dac_token=${TOKEN}` } })).status === 200);
+// a browser's session: login link → one-time code → key. No cookie is involved, because every port of this host would receive it.
+const good = await req('GET', `/?token=${TOKEN}`), loc = String(good.headers.location ?? ''), code = loc.split('#login=')[1] ?? '';
+const login = (c: string, h = {}) => req('POST', '/api/login', { headers: h, body: { code: c } });
+const KEY = JSON.parse((await login(code)).body).key as string, SESSION = { Authorization: `Bearer ${KEY}` }, WSKEY = { 'Sec-WebSocket-Protocol': `dac, ${KEY}` };
+check('access', 'login link → one-time code, no cookie, token leaves the URL', good.status === 302 && /^[a-f0-9]{64}$/.test(code) && !loc.includes(TOKEN) && !good.headers['set-cookie'], `${good.status}`);
+check('access', 'session key → 200, used code → 401', (await req('GET', '/api/status', { headers: SESSION })).status === 200 && (await login(code)).status === 401);
+for (const [name, v] of [['token', TOKEN], ['session key', KEY]]) {
+  check('access', `${name} as a cookie → 401 (API and WebSocket)`, (await req('GET', '/api/status', { headers: { Cookie: `dac_token=${v}` } })).status === 401 && (await req('GET', '/ws/events', { headers: { ...UPGRADE(), Cookie: `dac_token=${v}` } })).status === 401);
+}
 
 // DNS rebinding / cross-site
 for (const h of ['evil.example', `${HP}.evil.example`, BASE.hostname, `evil.example:${BASE.port}`]) {
@@ -69,22 +77,23 @@ for (const h of ['evil.example', `${HP}.evil.example`, BASE.hostname, `evil.exam
 }
 check('access', `Host "localhost:${BASE.port}" → 200`, (await req('GET', '/api/status', { headers: { ...AUTH, Host: `localhost:${BASE.port}` } })).status === 200);
 for (const o of ['http://evil.example', 'null', `http://${HP}.evil.example`, `https://evil.example:${BASE.port}`]) {
-  const x = await req('POST', '/api/easy/quiz/security-check', { headers: { Cookie: `dac_token=${TOKEN}`, Origin: o }, body: { a: 1 } });
-  check('access', `cross-site POST with the session cookie, Origin "${o}" → 403 (CSRF)`, x.status === 403, String(x.status));
+  const x = await req('POST', '/api/easy/quiz/security-check', { headers: { ...SESSION, Origin: o }, body: { a: 1 } });
+  check('access', `cross-site POST with a live session, Origin "${o}" → 403 (CSRF)`, x.status === 403, String(x.status));
 }
-check('access', 'same-origin POST → 200', (await req('POST', '/api/easy/quiz/security-check', { headers: { Cookie: `dac_token=${TOKEN}`, Origin: `http://${HP}` }, body: { a: 1 } })).status === 200);
+check('access', 'same-origin POST → 200', (await req('POST', '/api/easy/quiz/security-check', { headers: { ...SESSION, Origin: `http://${HP}` }, body: { a: 1 } })).status === 200);
 for (const p of ['/ws/events', '/ws/exec/x', '/ws/logs/x']) {
-  const x = await req('GET', p, { headers: { ...UPGRADE(), Cookie: `dac_token=${TOKEN}`, Origin: 'http://evil.example' } });
-  check('access', `cross-site WebSocket ${p} with the session cookie → refused (CSWSH)`, x.status === 403, String(x.status));
+  const x = await req('GET', p, { headers: { ...UPGRADE(), ...WSKEY, Origin: 'http://evil.example' } });
+  check('access', `cross-site WebSocket ${p} with a live session → refused (CSWSH)`, x.status === 403, String(x.status));
 }
-check('access', 'same-origin WebSocket /ws/events → 101', (await req('GET', '/ws/events', { headers: { ...UPGRADE(), Cookie: `dac_token=${TOKEN}`, Origin: `http://${HP}` } })).status === 101);
+check('access', 'same-origin WebSocket /ws/events → 101', (await req('GET', '/ws/events', { headers: { ...UPGRADE(), ...WSKEY, Origin: `http://${HP}` } })).status === 101);
 
-// session cookie, token storage, bind address
 const bad = await req('GET', `/?token=${flip}`);
-check('access', 'login URL with a wrong token sets no cookie', !bad.headers['set-cookie']);
-const good = await req('GET', `/?token=${TOKEN}`);
-const sc = String(good.headers['set-cookie'] ?? '');
-check('access', 'login URL sets an HttpOnly, SameSite=Strict, Path=/ cookie and redirects (token leaves the URL)', good.status === 302 && /HttpOnly/.test(sc) && /SameSite=Strict/.test(sc) && /Path=\//.test(sc), `${good.status} ${sc.replace(TOKEN, '<token>')}`);
+check('access', 'login link with a wrong token gives no code', !bad.headers.location && !bad.headers['set-cookie']);
+check('access', 'login call from another origin → 403', (await login('x', { Origin: 'http://127.0.0.1:1' })).status === 403);
+await req('POST', '/api/logout', { headers: SESSION, body: {} });
+check('access', 'after logging out the key → 401', (await req('GET', '/api/status', { headers: SESSION })).status === 401);
+
+// token storage, bind address
 const mode = (p: string) => (statSync(p).mode & 0o777).toString(8);
 check('access', 'token file is 0600, data dir is 0700', mode(join(DATA, 'token')) === '600' && mode(DATA) === '700', `token ${mode(join(DATA, 'token'))}, dir ${mode(DATA)}`);
 const listen = execFileSync('ss', ['-tlnH', `sport = :${BASE.port}`], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/)[3]);
@@ -95,7 +104,7 @@ const helper = JSON.parse((await req('GET', '/api/helper', { headers: AUTH })).b
 if (helper === 'password') {
   const x = await req('POST', '/api/actions/service.restart', { headers: AUTH, body: { args: { unit: 'docker' } } });
   check('access', 'root action without the sudo password → 401, nothing run', x.status === 401, `${x.status} ${x.body}`);
-} else check('access', 'root action without the sudo password → 401 (skipped: NOPASSWD helper installed)', true);
+} else { results.push({ area: 'access', check: 'root action without the sudo password → 401', result: 'SKIP', detail: 'NOPASSWD helper installed' }); console.log('SKIP  [access] root action without the sudo password (NOPASSWD helper installed)'); }
 const index = await req('GET', '/');
 check('access', 'unauthenticated page (index.html) carries no token or secret', index.status === 200 && !index.body.includes(TOKEN));
 
@@ -157,14 +166,14 @@ for (const p of ['/api/docker/containers/x/archive', '/api/docker/containers/x/e
   check('input', `read-only Engine proxy refuses ${p.slice(12)}`, x.status === 403 || x.status === 404, String(x.status));
 }
 check('input', 'read-only Engine proxy serves /info (positive control)', (await req('GET', '/api/docker/info', { headers: AUTH })).status === 200);
-const big = await req('PUT', '/api/files', { headers: AUTH, raw: JSON.stringify({ path: 'big.txt', content: 'x'.repeat(6 * 1024 * 1024) }) });
+const big = await req('PUT', '/api/files', { headers: { ...AUTH, 'Content-Length': String(6 * 1024 * 1024) }, raw: '{' }); // refused from the declared size; sending the body would race with the closed connection (EPIPE)
 check('input', 'request body over 5 MB → 413', big.status === 413, String(big.status));
 const e500 = await req('POST', '/api/actions/container.exec', { headers: AUTH, body: { args: { id: 'sec-no-such', cmd: 'true' } } });
 check('input', 'errors carry a message, not a stack trace or source path', !/\bat \S+ \(|node:internal|apps\/server\//.test(e500.body), e500.body.slice(0, 160));
 
 const failed = results.filter((r) => r.result === 'FAIL').length;
-const summary = { tool: 'tests/e2e/security-check.ts', at: new Date().toISOString(), base: BASE.origin, total: results.length, passed: results.length - failed, failed,
+const summary = { tool: 'tests/e2e/security-check.ts', at: new Date().toISOString(), base: BASE.origin, total: results.length, passed: results.filter((r) => r.result === 'PASS').length, failed, skipped: results.filter((r) => r.result === 'SKIP').length,
   byArea: Object.fromEntries([...new Set(results.map((r) => r.area))].map((a) => [a, `${results.filter((r) => r.area === a && r.result === 'PASS').length}/${results.filter((r) => r.area === a).length}`])), results };
 if (arg('out')) writeFileSync(arg('out'), JSON.stringify(summary, null, 2).replaceAll(TOKEN, '<token>'));
-console.log(`\n${summary.passed}/${summary.total} passed`, summary.byArea);
+console.log(`\n${summary.passed}/${summary.total} passed${summary.skipped ? `, ${summary.skipped} skipped` : ''}`, summary.byArea);
 process.exit(failed ? 1 : 0);

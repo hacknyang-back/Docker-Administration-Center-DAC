@@ -1,19 +1,19 @@
 import type { FastifyInstance } from 'fastify';
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync, cpSync } from 'node:fs';
-import { join, dirname, relative, resolve } from 'node:path';
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join, dirname, relative } from 'node:path';
 import { spawn } from 'node:child_process';
 import { api, engineState, conn, refreshContext, apiPath, gone } from '../adapters/docker.ts';
 import { systemInfo, preflight, diagnostics, cpuPercent } from '../adapters/system.ts';
 import { run, sh } from '../lib/exec.ts';
 import { execute, wsPath, projectPath, dockerCli } from '../actions.ts';
-import { createHash, randomBytes } from 'node:crypto';
-import YAML from 'yaml';
+import { createHash } from 'node:crypto';
 import { listJobs, getJob, cancelJob } from '../lib/jobs.ts';
-import { helperMode, checkPassword } from '../lib/privileged.ts';
+import { helperMode, helperState, checkPassword } from '../lib/privileged.ts';
 import { db, getSetting, setSetting, WORKSPACE, DATA_DIR, ROOT } from '../lib/store.ts';
 import * as content from '../lib/content.ts';
+import { copies, copyTemplate, verifyTemplate } from '../lib/templates.ts';
 import { evalAll, httpCheck } from '../lib/verify.ts';
-import { ACTIONS } from '../../../packages/actions/registry.ts';
+import { ACTIONS, cancelInfo } from '../../../packages/actions/registry.ts';
 
 const PKGS = ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin', 'docker-ce-rootless-extras', 'docker.io'];
 
@@ -21,10 +21,10 @@ let statusCache: { at: number; v: unknown } | null = null;
 async function status(force = false) {
   if (!force && statusCache && Date.now() - statusCache.at < 3000) return statusCache.v;
   await refreshContext().catch(() => {});
-  const [engine, compose, buildx, diag, mode] = await Promise.all([
-    engineState(), sh('docker', ['compose', 'version', '--short']), sh('docker', ['buildx', 'version']), diagnostics(), helperMode(),
+  const [engine, compose, buildx, diag, helper] = await Promise.all([
+    engineState(), sh('docker', ['compose', 'version', '--short']), sh('docker', ['buildx', 'version']), diagnostics(), helperState(),
   ]);
-  const v = { engine: engine.state, detail: engine.detail, version: engine.version, compose: compose || null, buildx: buildx.split(' ')[1] ?? null, ...conn(), group: diag.group, helper: mode };
+  const v = { engine: engine.state, detail: engine.detail, version: engine.version, compose: compose || null, buildx: buildx.split(' ')[1] ?? null, ...conn(), group: diag.group, helper: helper.mode, helperInfo: helper };
   statusCache = { at: Date.now(), v };
   return v;
 }
@@ -43,6 +43,8 @@ const CLI_READ: Record<string, string[]> = {
   'versions': ['version', '--format', 'json'],
 };
 
+/** State word of a systemd unit. systemctl exits non-zero for "inactive"/"disabled" but prints the word, so sh() would lose it; '' = could not ask. */
+const unit = async (verb: string, u: string) => (await run('systemctl', [verb, u], { timeoutMs: 8000 })).stdout.trim();
 const fileHash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
 export async function apiRoutes(app: FastifyInstance) {
@@ -58,8 +60,8 @@ export async function apiRoutes(app: FastifyInstance) {
     const r = await run('dpkg-query', ['-W', '-f=${Package}\t${Status}\t${Version}\n', ...PKGS]);
     const pkgs = r.stdout.split('\n').filter(Boolean).map((l) => { const [name, st, ver] = l.split('\t'); return { name, installed: st.endsWith(' installed'), version: ver }; });
     const [active, enabled, cActive, cEnabled, sockActive, runc, ctrd] = await Promise.all([
-      sh('systemctl', ['is-active', 'docker']), sh('systemctl', ['is-enabled', 'docker']), sh('systemctl', ['is-active', 'containerd']), sh('systemctl', ['is-enabled', 'containerd']),
-      sh('systemctl', ['is-active', 'docker.socket']), sh('runc', ['--version']), sh('containerd', ['--version'])]);
+      unit('is-active', 'docker'), unit('is-enabled', 'docker'), unit('is-active', 'containerd'), unit('is-enabled', 'containerd'),
+      unit('is-active', 'docker.socket'), sh('runc', ['--version']), sh('containerd', ['--version'])]);
     const sources = existsSync('/etc/apt/sources.list.d/docker.sources') ? readFileSync('/etc/apt/sources.list.d/docker.sources', 'utf8') : null;
     const legacyList = existsSync('/etc/apt/sources.list.d/docker.list');
     const daemonJson = existsSync('/etc/docker/daemon.json') ? (() => { try { return readFileSync('/etc/docker/daemon.json', 'utf8'); } catch { return '(읽기 권한 없음)'; } })() : null;
@@ -106,7 +108,12 @@ export async function apiRoutes(app: FastifyInstance) {
     return listJobs(Math.min(n, 1000), (req.query as any).action);
   });
   app.get('/jobs/:id', async (req) => getJob((req.params as any).id) ?? { error: 'not_found' });
-  app.post('/jobs/:id/cancel', async (req) => ({ ok: cancelJob((req.params as any).id) }));
+  app.post('/jobs/:id/cancel', async (req, reply) => {
+    const { id } = req.params as any;
+    const how = cancelInfo((getJob(id) as { action?: string } | undefined)?.action ?? '');
+    if (how.kind === 'never') return reply.code(409).send({ error: 'not_cancellable', message: how.note.ko });
+    return { ok: cancelJob(id) };
+  });
 
   // ── Docker reads
   app.get('/docker/*', async (req, reply) => {
@@ -122,7 +129,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const name = (req.params as any).name as string;
     const args = CLI_READ[name];
     if (!args) return reply.code(404).send({ error: 'unknown' });
-    const r = await dockerCli(args, undefined, { allowFail: true });
+    const r = await dockerCli(args, undefined, { allowFail: true, timeoutMs: name === 'system-df-v' ? 120_000 : 30_000 });
     const t = r.stdout.trim();
     const perLine = () => t.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return l; } });
     // `context ls --format json` prints one object per line: always a list, even with a single context
@@ -139,21 +146,21 @@ export async function apiRoutes(app: FastifyInstance) {
     if (!base || typeof format !== 'string' || format.length > 300 || !Array.isArray(filters ?? []) || (filters ?? []).some((f) => typeof f !== 'string' || !/^\w[\w.-]*=[^\s]{0,120}$/.test(f)))
       throw Object.assign(new Error('bad request'), { statusCode: 400 });
     const args = [...base, ...(filters ?? []).flatMap((f) => ['--filter', f]), ...(format ? ['--format', format] : [])];
-    const r = await dockerCli(args, undefined, { allowFail: true });
+    const r = await dockerCli(args, undefined, { allowFail: true, timeoutMs: 30_000 });
     return { cmd: 'docker ' + args.map((a) => (/[\s{}"'|]/.test(a) ? `'${a.replace(/'/g, `'\\''`)}'` : a)).join(' '), code: r.code, stdout: r.stdout.slice(0, 20000), stderr: r.stderr.slice(0, 4000) };
   });
   app.get('/images/:ref/manifest', async (req) => {
     const ref = (req.params as any).ref;
     // first char not '-': it would reach the CLI as an option
     if (!/^\w[\w./:@-]*$/.test(ref)) throw Object.assign(new Error('bad ref'), { statusCode: 400 });
-    const r = await dockerCli(['buildx', 'imagetools', 'inspect', '--raw', ref], undefined, { allowFail: true });
+    const r = await dockerCli(['buildx', 'imagetools', 'inspect', '--raw', ref], undefined, { allowFail: true, timeoutMs: 60_000 });
     return { cmd: `docker buildx imagetools inspect --raw ${ref}`, code: r.code, raw: r.stdout ? JSON.parse(r.stdout) : null, error: r.stderr };
   });
   app.get('/containers/:id/fs', async (req) => {
     const { execCollect } = await import('../adapters/docker.ts');
     const p = String((req.query as any).path ?? '/');
     if (!/^\/[\w./ -]*$/.test(p)) throw Object.assign(new Error('bad path'), { statusCode: 400 });
-    return execCollect((req.params as any).id, ['ls', '-la', p]);
+    return execCollect((req.params as any).id, ['ls', '-la', p], 30_000);
   });
   app.get('/volumes/:name/browse', async (req) => {
     const { oneShot, existingVolume } = await import('../actions.ts');
@@ -167,8 +174,9 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/http-check', async (req) => httpCheck((req.body as any).url));
   app.get('/ports/free', async (req) => {
     const want = +((req.query as any).from ?? 8080);
-    const used = await sh('ss', ['-Htln']);
-    const taken = new Set(used.split('\n').map((l) => +l.trim().split(/\s+/)[3]?.split(':').pop()!));
+    const ss = await run('ss', ['-Htln'], { timeoutMs: 8000 });
+    if (ss.code !== 0) throw Object.assign(new Error(`cannot read listening ports: ${ss.stderr.trim() || `ss exited ${ss.code}`}`), { statusCode: 503, code: 'ports_unknown' });
+    const taken = new Set(ss.stdout.split('\n').map((l) => +l.trim().split(/\s+/)[3]?.split(':').pop()!));
     let p = want; while (taken.has(p)) p++;
     return { port: p, taken: [...taken].filter(Boolean).sort((a, b) => a - b) };
   });
@@ -249,24 +257,12 @@ export async function apiRoutes(app: FastifyInstance) {
     const walk = (p: string): { path: string; content: string }[] => readdirSync(p, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(p, e.name)) : [{ path: relative(root, join(p, e.name)), content: readFileSync(join(p, e.name), 'utf8') }]);
     return walk(root);
   });
-  app.post('/templates/:dir/verify', async (req) => {
-    const t = content.templates().find((x: any) => x.dir === (req.params as any).dir);
-    if (!t) throw Object.assign(new Error('unknown template'), { statusCode: 404 });
-    return evalAll(t.verify ?? []);
-  });
-  app.post('/templates/:dir/copy', async (req, reply) => {
-    const d = (req.params as any).dir;
-    if (!/^[\w-]+$/.test(d) || !existsSync(join(content.TEMPLATES, d))) throw Object.assign(new Error('unknown template'), { statusCode: 404 });
-    const name = String((req.body as any)?.name || d);
-    const target = wsPath(name);
-    if (existsSync(target) && !(req.body as any)?.overwrite) return reply.code(409).send({ error: 'exists', message: `${name} 이미 있음`, path: name });
-    cpSync(join(content.TEMPLATES, d), target, { recursive: true });
-    if (existsSync(join(target, '.env.example')) && !existsSync(join(target, '.env'))) cpSync(join(target, '.env.example'), join(target, '.env'));
-    // secret files a template references but never ships (mariadb: db_root_password.txt): create once, owner-only, like its README's first-run step
-    const secrets: { file?: string }[] = Object.values(YAML.parse(readFileSync(join(target, 'compose.yaml'), 'utf8'))?.secrets ?? {});
-    for (const f of secrets.map((s) => s?.file && resolve(target, s.file)).filter((f): f is string => !!f && f.startsWith(target + '/') && !existsSync(f)))
-      writeFileSync(f, randomBytes(24).toString('hex') + '\n', { mode: 0o600 });
-    return { ok: true, path: name };
+  const template = (req: any) => { const t = content.templates().find((x: any) => x.dir === req.params.dir); if (!t) throw Object.assign(new Error('unknown template'), { statusCode: 404 }); return t; };
+  app.get('/templates/:dir/copies', async (req) => copies(template(req)));
+  app.post('/templates/:dir/verify', async (req) => verifyTemplate(template(req), (req.body as any)?.copy));
+  app.post('/templates/:dir/copy', async (req) => {
+    const t = template(req), b = (req.body ?? {}) as any, name = String(b.name || t.dir);
+    return { ok: true, path: name, ...(await copyTemplate(t, wsPath(name), b)) };
   });
 
   // ── Content
@@ -329,12 +325,12 @@ export async function apiRoutes(app: FastifyInstance) {
     }));
   });
   app.get('/engine/firewall', async () => {
-    const [ufw, ipt, fwd] = await Promise.all([sh('systemctl', ['is-active', 'ufw']), sh('iptables', ['--version']), sh('systemctl', ['is-active', 'firewalld'])]);
-    return { ufw: ufw || 'inactive', iptables: ipt || '(root 필요)', firewalld: fwd || 'inactive' };
+    const [ufw, ipt, fwd] = await Promise.all([unit('is-active', 'ufw'), sh('iptables', ['--version']), unit('is-active', 'firewalld')]);
+    return { ufw: ufw || 'unknown', iptables: ipt || '(root 필요)', firewalld: fwd || 'unknown' };
   });
 
   // ── Settings
-  app.get('/settings', async () => ({ lang: getSetting('lang', 'ko'), theme: getSetting('theme', 'system'), port: getSetting('port', 8002), host: process.env.DAC_HOST || '127.0.0.1', workspace: WORKSPACE, helper: await helperMode() }));
+  app.get('/settings', async () => { const helperInfo = await helperState(); return { lang: getSetting('lang', 'ko'), theme: getSetting('theme', 'system'), port: getSetting('port', 8002), host: process.env.DAC_HOST || '127.0.0.1', workspace: WORKSPACE, helper: helperInfo.mode, helperInfo }; });
   app.put('/settings', async (req) => {
     const b = req.body as Record<string, unknown>;
     for (const k of ['lang', 'theme', 'port']) if (k in b) setSetting(k, b[k]); // not 'host': see main.ts

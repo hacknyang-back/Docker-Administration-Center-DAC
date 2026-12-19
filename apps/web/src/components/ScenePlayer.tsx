@@ -99,7 +99,7 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scen
           );
         })}
         {edges.filter(({ e }) => e.label).map(({ e, g, on }) => (
-          <text key={e.id} x={g.lx} y={g.ly} textAnchor={g.anchor} dominantBaseline={g.base} className="vis-sub" opacity={st?.on && !on ? 0.5 : 1} style={{ fill: on ? '#1A73BD' : undefined, stroke: 'var(--surface)', strokeWidth: 3.5, paintOrder: 'stroke' }}>{e.label}</text>
+          <text key={e.id} x={g.lx} y={g.ly} textAnchor={g.anchor} dominantBaseline={g.base} className="vis-sub" opacity={st?.on && !on ? 0.5 : 1} style={{ fill: on ? 'var(--dg-blue-tx)' : undefined, stroke: 'var(--surface)', strokeWidth: 3.5, paintOrder: 'stroke' }}>{e.label}</text>
         ))}
       </svg>
       <div className="caption" aria-live="polite"><span className="pill">{i + 1}/{steps.length}</span><span>{L(st?.caption)}</span>{st?.cmd && <code className="small" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>{st.cmd}</code>}</div>

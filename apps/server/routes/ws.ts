@@ -1,7 +1,7 @@
 // WebSocket relays: job progress, container logs/stats, Docker events, interactive exec.
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
-import { request, demux, execHijack, api, streamJson } from '../adapters/docker.ts';
+import { open, demux, execHijack, api, streamJson, type DockerError } from '../adapters/docker.ts';
 import { subscribe, getJob } from '../lib/jobs.ts';
 
 const send = (ws: WebSocket, o: unknown) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -18,19 +18,27 @@ export async function wsRoutes(app: FastifyInstance) {
     const id = (req.params as any).id; const q = req.query as any;
     try {
       const info = await api('GET', `/containers/${encodeURIComponent(id)}/json`);
-      const res = await request('GET', `/containers/${encodeURIComponent(id)}/logs`, { query: { stdout: 1, stderr: 1, follow: 1, tail: q.tail ?? 200, timestamps: q.timestamps ? 1 : 0, since: q.since } });
+      // no idle limit: a container may log nothing for hours
+      const res = await open('GET', `/containers/${encodeURIComponent(id)}/logs`, { query: { stdout: 1, stderr: 1, follow: 1, tail: q.tail ?? 200, timestamps: q.timestamps ? 1 : 0, since: q.since } });
+      if (ws.readyState !== 1) return res.destroy(); // the page left while the Engine was answering
+      send(ws, { open: true, now: Date.now() });
       const feed = info.Config.Tty ? (d: Buffer) => send(ws, { s: 'out', d: d.toString() }) : demux((d, s) => send(ws, { s, d }));
       res.on('data', feed);
-      res.on('end', () => send(ws, { end: true }));
       ws.on('close', () => res.destroy());
-    } catch (e) { send(ws, { error: (e as Error).message }); ws.close(); }
+      // a stream that stops must say so: the page cannot tell it from a quiet container
+      res.on('end', async () => {
+        const st = (await api('GET', `/containers/${encodeURIComponent(id)}/json`).catch(() => null))?.State;
+        send(ws, { end: true, running: st?.Running ?? null, state: st?.Status ?? null }); ws.close();
+      });
+      res.on('error', (e) => { send(ws, { error: `Docker daemon connection lost: ${e.message}`, lost: true }); ws.close(); });
+    } catch (e) { const { message, status } = e as DockerError; send(ws, { error: message, lost: status >= 503 }); ws.close(); }
   });
 
   app.get('/stats/:id', { websocket: true }, (ws, req) => {
     const id = (req.params as any).id;
     const ac = new AbortController();
     ws.on('close', () => ac.abort());
-    streamJson('GET', `/containers/${encodeURIComponent(id)}/stats`, { query: { stream: 1 } }, (s) => {
+    streamJson('GET', `/containers/${encodeURIComponent(id)}/stats`, { query: { stream: 1 }, timeoutMs: 20_000 }, (s) => { // one sample per second: 20 s of silence = a hung Engine, not a quiet container
       const cpuDelta = s.cpu_stats.cpu_usage.total_usage - (s.precpu_stats.cpu_usage?.total_usage ?? 0);
       const sysDelta = s.cpu_stats.system_cpu_usage - (s.precpu_stats.system_cpu_usage ?? 0);
       const cpus = s.cpu_stats.online_cpus || 1;
@@ -46,7 +54,7 @@ export async function wsRoutes(app: FastifyInstance) {
     ws.on('close', () => ac.abort());
     const q = req.query as { since?: string };
     // the Engine ended the stream (daemon restart) → close, so the page reconnects instead of silently showing a frozen feed
-    streamJson('GET', '/events', { query: { since: /^\d+$/.test(q.since ?? '') ? q.since : Math.floor(Date.now() / 1000) - 600 } }, (e) => send(ws, e), ac.signal)
+    streamJson('GET', '/events', { query: { since: /^\d+$/.test(q.since ?? '') ? q.since : Math.floor(Date.now() / 1000) - 600 }, onOpen: () => send(ws, { open: true }) }, (e) => send(ws, e), ac.signal)
       .catch((e) => send(ws, { error: e.message })).finally(() => ws.close());
   });
 

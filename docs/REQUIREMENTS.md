@@ -3,7 +3,7 @@
 > 문서 버전: **v2.0** (기존 REQUIREMENTS.md v1을 Docker 공식 문서 조사 결과로 보완·통합한 최종본)
 > 공식 문서 조사 기준일: **2026-12-05**
 > Product Design: **HackNyang**
-> 대표 색상: **Docker Blue `#2496ED`**
+> 대표 색상: **Dock Cyan `#0CBBCE`** (v0.3.0에서 HackNyang 공통 디자인을 적용하며 Docker Blue `#2496ED`를 대체. 이 문서 본문의 `#2496ED`는 최초 요구사항 기록)
 > 대상 독자: 이 문서를 읽고 바로 개발을 시작하는 Claude Code CLI 및 개발자
 
 ---

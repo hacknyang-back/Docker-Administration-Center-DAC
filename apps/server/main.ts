@@ -4,9 +4,9 @@ import fastifyStatic from '@fastify/static';
 import fastifyWs from '@fastify/websocket';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { ROOT, TOKEN, getSetting } from './lib/store.ts';
+import { credential, endSession, isToken, loginCode, redeem, sessionOf } from './lib/session.ts';
 import { apiRoutes } from './routes/api.ts';
 import { wsRoutes } from './routes/ws.ts';
 import { refreshContext } from './adapters/docker.ts';
@@ -18,8 +18,6 @@ const HOST = process.env.DAC_HOST || '127.0.0.1';
 const DEV = !!process.env.DAC_DEV;
 const allowedHosts = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...(DEV ? ['127.0.0.1:5173', 'localhost:5173'] : []), ...(HOST !== '127.0.0.1' ? [`${HOST}:${PORT}`] : [])]);
 
-const tokenBuf = Buffer.from(TOKEN);
-const isToken = (t?: string) => !!t && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), tokenBuf);
 // script-src 'self': no inline/eval script, so injected markup cannot run code with the session's Docker (= root) access.
 // style-src needs 'unsafe-inline': CodeMirror and xterm.js insert <style> elements at runtime.
 const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self' data:",
@@ -29,7 +27,7 @@ export async function build() {
   const app = Fastify({ logger: { level: process.env.DAC_LOG || 'warn' }, bodyLimit: 5 * 1024 * 1024 });
   await app.register(fastifyWs);
 
-  // DNS-rebinding + CSRF guard: Host must be ours; cross-origin requests are rejected; token cookie required for /api and /ws.
+  // DNS-rebinding + CSRF guard: Host must be ours; cross-origin requests are rejected; /api and /ws need the token or a session key. No cookies: see lib/session.ts.
   app.addHook('onRequest', async (req, reply) => {
     const host = req.headers.host ?? '';
     if (!allowedHosts.has(host)) return reply.code(421).send({ error: 'invalid_host', message: `Host '${host}' not allowed` });
@@ -38,15 +36,14 @@ export async function build() {
     const url = req.url;
     if (url.startsWith('/?token=') || url.startsWith('/auth')) {
       const t = new URL(url, 'http://x').searchParams.get('token');
-      if (isToken(t ?? undefined)) {
-        reply.header('Set-Cookie', `dac_token=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`);
-        return reply.redirect('/');
+      if (isToken(t)) {
+        if (/(?:^|;\s*)dac_token=/.test(req.headers.cookie ?? '')) reply.header('Set-Cookie', 'dac_token=; Path=/; Max-Age=0'); // left by v0.3.0 and earlier
+        return reply.redirect(`/#login=${loginCode()}`);
       }
     }
-    if (url.startsWith('/api/') || url.startsWith('/ws/')) {
-      const cookie = /(?:^|;\s*)dac_token=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1];
-      const bearer = req.headers.authorization?.replace(/^Bearer /, '');
-      if (!isToken(cookie) && !isToken(bearer)) return reply.code(401).send({ error: 'unauthorized', message: 'run.sh가 출력한 접속 주소(토큰 포함)로 여세요.' });
+    if ((url.startsWith('/api/') && url !== '/api/login') || url.startsWith('/ws/')) {
+      const c = credential(req.headers);
+      if (!isToken(c) && !sessionOf(c)) return reply.code(401).send({ error: 'login_required', message: 'run.sh가 출력한 접속 주소(토큰 포함)로 여세요.' });
     }
   });
 
@@ -61,6 +58,22 @@ export async function build() {
     const fs = typeof err.syscall === 'string' && !err.syscall.startsWith('spawn') ? ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403 } as Record<string, number>)[err.code] : undefined;
     const status = err.statusCode ?? err.status ?? fs ?? 500;
     reply.code(status >= 400 && status < 600 ? status : 500).send({ error: err.code ?? 'error', message: err.message, jobId: err.jobId });
+  });
+
+  const open = new WeakMap<object, string | null>();
+  app.websocketServer.on('connection', (ws, req) => open.set(ws, sessionOf(credential(req.headers))));
+  const end = (id: string | null) => { endSession(id); for (const ws of app.websocketServer.clients) if (open.get(ws) && (!id || open.get(ws) === id)) ws.close(1008, 'logged out'); }; // a terminal must not outlive its session
+  app.post('/api/login', async (req, reply) => {
+    const key = redeem((req.body as any)?.code);
+    if (!key) return reply.code(401).send({ error: 'login_required', message: '이미 쓴 접속 주소입니다. run.sh가 출력한 주소로 다시 여세요.' });
+    const old = sessionOf(credential(req.headers)); // same browser signing in again: its open streams go on, as part of the new session
+    if (old) { endSession(old); for (const ws of app.websocketServer.clients) if (open.get(ws) === old) open.set(ws, sessionOf(key)); }
+    return { key };
+  });
+  app.post('/api/logout', async (req) => {
+    const id = sessionOf(credential(req.headers)), all = (req.body as any)?.all === true;
+    if (all || id) end(all ? null : id);
+    return { ok: true };
   });
 
   await app.register(apiRoutes, { prefix: '/api' });

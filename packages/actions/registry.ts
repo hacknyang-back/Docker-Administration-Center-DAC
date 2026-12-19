@@ -133,3 +133,31 @@ export function installScript(version?: string) {
 
 export const ACTIONS: Record<string, ActionDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 export const actionList = defs;
+
+/** What pressing "cancel" really does: ends the work, ends it half-done, only stops DAC from waiting, or is not possible. */
+export type CancelKind = 'stops' | 'partial' | 'waits' | 'never';
+interface CancelInfo { kind: CancelKind; note: { ko: string; en: string } }
+const CANCEL: Record<string, CancelInfo> = {
+  'install.apt': { kind: 'partial', note: { ko: '진행 중인 단계는 끝까지 실행되고, 다음 단계부터 실행하지 않습니다. 이미 설치된 것은 남습니다.', en: 'The current step runs to its end and no further step starts. What is already installed stays.' } },
+  'container.exec': { kind: 'waits', note: { ko: 'DAC가 결과를 기다리는 것만 그만둡니다. 컨테이너 안의 명령은 계속 실행될 수 있습니다.', en: 'DAC only stops waiting for the result. The command may go on inside the container.' } },
+  'container.run': { kind: 'waits', note: { ko: 'DAC가 기다리는 것만 그만둡니다. 이미 시작된 컨테이너는 계속 실행됩니다.', en: 'DAC only stops waiting. A container that has started keeps running.' } },
+  'image.pull': { kind: 'stops', note: { ko: '다운로드 연결을 끊습니다. 이미 받은 레이어는 남을 수 있습니다.', en: 'The download is cut off. Layers already downloaded may stay.' } },
+  'image.push': { kind: 'stops', note: { ko: '업로드 연결을 끊습니다. 이미 올라간 레이어는 레지스트리에 남을 수 있습니다.', en: 'The upload is cut off. Layers already pushed may stay in the registry.' } },
+  'network.test': { kind: 'stops', note: { ko: '시험용 컨테이너를 삭제하고 끝냅니다.', en: 'The test container is removed and the test ends.' } },
+  'volume.backup': { kind: 'stops', note: { ko: '백업을 멈추고 만들던 파일을 삭제합니다. 원본 볼륨은 그대로입니다.', en: 'The backup stops and its unfinished file is deleted. The volume itself is untouched.' } },
+  'volume.restore': { kind: 'partial', note: { ko: '복원을 도중에 멈춥니다. 이미 덮어쓴 파일은 되돌아가지 않아 볼륨에 이전 파일과 복원한 파일이 섞일 수 있습니다.', en: 'The restore stops half-way. Files already overwritten do not come back, so the volume may hold a mix of old and restored files.' } },
+  'lab.cleanup': { kind: 'partial', note: { ko: '남은 자원의 삭제를 멈춥니다. 이미 삭제한 것은 돌아오지 않고, 요청한 삭제 하나는 끝까지 처리될 수 있습니다.', en: 'Nothing further is removed. What is already removed does not come back, and the removal in progress may still finish.' } },
+};
+CANCEL['system.prune'] = CANCEL['lab.cleanup'];
+const CLI_PARTIAL: CancelInfo = { kind: 'partial', note: { ko: 'docker 명령을 끝냅니다. 그때까지 만들거나 바꾼 컨테이너·네트워크·볼륨은 그대로 남습니다.', en: 'The docker command is ended. Containers, networks and volumes it had already created or changed stay as they are.' } };
+const CLI_STOPS: CancelInfo = { kind: 'stops', note: { ko: 'docker 명령을 끝냅니다. 만들어진 빌드 캐시나 받은 레이어는 남을 수 있습니다.', en: 'The docker command is ended. Build cache or layers it produced may stay.' } };
+const ROOT: CancelInfo = { kind: 'never', note: { ko: '관리자(root) 권한으로 실행 중이라 DAC가 중단할 수 없습니다. 끝날 때까지 기다려 주세요.', en: 'It runs as root, so DAC cannot stop it. Please wait until it ends.' } };
+const WAITS: CancelInfo = { kind: 'waits', note: { ko: 'DAC가 기다리는 것만 그만둡니다. Engine은 이미 받은 요청을 끝까지 처리할 수 있습니다.', en: 'DAC only stops waiting. The Engine may still carry out the request it received.' } };
+export function cancelInfo(id: string, a: A = {}): CancelInfo {
+  if (id === 'container.run' && a.detach === false && a.rm) return { kind: 'stops', note: { ko: '컨테이너를 강제로 끝내고 삭제합니다(--rm).', en: 'The container is ended by force and removed (--rm).' } };
+  if (CANCEL[id]) return CANCEL[id];
+  if (ACTIONS[id]?.privilege === 'root') return ROOT;
+  if (/^compose\.(up|down|stop|start|restart)$/.test(id)) return CLI_PARTIAL;
+  if (/^(compose|build|builder|registry|context)\./.test(id)) return CLI_STOPS;
+  return WAITS;
+}

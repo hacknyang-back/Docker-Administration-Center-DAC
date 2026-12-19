@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Save, Hammer, ShieldCheck, Plus, FolderOpen, Trash2, ArrowUp, ArrowDown, Wand2 } from 'lucide-react';
 import { lintDockerfile, parseDockerfile } from '../../../../packages/lint/dockerfile';
 import { useApi, get, put, fmtBytes } from '../lib/api';
-import { go, toast, useStatus } from '../lib/state';
+import { go, toast, useStatus, engineUp } from '../lib/state';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, Field, Empty, Dialog, RealBadge } from '../components/ui';
 import { runAction, LogBox } from '../components/actions';
 import { Editor } from '../components/Editor';
@@ -68,7 +68,7 @@ function Studio({ dir }: { dir: string }) {
           <button className="btn ghost sm" onClick={() => go('dockerfile')}><FolderOpen />{dir}</button><code className="small muted">{dir.startsWith('/') ? path : `~/dac-workspace/${path}`}</code>{dirty && <Badge kind="warn">저장 안 됨</Badge>}
           <span className="spacer" />
           <button className="btn" onClick={() => save().catch(() => {})} disabled={!dirty}><Save />저장</button>
-          <button className="btn primary" disabled={s?.engine !== 'ok'} title={s?.engine !== 'ok' ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) await save(); go(`build/${encodeURIComponent(dir)}`); }}><Hammer />빌드하러 가기</button>
+          <button className="btn primary" disabled={!engineUp(s)} title={!engineUp(s) ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) await save(); go(`build/${encodeURIComponent(dir)}`); }}><Hammer />빌드하러 가기</button>
         </div>
         <ConflictBar f={f} name="Dockerfile" />
         <Editor value={text} onChange={setText} lang="dockerfile" onCursor={setLine} ariaLabel="Dockerfile 편집기"
@@ -84,7 +84,7 @@ function Studio({ dir }: { dir: string }) {
         {tab === 'check' && <Card title="Build Checks" extra={<RealBadge />}>
           {findings.length ? findings.map((f, i) => <div key={i} className="mb small"><Badge kind="warn">{f.line}행</Badge> <b>{f.rule}</b><div className="muted">{ruleText(f.rule)}</div></div>) : <Callout kind="ok">편집기 검사에서 문제를 찾지 못했습니다.</Callout>}
           <p className="small muted">편집기 검사는 공식 규칙 21개 중 일부를 흉내 낸 것입니다. 정확한 결과는 BuildKit으로 확인하세요.</p>
-          <button className="btn" disabled={s?.engine !== 'ok'} onClick={async () => { if (dirty) await save(); setCheckOut({ running: true }); try { setCheckOut(await runAction('build.check', { dir }, { quiet: true })); } catch (e) { setCheckOut({ output: (e as Error).message, code: 1 }); } }}><ShieldCheck />docker build --check 실행</button>
+          <button className="btn" disabled={!engineUp(s)} onClick={async () => { if (dirty) await save(); setCheckOut({ running: true }); try { setCheckOut(await runAction('build.check', { dir }, { quiet: true })); } catch (e) { setCheckOut({ output: (e as Error).message, code: 1 }); } }}><ShieldCheck />docker build --check 실행</button>
           {checkOut && (checkOut.running ? <p className="small muted">검사 중…</p> : <><Callout kind={checkOut.code === 0 ? 'ok' : 'warn'}>{checkOut.code === 0 ? '경고 없음' : '경고/오류가 있습니다'}</Callout><LogBox text={checkOut.output} max={260} /></>)}
         </Card>}
         {tab === 'visual' && <VisualBuilder onApply={(t) => { setText(t); toast('info', '편집기에 반영했습니다. 저장을 눌러 주세요.'); }} />}

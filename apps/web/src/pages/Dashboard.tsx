@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Cpu, MemoryStick, HardDrive, Network, Clock, Box, Layers, Database, Boxes, ArrowRight, GraduationCap, Server, History as HistoryIcon, Radio } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { useApi, get, fmtBytes, fmtAgo, fmtDur, useWs, resumeEvents } from '../lib/api';
-import { useStatus, go } from '../lib/state';
+import { useStatus, go, engineUp } from '../lib/state';
 import { L, tr, useT } from '../lib/i18n';
-import { PageHead, Card, Kpi, Meter, Spark, Badge, RealBadge, DockerGate, KV, Section } from '../components/ui';
+import { PageHead, Card, Kpi, Meter, Spark, Badge, RealBadge, NeedDocker, KV, Section, ErrorState } from '../components/ui';
 
 // Information order: Docker Engine state first (what an operator acts on), host resources second.
 // The Easy Center next step stays one click away in the page header instead of above the live data.
@@ -20,8 +20,8 @@ export default function Dashboard() {
       <PageHead page="dashboard" learn={['docker-overview', 'docker-architecture']}
         actions={easy && next && <button className="btn" onClick={() => go('easy/' + next.id)} title={L(next.title)}>
           <GraduationCap />{tr('다음 실습', 'Next lab')}<span className="pill">{done}/{easy.length}</span><span className="ellipsis" style={{ maxWidth: 220 }}>{L(next.title)}</span><ArrowRight /></button>} />
-      <Section title="Docker Engine" extra={s?.engine === 'ok' && <RealBadge />} />
-      {s && s.engine !== 'ok' ? <DockerGate s={s} /> : s ? <DockerSection /> : null}
+      <Section title="Docker Engine" extra={engineUp(s) && <RealBadge />} />
+      <NeedDocker><DockerSection /></NeedDocker>
       <Section title={tr('호스트 시스템', 'Host system')} extra={<RealBadge />} />
       <HostSection />
     </div>
@@ -64,13 +64,14 @@ function HostSection() {
 }
 
 function DockerSection() {
-  const { data: info } = useApi<any>('/docker/info', 10000);
+  const { data: info, error, reload } = useApi<any>('/docker/info', 10000);
   const { data: df } = useApi<any>('/docker/system/df', 30000);
   const { data: compose } = useApi<any>('/cli/compose-ls', 30000);
   const { data: jobs } = useApi<any[]>('/jobs?limit=8', 10000);
   const { data: nets } = useApi<any[]>('/docker/networks', 30000);
   const [events, setEvents] = useState<any[]>([]);
   useWs('/events', (e) => e.Type && setEvents((x) => [e, ...x].slice(0, 30)), resumeEvents);
+  if (!info && error) return <ErrorState error={error} onRetry={reload} />;
   if (!info) return <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="card kpi"><span className="skel" style={{ width: '50%', height: 12 }} /><span className="skel" style={{ width: '30%', height: 26 }} /></div>)}</div>;
   const sumSize = (xs: any[] = [], k = 'Size') => xs.reduce((a, x) => a + (x[k] ?? x.UsageData?.Size ?? 0), 0);
   const dfRows = df ? [
@@ -80,15 +81,15 @@ function DockerSection() {
     { label: tr('빌드 캐시', 'Build cache'), size: sumSize(df.BuildCache), reclaim: sumSize((df.BuildCache ?? []).filter((b: any) => !b.InUse)), n: df.BuildCache?.length ?? 0 },
   ] : [];
   const maxDf = Math.max(1, ...dfRows.map((r) => r.size));
-  const dangling = (df?.Images ?? []).filter((i: any) => !i.RepoTags?.length || i.RepoTags?.[0] === '<none>:<none>').length;
-  const userNets = (nets ?? []).filter((n) => !['bridge', 'host', 'none'].includes(n.Name)).length;
+  const dangling = df ? (df.Images ?? []).filter((i: any) => !i.RepoTags?.length || i.RepoTags?.[0] === '<none>:<none>').length : '—';
+  const userNets = nets ? nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name)).length : '—';
   const projects = Array.isArray(compose?.data) ? compose.data : null;
   return (
     <>
       <div className="kpis">
         <Kpi icon={<Box />} label={tr('실행 중 컨테이너', 'Running containers')} value={info.ContainersRunning} tone={info.ContainersRunning ? 'ok' : undefined}
           sub={tr(`중지 ${info.ContainersStopped} · 일시정지 ${info.ContainersPaused}`, `${info.ContainersStopped} stopped, ${info.ContainersPaused} paused`)} onClick={() => go('containers')} />
-        <Kpi icon={<Layers />} label={tr('이미지', 'Images')} value={info.Images} sub={tr(`dangling ${dangling}개`, `${dangling} dangling`)} tone={dangling ? 'warn' : undefined} onClick={() => go('images')} />
+        <Kpi icon={<Layers />} label={tr('이미지', 'Images')} value={info.Images} sub={tr(`dangling ${dangling}개`, `${dangling} dangling`)} tone={dangling && df ? 'warn' : undefined} onClick={() => go('images')} />
         <Kpi icon={<Database />} label={tr('볼륨 / 네트워크', 'Volumes / networks')} value={`${df?.Volumes?.length ?? '—'} / ${nets?.length ?? '—'}`} sub={tr(`사용자 정의 네트워크 ${userNets}개`, `${userNets} user-defined networks`)} onClick={() => go('volumes')} />
         <Kpi icon={<Boxes />} label={tr('Compose 프로젝트', 'Compose projects')} value={projects ? projects.length : '—'} sub={projects ? projects.map((p: any) => p.Name).join(', ') || tr('없음', 'none') : '—'} onClick={() => go('compose')} />
       </div>

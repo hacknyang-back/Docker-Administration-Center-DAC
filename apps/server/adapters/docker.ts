@@ -1,9 +1,10 @@
 // Docker Engine API client over the Unix socket (no SDK, so calls can be shown to learners as-is).
 import http from 'node:http';
 import { existsSync } from 'node:fs';
-import { run, sh } from '../lib/exec.ts';
+import { run, sh, jobSignal } from '../lib/exec.ts';
 
-export type EngineState = 'not-installed' | 'stopped' | 'no-permission' | 'ok';
+/** 'unresponsive' = it accepted the connection but gave no usable answer: slow or hung, not known to be stopped. */
+export type EngineState = 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok';
 export class DockerError extends Error {
   status: number; code: string;
   constructor(message: string, status = 500, code = 'docker_error') { super(message); this.status = status; this.code = code; }
@@ -24,7 +25,18 @@ export async function refreshContext() {
   if (host.startsWith('unix://')) socketPath = host.slice(7);
 }
 
-interface ReqOpts { query?: Record<string, unknown>; body?: unknown; raw?: boolean; headers?: Record<string, string>; versioned?: boolean; timeoutMs?: number }
+/** `timeoutMs` = longest silence accepted (0 = none). `signal` defaults to the running job's; null = keep going after a cancel (cleanup). */
+interface ReqOpts { query?: Record<string, unknown>; body?: unknown; raw?: boolean; headers?: Record<string, string>; versioned?: boolean; timeoutMs?: number; signal?: AbortSignal | null; onOpen?: () => void }
+
+/**
+ * How long the Engine may stay silent, by kind of request.
+ * - Reads answer quickly: a limit turns a hung Engine into an error instead of an endless "loading".
+ *   A disk-usage scan, a container diff and a registry lookup are reads that are legitimately slow.
+ * - Changes (stop waits for the grace period, exec/wait for the program, prune for the disk) have no limit, as in the docker CLI:
+ *   giving up would report a failure for something the Engine goes on to finish. They end through the job's cancel button.
+ */
+export const idleLimit = (method: string, path: string) =>
+  method !== 'GET' ? 0 : path === '/system/df' ? 120_000 : /^\/distribution\/|\/changes$/.test(path) ? 60_000 : 15_000;
 
 function qs(q?: Record<string, unknown>) {
   if (!q) return '';
@@ -42,33 +54,57 @@ export function apiPath(path: string, q?: Record<string, unknown>, versioned = t
 export function request(method: string, path: string, o: ReqOpts = {}): Promise<http.IncomingMessage> {
   return new Promise((resolveP, reject) => {
     const body = o.body === undefined ? undefined : typeof o.body === 'string' || Buffer.isBuffer(o.body) ? o.body : JSON.stringify(o.body);
+    const signal = (o.signal === undefined ? jobSignal.getStore() : o.signal) ?? undefined;
+    let res: http.IncomingMessage | undefined;
     const req = http.request({
       socketPath, method, path: apiPath(path, o.query, o.versioned !== false),
       headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...o.headers },
-      timeout: o.timeoutMs,
-    }, resolveP);
+      timeout: o.timeoutMs ?? 0, // explicit: without it Node's global agent applies its own 5 s idle timeout
+      signal,
+    }, (r) => {
+      res = r;
+      signal?.addEventListener('abort', () => r.destroy(CANCELLED()), { once: true }); // Node itself would report a bare 'aborted'
+      resolveP(r);
+    });
     req.on('error', (e: NodeJS.ErrnoException) => {
       if (e.code === 'EACCES') reject(new DockerError('Permission denied on ' + socketPath, 403, 'no_permission'));
       else if (e.code === 'ENOENT' || e.code === 'ECONNREFUSED') reject(new DockerError('Cannot connect to the Docker daemon at unix://' + socketPath, 503, 'daemon_down'));
-      else reject(new DockerError(e.message, 500));
+      else reject(lost(e));
     });
-    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('timeout', () => (res ?? req).destroy(new DockerError(`Docker Engine did not respond within ${o.timeoutMs! / 1000} s`, 504, 'engine_timeout')));
     if (body !== undefined) req.write(body);
     req.end();
   });
 }
 
-const readAll = (res: http.IncomingMessage) => new Promise<string>((r) => { let s = ''; res.setEncoding('utf8'); res.on('data', (d) => (s += d)); res.on('end', () => r(s)); });
+const CANCELLED = () => new DockerError('Cancelled: DAC stopped waiting', 499, 'cancelled');
+/** Why a connection ended early. Our own limit and a cancel keep their reason; anything else is the Engine going away. */
+const lost = (e?: Error) => e instanceof DockerError ? e
+  : e?.name === 'AbortError' ? CANCELLED()
+    : new DockerError(`Docker daemon connection lost${e ? `: ${e.message}` : ''}`, 503, 'connection_lost');
 
-export async function api<T = any>(method: string, path: string, o: ReqOpts = {}): Promise<T> {
+/** Feed a response to `onData` until it is complete. A reply that stops half-way rejects: a partial answer must not pass for a whole one. */
+export const drain = (res: http.IncomingMessage, onData: (d: any) => void) => new Promise<void>((r, j) => {
+  res.on('data', onData);
+  res.on('end', r);
+  res.on('error', (e) => j(lost(e)));
+  res.on('close', () => j(lost())); // no-op after 'end'
+});
+const readAll = async (res: http.IncomingMessage) => { let s = ''; res.setEncoding('utf8'); await drain(res, (d) => (s += d)); return s; };
+
+/** Request whose body is streamed; an error reply throws the Engine's message. */
+export async function open(method: string, path: string, o: ReqOpts = {}) {
   if (!apiVersion && o.versioned !== false) await negotiate();
   const res = await request(method, path, o);
+  if ((res.statusCode ?? 500) < 400) return res;
   const text = await readAll(res);
-  if ((res.statusCode ?? 500) >= 400) {
-    let msg = text;
-    try { msg = JSON.parse(text).message ?? text; } catch { /* plain text */ }
-    throw new DockerError(msg.trim(), res.statusCode ?? 500, 'api_' + res.statusCode);
-  }
+  let msg = text;
+  try { msg = JSON.parse(text).message ?? text; } catch { /* plain text */ }
+  throw new DockerError(msg.trim(), res.statusCode ?? 500, 'api_' + res.statusCode);
+}
+
+export async function api<T = any>(method: string, path: string, o: ReqOpts = {}): Promise<T> {
+  const text = await readAll(await open(method, path, { timeoutMs: idleLimit(method, path), ...o }));
   if (!text) return undefined as T;
   try { return JSON.parse(text); } catch { return text as T; }
 }
@@ -89,6 +125,8 @@ export async function engineState(): Promise<{ state: EngineState; detail?: stri
   } catch (e) {
     const err = e as DockerError;
     if (err.code === 'no_permission') return { state: 'no-permission', detail: err.message };
+    // only a refused connection or a missing socket shows that nothing is listening; a timeout or a broken reply does not
+    if (err.code !== 'daemon_down') return { state: 'unresponsive', detail: err.message };
     if (!hasCli && !existsSync('/usr/bin/dockerd')) return { state: 'not-installed' };
     return { state: 'stopped', detail: err.message };
   }
@@ -96,19 +134,13 @@ export async function engineState(): Promise<{ state: EngineState; detail?: stri
 
 /** JSON-lines stream (pull/push/events/stats) → callback per object. */
 export async function streamJson(method: string, path: string, o: ReqOpts, onObj: (o: any) => void, signal?: AbortSignal) {
-  if (!apiVersion) await negotiate();
-  const res = await request(method, path, o);
-  if ((res.statusCode ?? 500) >= 400) {
-    const t = await readAll(res);
-    let msg = t; try { msg = JSON.parse(t).message; } catch { /* */ }
-    throw new DockerError(msg, res.statusCode ?? 500);
-  }
-  signal?.addEventListener('abort', () => res.destroy());
+  const res = await open(method, path, { signal, ...o });
+  o.onOpen?.();
   let buf = '';
   let failure: unknown = null;
   res.setEncoding('utf8');
-  await new Promise<void>((r, j) => {
-    res.on('data', (d: string) => {
+  try {
+    await drain(res, (d: string) => {
       buf += d;
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -118,10 +150,7 @@ export async function streamJson(method: string, path: string, o: ReqOpts, onObj
         try { onObj(obj); } catch (e) { failure = e; res.destroy(); return; }
       }
     });
-    res.on('end', r); res.on('close', r);
-    // daemon gone mid-stream ≠ success, and not a bare "aborted" that reads like a user cancel in History
-    res.on('error', (e) => (signal?.aborted ? r() : j(new DockerError(`Docker daemon connection lost: ${e.message}`, 503, 'daemon_down'))));
-  });
+  } catch (e) { if (!failure && !signal?.aborted) throw e; } // the caller ended it, or onObj's own error below
   if (failure) throw failure;
 }
 
@@ -142,14 +171,18 @@ export function demux(onChunk: (s: string, stream: 'out' | 'err') => void) {
 }
 
 /** Run a command in a container and collect output (docker exec equivalent). */
-export async function execCollect(id: string, cmd: string[], user?: string): Promise<{ code: number; out: string }> {
-  const ex = await api('POST', `/containers/${encodeURIComponent(id)}/exec`, { body: { Cmd: cmd, AttachStdout: true, AttachStderr: true, User: user } });
-  const res = await request('POST', `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false } });
+export async function execCollect(id: string, cmd: string[], timeoutMs = 0): Promise<{ code: number; out: string }> {
+  const ex = await api('POST', `/containers/${encodeURIComponent(id)}/exec`, { body: { Cmd: cmd, AttachStdout: true, AttachStderr: true } });
+  const res = await open('POST', `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false }, timeoutMs });
   let out = '';
-  const feed = demux((s) => (out += s));
-  await new Promise<void>((r) => { res.on('data', feed); res.on('end', r); res.on('close', r); });
-  const info = await api('GET', `/exec/${ex.Id}/json`);
-  return { code: info.ExitCode ?? 0, out };
+  await drain(res, demux((s) => (out += s)));
+  // the output can end a moment before the Engine records the exit code
+  for (let i = 0; i < 10; i++) {
+    const info = await api('GET', `/exec/${ex.Id}/json`);
+    if (!info.Running && info.ExitCode != null) return { code: info.ExitCode, out };
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new DockerError('The command\'s output ended but the Engine reports no exit code: result unknown', 500, 'exit_unknown');
 }
 
 /** Hijacked exec session for the xterm terminal. */

@@ -1,25 +1,20 @@
-// Tiny global stores (no state library): engine status, hash route, toasts, theme, job drawer.
-import { useEffect, useSyncExternalStore } from 'react';
+// Global stores: engine status, hash route, toasts, theme, job drawer.
+import { useEffect } from 'react';
 import { get } from './api';
+import { store } from './store';
 
-function store<T>(init: T) {
-  let v = init; const subs = new Set<() => void>();
-  return {
-    get: () => v,
-    set: (n: T | ((p: T) => T)) => { v = typeof n === 'function' ? (n as (p: T) => T)(v) : n; subs.forEach((f) => f()); },
-    use: () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => v),
-  };
-}
-
-export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' | 'ok'; detail?: string; version?: any; compose: string | null; buildx: string | null; socketPath: string; contextName: string; apiVersion: string | null; group: { exists: boolean; member: boolean; activeInProcess: boolean }; helper: 'installed' | 'password' }
+export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok'; detail?: string; version?: any; compose: string | null; buildx: string | null; socketPath: string; contextName: string; apiVersion: string | null; group: { exists: boolean; member: boolean; activeInProcess: boolean }; helper: 'installed' | 'password' ; helperInfo?: { problem: 'different' | 'unsafe' | 'not_allowed' | null; release: boolean | null; sha256: string | null }}
 export const statusStore = store<Status | null>(null);
-export async function refreshStatus(fresh = false) { try { statusStore.set(await get<Status>('/status' + (fresh ? '?fresh=1' : ''))); } catch { /* keep last */ } }
+/** DAC's own server did not answer the last status request: whatever the strip says about the Engine is old. */
+export const statusLost = store(false);
+export async function refreshStatus(fresh = false) { try { statusStore.set(await get<Status>('/status' + (fresh ? '?fresh=1' : ''))); statusLost.set(false); } catch { statusLost.set(true); } }
 export function useStatus() {
   const s = statusStore.use();
   useEffect(() => { if (!statusStore.get()) refreshStatus(); }, []);
   return s;
 }
-export const dockerOk = (s: Status | null) => s?.engine === 'ok';
+/** The Engine can be asked. Includes 'unresponsive': it may just be slow, so pages and buttons stay and report what really happens. Every screen uses this one rule. */
+export const engineUp = (s: Status | null) => s?.engine === 'ok' || s?.engine === 'unresponsive';
 
 // ── Hash router: #/page/sub?query
 const parse = () => { const h = location.hash.replace(/^#\/?/, ''); const [path, qs] = h.split('?'); return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), query: Object.fromEntries(new URLSearchParams(qs ?? '')) }; };

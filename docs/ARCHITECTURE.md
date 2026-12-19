@@ -3,7 +3,7 @@
 ## 1. 실행 구조
 
 ```
-브라우저 ──HTTP/WS (127.0.0.1:8002, 토큰 쿠키)──▶ DAC 서버 (Node.js, Fastify, 일반 사용자)
+브라우저 ──HTTP/WS (127.0.0.1:8002, 세션 키)──▶ DAC 서버 (Node.js, Fastify, 일반 사용자)
                                                    ├─ Docker Adapter ──Unix socket──▶ /var/run/docker.sock ─▶ dockerd ─▶ containerd/runc
                                                    │     (Engine API, 버전 협상 /version → /v1.xx/)
                                                    ├─ docker CLI (compose, buildx, login --password-stdin, context 등 API에 없는 것)
@@ -20,7 +20,8 @@
 | 위협 | 대응 |
 |---|---|
 | 같은 네트워크의 다른 기기 | 기본값은 `127.0.0.1` 바인딩. VM 밖에서 접속할 때는 [SSH 포트 전달](STUDENT_INSTALL_KO.md)을 사용 |
-| 다른 사이트의 CSRF / DNS rebinding | Host 헤더 = 127.0.0.1/localhost 만, 교차 Origin 거부, `SameSite=Strict` HttpOnly 토큰 쿠키 |
+| 다른 사이트의 CSRF / DNS rebinding | Host 헤더 = 127.0.0.1/localhost 만, 교차 Origin 거부. 쿠키를 쓰지 않으므로 브라우저가 스스로 보내는 자격 증명이 없음 |
+| 같은 127.0.0.1의 다른 포트(실습 컨테이너 웹 화면) | 세션 키를 localStorage(포트별로 분리)에 두고 화면이 직접 헤더·WebSocket 서브프로토콜로 전송. 30일 미사용 만료, 로그아웃 (`lib/session.ts`) |
 | 같은 VM의 다른 로컬 사용자 | 토큰 파일 0600 (`~/.local/share/dac/token`) |
 | root 권한 남용 | 웹에는 임의 셸 없음. root 작업은 `privileged/dac-helper.sh`의 **고정 작업 ID**와 형식이 정해진 인자만 |
 | 비밀번호 유출 | sudo 비밀번호는 요청 본문 → `sudo -S` stdin으로만 전달, 저장·로그 안 함. 작업 args에서 삭제, 로그는 `mask()` (env/JSON/플래그 형태) |
@@ -28,7 +29,7 @@
 | 실습 자원이 사용자 자원을 지움 | 실습 자원은 라벨 `com.hacknyang.dac.managed=true`, 정리는 이 라벨만 대상 |
 
 권한 단계: ① 일반 사용자(시스템 정보) ② docker 그룹(Engine API — 사실상 root와 같음을 화면에서 교육) ③ root(helper, 매번 확인 창).
-helper 설치(`sudo ./privileged/setup-helper.sh`)는 선택입니다: root 소유 사본 `/usr/local/lib/dac/dac-helper.sh`에만 NOPASSWD sudoers 규칙을 겁니다.
+helper 설치(`sudo ./privileged/setup-helper.sh`)는 선택입니다: root 소유 사본 `/usr/local/lib/dac/dac-helper.sh`에만 NOPASSWD sudoers 규칙을 겁니다. DAC는 이 사본이 root 소유이고 다른 사용자가 쓸 수 없으며 저장소의 helper와 SHA-256이 같을 때만 쓰고, 아니면 비밀번호 방식으로 돌아갑니다(`lib/privileged.ts` `helperState`). DAC를 업데이트한 뒤 helper가 바뀌었으면 다시 설치합니다.
 
 ## 3. Action Registry → Job Runner
 
@@ -69,13 +70,14 @@ risk, privilege, refs, learn, job          docker CLI / runHelper               
 
 | 토큰 | 값 | 용도 |
 |---|---|---|
-| `--dac-primary` | `#2496ED` | 브랜드, 주요 버튼, 선택 상태 |
-| `--dac-primary-strong` | `#1A73BD` | 링크, 대비가 필요한 파란 글자 |
+| `--dac-primary` | `#0CBBCE` (Dock Cyan) | 브랜드, 선택 상태, 다크 테마의 주요 버튼 |
+| `--dac-primary-strong` | `#006B78` | 라이트 테마의 주요 버튼·링크 (흰 글자 대비 확보) |
 | `--dac-terminal` | `#0A1626` | 명령어 블록·터미널 배경 |
 | `--ok` / `--warn` / `--err` | `#157F3B` / `#A65A00` / `#C42121` | 상태 (각 `-bg` 짝) |
 | `--font` | Pretendard | 본문 |
 | `--mono` | JetBrains Mono | 코드·명령 |
-| `--r-sm` / `--r` / `--r-lg` | 6 / 10 / 14 px | 모서리 |
+| `--r-sm` / `--r` / `--r-lg` | `--hn-r-btn` / 8px / `--hn-r-panel` | 모서리 (공통 디자인 값) |
+| `--dg-*` | 테마별 값 | 구성도 채움·선·글자. 그림에 색을 직접 쓰지 않음 (다크 테마에서 글자가 사라짐) |
 
 라이트/다크는 `[data-theme]`로 전환, 시스템 설정 추종. 배지 "개념도"(보라)와 "실제 환경"(초록)으로 그림이 개념 설명인지 실제 데이터인지 항상 구분합니다.
 `prefers-reduced-motion`이면 흐름 애니메이션을 끕니다.

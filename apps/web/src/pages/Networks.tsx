@@ -3,7 +3,7 @@ import { Plus, Trash2, Link2, Unlink, Radio } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
-import { PageHead, Card, NeedDocker, Cmd, Badge, Dialog, Field, Callout, RealBadge, KV, Tabs } from '../components/ui';
+import { PageHead, Card, NeedDocker, Cmd, Badge, Dialog, Field, Callout, RealBadge, KV, Tabs, ErrorState } from '../components/ui';
 import { tr, useT } from '../lib/i18n';
 import { runAction, LogBox } from '../components/actions';
 import { ScenePlayer } from '../components/ScenePlayer';
@@ -12,8 +12,8 @@ const DRIVERS: Record<string, string> = { bridge: '단일 호스트 가상 스�
 
 export default function Networks() {
   useT();
-  const { data: nets, reload } = useApi<any[]>('/docker/networks', 6000);
-  const { data: cs } = useApi<any[]>('/docker/containers/json', 6000);
+  const { data: nets, error, reload } = useApi<any[]>('/docker/networks', 6000);
+  const { data: cs, error: csError, reload: reloadCs } = useApi<any[]>('/docker/containers/json', 6000);
   const [create, setCreate] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [tab, setTab] = useState<'map' | 'list'>('map');
@@ -23,8 +23,9 @@ export default function Networks() {
       <PageHead page="networks" learn={['network-drivers', 'docker-dns', 'port-mapping', 'firewall']}
         actions={<><button className="btn primary" onClick={() => setCreate(true)}><Plus />네트워크 생성</button><button className="btn" onClick={() => runAction('network.prune').then(reload).catch(() => {})}>정리</button></>} />
       <Tabs tabs={[['map', '실제 구성도'], ['list', '목록']]} value={tab} onChange={setTab} />
+      {!nets && error ? <Card><ErrorState error={error} onRetry={reload} /></Card> : tab === 'map' && !cs && csError ? <Card><ErrorState error={csError} onRetry={reloadCs} /></Card> : null}
       {tab === 'map' && nets && cs && <Card title="호스트 · 브리지 · 컨테이너 · 게시된 포트" extra={<RealBadge />}><NetMap nets={nets} cs={cs} onPick={setSel} /></Card>}
-      {tab === 'list' && <Card pad={false}><div className="table-wrap" style={{ border: 0 }}><table className="t stack"><thead><tr><th>{tr('이름', 'Name')}</th><th>{tr('드라이버', 'Driver')}</th><th>{tr('서브넷 · 게이트웨이', 'Subnet · gateway')}</th><th>{tr('옵션', 'Options')}</th><th><span className="sr-only">{tr('작업', 'Actions')}</span></th></tr></thead><tbody>
+      {tab === 'list' && nets && <Card pad={false}><div className="table-wrap" style={{ border: 0 }}><table className="t stack"><thead><tr><th>{tr('이름', 'Name')}</th><th>{tr('드라이버', 'Driver')}</th><th>{tr('서브넷 · 게이트웨이', 'Subnet · gateway')}</th><th>{tr('옵션', 'Options')}</th><th><span className="sr-only">{tr('작업', 'Actions')}</span></th></tr></thead><tbody>
         {nets?.map((n) => <tr key={n.Id} className={sel === n.Name ? 'sel' : ''} onClick={() => setSel(n.Name)}>
           <td className="cell-name"><button type="button" className="linkish" aria-pressed={sel === n.Name} onClick={(e) => { e.stopPropagation(); setSel(n.Name); }}><b>{n.Name}</b></button>{['bridge', 'host', 'none'].includes(n.Name) && <> <Badge>{tr('기본', 'default')}</Badge></>}</td><td data-label={tr('드라이버', 'Driver')}><Badge kind="info">{n.Driver}</Badge></td>
           <td className="mono small" data-label={tr('서브넷', 'Subnet')}>{n.IPAM?.Config?.map((c: any) => `${c.Subnet} · ${c.Gateway ?? ''}`).join(', ') || '—'}</td>
@@ -82,7 +83,7 @@ function NetMap({ nets, cs, onPick }: { nets: any[]; cs: any[]; onPick: (n: stri
 }
 
 function NetDetail({ n, cs, reload }: { n: any; cs: any[]; reload: () => void }) {
-  const { data: full, reload: r2 } = useApi<any>(`/docker/networks/${n.Id}`);
+  const { data: full, error, reload: r2 } = useApi<any>(`/docker/networks/${n.Id}`);
   const [cont, setCont] = useState('');
   const [alias, setAlias] = useState('');
   const [test, setTest] = useState({ kind: 'dns', target: '' });
@@ -92,6 +93,7 @@ function NetDetail({ n, cs, reload }: { n: any; cs: any[]; reload: () => void })
     <Card title={`네트워크: ${n.Name}`} extra={<Badge kind="info">{n.Driver}</Badge>}>
       <KV rows={[['ID', <code>{n.Id.slice(0, 12)}</code>], ['Subnet', n.IPAM?.Config?.map((c: any) => c.Subnet).join(', ')], ['Gateway', n.IPAM?.Config?.map((c: any) => c.Gateway).join(', ')], ['Internal', String(n.Internal)], ['내장 DNS', n.Name === 'bridge' ? '없음 — 컨테이너 이름 해석 안 됨 (일반 도메인은 호스트 resolv.conf 사본으로 해석)' : n.Name === 'host' ? '없음 (호스트의 DNS 설정 사용)' : n.Name === 'none' ? '없음 (네트워크 없음)' : '127.0.0.11 (컨테이너 이름 해석, 그 밖의 이름은 호스트 DNS로 전달)']]} />
       <table className="t mt"><thead><tr><th>컨테이너</th><th>IPv4</th><th>MAC</th><th /></tr></thead><tbody>
+        {!full && error && <tr><td colSpan={4} className="small muted">{tr('연결된 컨테이너를 읽지 못했습니다.', 'Could not read the attached containers.')}</td></tr>}
         {members.map(([id, m]: any) => <tr key={id}><td>{m.Name}</td><td className="mono small">{m.IPv4Address}</td><td className="mono small">{m.MacAddress}</td>
           <td className="actions"><button className="btn sm icon" aria-label="연결 해제" title="disconnect" onClick={() => runAction('network.disconnect', { network: n.Name, container: m.Name }).then(() => { r2(); reload(); }).catch(() => {})}><Unlink /></button></td></tr>)}
       </tbody></table>

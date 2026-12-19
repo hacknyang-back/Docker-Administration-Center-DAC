@@ -61,6 +61,7 @@ for (const lang of langs) for (const theme of themes) for (const w of widths) {
     consoleMsgs.length = 0;
     await page.goto(`${base}/#/${r}`); await page.waitForTimeout(r.startsWith('install/check') ? 6000 : 1600);
     const issues = await page.evaluate(CHECK);
+    if (await page.locator('.signin').count()) issues.push('not signed in: this is the sign-in notice, not the page');
     const key = `${r.replace(/\//g, '_')}-${lang}-${theme}-${w}`;
     await page.screenshot({ path: join(out, key + '.png'), fullPage: false });
     report[key] = { issues: [...new Set(issues)], console: consoleMsgs.filter((m) => !/Failed to load resource.*(401|403|404|409|502|503)/.test(m)) };

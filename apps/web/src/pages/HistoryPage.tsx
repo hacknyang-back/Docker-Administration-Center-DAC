@@ -5,6 +5,7 @@ import { jobDrawer } from '../lib/state';
 import { PageHead, Card, Badge, Empty, Cmd, SearchBox, FilterChips, usePaged, ErrorState } from '../components/ui';
 import { t, tr, useT, L } from '../lib/i18n';
 import { ACTIONS } from '../../../../packages/actions/registry';
+import { outcome } from '../components/actions';
 
 const KIND: Record<string, 'ok' | 'err' | 'warn' | 'info'> = { success: 'ok', failed: 'err', cancelled: 'warn', interrupted: 'warn', running: 'info', queued: 'info' };
 export default function HistoryPage() {
@@ -33,7 +34,7 @@ export default function HistoryPage() {
           {view.map((j) => <tr key={j.id} onClick={() => jobDrawer.set(j.id)} style={{ cursor: 'pointer' }}>
             <td className="small nowrap muted" data-label={tr('시각', 'When')}>{fmtAgo(j.started_at)}</td>
             <td className="cell-name"><button type="button" className="linkish" onClick={(e) => { e.stopPropagation(); jobDrawer.set(j.id); }} title={tr('전체 로그 보기', 'Open full log')}><b>{L(ACTIONS[j.action]?.title) || j.title}</b></button><div className="small muted mono">{j.action}</div></td>
-            <td data-label={tr('상태', 'Status')}><Badge kind={KIND[j.status]}>{j.status}</Badge></td><td data-label={tr('권한', 'Privilege')}>{j.privilege === 'root' ? <Badge kind="warn">sudo</Badge> : <span className="small muted">user</span>}</td>
+            <td data-label={tr('상태', 'Status')}><Badge kind={KIND[j.status]}>{j.status}</Badge>{['cancelled', 'interrupted'].includes(j.status) && <div className="small muted">{outcome(j.status, j.action, { rm: / --rm\b/.test(j.cli), detach: / -d\b/.test(j.cli) })}</div>}</td><td data-label={tr('권한', 'Privilege')}>{j.privilege === 'root' ? <Badge kind="warn">sudo</Badge> : <span className="small muted">user</span>}</td>
             <td style={{ maxWidth: 420 }} data-label={tr('명령', 'Command')}><code className="small ellipsis" style={{ display: 'block' }} title={j.cli}>{j.cli}</code></td>
             <td className="small nowrap num" data-label={tr('소요', 'Duration')}>{j.ended_at ? ((j.ended_at - j.started_at) / 1000).toFixed(1) + 's' : '—'}</td></tr>)}
         </tbody></table>

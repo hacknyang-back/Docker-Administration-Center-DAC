@@ -44,6 +44,10 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 | 레퍼런스 URL 검증 | `npm run check-references` (`--offline`: ID만) |
 | Docker 없이 실행 | `npm run mock` → 127.0.0.1:7481 |
 | 화면 감사 | `npm run e2e:mock -- --routes dashboard,containers --widths 1440 --themes light,dark --langs ko,en` |
+| 장애 화면 검사 (가짜 Engine) | `npm run build && npm run e2e:faults` (느림·실패·끊김·응답 없음을 주입. `--only first,later,logs,slow,hang,gone`과 `--port`로 나눠 동시 실행 가능) |
+| 배치·대비 검사 (가짜 Engine) | `npm run build && npm run e2e:layout` (토폴로지 글자 크기, 표 버튼, 구성도 대비. `--only topology,buttons,contrast`와 `--port`로 나눠 실행) |
+| 로그인·자격 증명 격리 (실제 브라우저, 가짜 Engine) | `npm run build && npm run e2e:session` (Firefox는 `npx playwright install firefox`) |
+| 실습 VM 통합 검증 | `scripts/vm-verify.sh` (빈 Engine에서만. 계획: `docs/verification/V031_INTEGRATION_PLAN.md`) |
 | 실제 Engine 실측 | `npm run e2e:real -- --base http://127.0.0.1:8002` (CLI로 3-Tier를 띄워 발견·토폴로지·파일 충돌·PTY vim 검증 후 정리) |
 | 실제 Engine 기능 감사 | `npm run e2e:functional -- --base http://127.0.0.1:8012 [--only containers,images]` (별도 DATA_DIR·워크스페이스·`DOCKER_CONFIG`의 DAC 대상, 248개 검사, 결과는 `docs/verification/`) |
 | 매핑 문서 재생성 | `python3 scripts/gen-reference-mapping.py` |
@@ -56,6 +60,14 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 2. `apps/server/actions.ts`에 같은 ID의 핸들러. 인자는 `need()`로 검증. root 작업은 `runHelper(id, arg, pw, …)`.
 3. root 작업이면 `privileged/dac-helper.sh`의 `case`에도 같은 ID 추가 (인자는 고정 형식만).
 4. 웹에서는 `runAction(id, args)` — 위험/root 작업은 확인 창이 자동으로 뜹니다.
+
+## Engine 요청과 화면 상태
+
+- 시간 제한은 `idleLimit()`(adapters/docker.ts)에서 작업 종류별로: 조회는 제한, 변경·스트림은 제한 없음(작업 취소로 끝냄). Node 기본값(5초)에 맡기지 않는다.
+- 읽지 못한 값은 `0`·`없음`·`중지`로 쓰지 않는다. `useApi`의 `data === null`은 "모름"이고, 실패는 상단 안내(`readFailures`)와 `ErrorState`가 알린다.
+- Engine을 쓸 수 있는지는 `engineUp(s)` 하나로 판단한다(`unresponsive` = 느림, 중지 아님).
+- 취소는 Engine 작업의 종료가 아니다. 새 작업은 `cancelInfo()`(registry.ts)에서 멈춤/일부 적용/대기만 종료/취소 불가 중 어느 것인지 확인한다. 프로세스가 끝나기 전에 결과를 기록하지 않는다.
+- 구성도 색은 `--dg-*` 토큰만 쓴다(직접 쓴 밝은 색은 다크 테마에서 글자를 가린다).
 
 ## 콘텐츠 추가
 
@@ -73,6 +85,7 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 ## 금지 사항
 
 - 웹에서 임의 호스트 셸/임의 root 명령 실행 기능을 만들지 않는다. root는 helper의 고정 작업 ID만.
+- 인증에 쿠키를 쓰지 않는다(같은 127.0.0.1의 모든 포트로 전송됨). 웹의 API 호출은 `http()`, WebSocket은 `openWs()`만 쓴다. `/api` 주소를 `<a href>`·`<img src>`로 직접 열 수 없다.
 - sudo 비밀번호를 저장·로그·DB에 남기지 않는다 (작업 args에서 `password` 삭제, 로그는 `mask()`).
 - 레퍼런스 URL을 추측하지 않는다 — `content/references.yaml`에 있고 검증된 것만.
 - Docker/이미지 버전을 하드코딩하지 않는다 — Engine API 협상값, Docker Hub 조회값 사용.

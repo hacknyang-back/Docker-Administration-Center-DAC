@@ -5,7 +5,7 @@ import { Card, Spark, Meter, Cmd, RealBadge } from './ui';
 
 export function useStats(id: string | null, keep = 60) {
   const [s, setS] = useState<any[]>([]);
-  useWs(id ? `/stats/${encodeURIComponent(id)}` : null, (m) => { if (m.t) setS((x) => [...x.slice(-(keep - 1)), m]); });
+  useWs(id ? `/stats/${encodeURIComponent(id)}` : null, (m) => { if (m.t) setS((x) => [...x.slice(-(keep - 1)), m]); }, () => `/stats/${encodeURIComponent(id!)}`);
   return s;
 }
 

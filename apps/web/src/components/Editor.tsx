@@ -16,6 +16,7 @@ export function Editor({ value, onChange, lang, diags = [], onCursor, height = 4
   const diagRef = useRef(diags); diagRef.current = diags;
   const cb = useRef({ onChange, onCursor }); cb.current = { onChange, onCursor };
   const lintC = useRef(new Compartment());
+  const sent = useRef<string[]>([]); // own texts not yet back as `value`: React returns them late, when more may have been typed
   useEffect(() => {
     const langExt = lang === 'dockerfile' ? StreamLanguage.define(dockerFile) : lang === 'yaml' ? yaml() : [];
     view.current = new EditorView({
@@ -25,7 +26,7 @@ export function Editor({ value, onChange, lang, diags = [], onCursor, height = 4
         extensions: [basicSetup, langExt, oneDarkish, dacHighlight, lintGutter(), lintC.current.of([]), EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': ariaLabel ?? 'editor' }),
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) cb.current.onChange(u.state.doc.toString());
+            if (u.docChanged) { const t = u.state.doc.toString(); sent.current.push(t); cb.current.onChange(t); }
             if (u.selectionSet || u.docChanged) cb.current.onCursor?.(u.state.doc.lineAt(u.state.selection.main.head).number);
           })],
       }),
@@ -33,7 +34,10 @@ export function Editor({ value, onChange, lang, diags = [], onCursor, height = 4
     return () => view.current?.destroy();
   }, [lang]);
   // external value changes (file load / visual builder)
-  useEffect(() => { const v = view.current; if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } }); }, [value]);
+  useEffect(() => {
+    const own = sent.current.indexOf(value); sent.current = own < 0 ? [] : sent.current.slice(own + 1); if (own >= 0) return;
+    const v = view.current; if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
+  }, [value]);
   useEffect(() => {
     view.current?.dispatch({ effects: lintC.current.reconfigure(linter((v) => diagRef.current.filter((d) => d.line >= 1 && d.line <= v.state.doc.lines).map((d): Diagnostic => { const l = v.state.doc.line(d.line); return { from: l.from, to: l.to, severity: d.severity ?? 'warning', message: d.msg }; }), { delay: 150 })) });
   }, [diags]);
