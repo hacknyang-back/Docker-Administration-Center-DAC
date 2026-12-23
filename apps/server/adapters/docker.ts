@@ -1,7 +1,8 @@
 // Docker Engine API client over the Unix socket (no SDK, so calls can be shown to learners as-is).
 import http from 'node:http';
 import { existsSync } from 'node:fs';
-import { run, sh, jobSignal } from '../lib/exec.ts';
+import { run, sh, jobSignal, READ_MAX } from '../lib/exec.ts';
+import { clipRaw, growRaw } from '../lib/mask.ts';
 
 /** 'unresponsive' = it accepted the connection but gave no usable answer: slow or hung, not known to be stopped. */
 export type EngineState = 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok';
@@ -90,7 +91,11 @@ export const drain = (res: http.IncomingMessage, onData: (d: any) => void) => ne
   res.on('error', (e) => j(lost(e)));
   res.on('close', () => j(lost())); // no-op after 'end'
 });
-const readAll = async (res: http.IncomingMessage) => { let s = ''; res.setEncoding('utf8'); await drain(res, (d) => (s += d)); return s; };
+const readAll = async (res: http.IncomingMessage) => {
+  let s = ''; res.setEncoding('utf8');
+  await drain(res, (d) => { if (s.length + d.length > READ_MAX) res.destroy(new DockerError(`The answer of the Docker Engine is larger than ${READ_MAX / 1e6} MB`, 502, 'too_large')); else s += d; });
+  return s;
+};
 
 /** Request whose body is streamed; an error reply throws the Engine's message. */
 export async function open(method: string, path: string, o: ReqOpts = {}) {
@@ -170,16 +175,16 @@ export function demux(onChunk: (s: string, stream: 'out' | 'err') => void) {
   };
 }
 
-/** Run a command in a container and collect output (docker exec equivalent). */
-export async function execCollect(id: string, cmd: string[], timeoutMs = 0): Promise<{ code: number; out: string }> {
+/** Run a command in a container and collect output (docker exec equivalent); a long one is shortened (clip), `onText` gets all of it. */
+export async function execCollect(id: string, cmd: string[], timeoutMs = 0, onText?: (s: string) => void): Promise<{ code: number; out: string }> {
   const ex = await api('POST', `/containers/${encodeURIComponent(id)}/exec`, { body: { Cmd: cmd, AttachStdout: true, AttachStderr: true } });
   const res = await open('POST', `/exec/${ex.Id}/start`, { body: { Detach: false, Tty: false }, timeoutMs });
   let out = '';
-  await drain(res, demux((s) => (out += s)));
+  await drain(res, demux((s) => { out = growRaw(out, s); onText?.(s); }));
   // the output can end a moment before the Engine records the exit code
   for (let i = 0; i < 10; i++) {
     const info = await api('GET', `/exec/${ex.Id}/json`);
-    if (!info.Running && info.ExitCode != null) return { code: info.ExitCode, out };
+    if (!info.Running && info.ExitCode != null) return { code: info.ExitCode, out: clipRaw(out) };
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new DockerError('The command\'s output ended but the Engine reports no exit code: result unknown', 500, 'exit_unknown');

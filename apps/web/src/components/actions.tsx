@@ -1,7 +1,8 @@
 // Every state-changing GUI action goes through here: preview CLI/API → confirm (risk/privilege) → run → history.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Lock, ShieldAlert, Terminal, X, Square, CheckCircle2, CircleHelp, XCircle, Loader2, LifeBuoy } from 'lucide-react';
 import { ACTIONS, cancelInfo, type A } from '../../../../packages/actions/registry';
+import { clip, leftOut } from '../../../../packages/actions/clip';
 import { get, post, useApi, useWs, ApiError } from '../lib/api';
 import { toast, jobDrawer, statusStore, go, type Status } from '../lib/state';
 import { L, tr } from '../lib/i18n';
@@ -102,7 +103,7 @@ export function useJob(jobId: string | null) {
   useEffect(() => { setLog(''); setSteps({}); setEnd(null); }, [jobId]);
   useWs(jobId ? `/jobs/${jobId}` : null, (m) => {
     if (m.type === 'snapshot') { setLog(m.log); setSteps(Object.fromEntries(m.steps.map((s: StepEv) => [s.id, s]))); }
-    else if (m.type === 'log') setLog((l) => (l + m.data).slice(-300_000));
+    else if (m.type === 'log') setLog((l) => clip(l + m.data, 300_000));
     else if (m.type === 'step') setSteps((s) => ({ ...s, [m.step.id]: m.step }));
     else if (m.type === 'end') setEnd(m);
   }, (last) => (last?.type === 'end' ? null : `/jobs/${jobId}`)); // reconnect: a job's end must not be missed
@@ -113,7 +114,9 @@ export function LogBox({ text, max = 420 }: { text: string; max?: number }) {
   const ref = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
   useEffect(() => { const el = ref.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [text]);
-  return <pre ref={ref} className="log" style={{ maxHeight: max }} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>{text || ' '}</pre>;
+  const n = useMemo(() => leftOut(text ?? ''), [text]);
+  return <>{n > 0 && <p className="small muted" role="note">{tr(`출력이 길어 가운데 ${n.toLocaleString()}자를 뺐습니다. 처음과 끝은 그대로입니다.`, `Long output: ${n.toLocaleString()} characters in the middle are left out. The start and the end are complete.`)}</p>}
+    <pre ref={ref} className="log" style={{ maxHeight: max }} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>{text || ' '}</pre></>;
 }
 
 /** What an ended job may claim. "cancelled" alone would read as "undone". */

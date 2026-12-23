@@ -27,4 +27,12 @@ describe('parseBuildLog', () => {
     expect(s.find((x) => x.n === 6)).toMatchObject({ done: true, sec: 0.2, cached: false });
     expect(s.find((x) => x.n === 7)?.error).toBe(true);
   });
+  it('a step whose result is in the left-out middle of a long log is not "running"', () => {
+    const cut = '\n[DAC] ⋯ 123,456자 생략 / characters left out ⋯\n';
+    const s = parseBuildLog(`#4 [1/4] FROM node\n#4 DONE 0.1s\n#5 [2/4] WORKDIR /app\n#6 [3/4] RUN npm ci\n#6 1.0 a\n${cut}#6 9.0 b\n#7 [4/4] COPY . .\n`);
+    expect(s.map((x) => [x.n, x.done, !!x.lost])).toEqual([[4, true, false], [5, false, true], [6, false, false], [7, false, false]]);
+    const late = parseBuildLog(`#4 [1/6] FROM node\n#4 DONE 0.1s\n${cut}#9 12.3 compiling\n#9 extracting x 0.1s done\n#9 ERROR: exit code: 1\n#10 [6/6] COPY . .\n#11 exporting to image\n`);
+    expect(late.map((x) => [x.n, x.name, x.error])).toEqual([[4, '[1/6] FROM node', false], [9, '', true], [10, '[6/6] COPY . .', false], [11, 'exporting to image', false]]); // no name: its first line is left out
+    expect(parseBuildLog(`#6 [3/4] RUN npm ci\n${cut}#6 DONE 9.1s\n`)[0]).toMatchObject({ done: true, sec: 9.1, lost: false });
+  });
 });

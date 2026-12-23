@@ -21,7 +21,8 @@ export async function httpCheck(url: string, timeoutMs = 4000) {
   try {
     // not followed, like `curl -I` in the labs: a redirect could otherwise lead past the localhost-only check above
     const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
-    const body = (await r.text()).slice(0, 4000);
+    let body = ''; const text = new TextDecoder();
+    for await (const d of r.body ?? []) { body += text.decode(d, { stream: true }); if (body.length >= 4000) { body = body.slice(0, 4000); break; } } // no further: a container's page may never end
     return { ok: true, status: r.status, ms: Date.now() - t0, body, headers: Object.fromEntries(r.headers) };
   } catch (e) { return { ok: false, status: 0, ms: Date.now() - t0, body: String((e as Error).cause ?? e), headers: {} }; }
 }
@@ -51,8 +52,9 @@ export async function evalCond(c: Cond): Promise<CondResult> {
     case 'container.health': { const i = await ctr(val.name); return R(i?.State?.Health?.Status === (val.status ?? 'healthy'), i?.State?.Health?.Status); }
     case 'container.exec': {
       const i = await ctr(val.name); if (!i?.State?.Running) return R(false, 'not running');
-      const r = await execCollect(val.name, ['sh', '-c', val.cmd], 30_000);
-      return R(r.code === 0 && (!val.contains || r.out.includes(val.contains)), r.out.slice(0, 200));
+      let hit = !val.contains, last = ''; // searched as it arrives: a long output comes back without its middle
+      const r = await execCollect(val.name, ['sh', '-c', val.cmd], 30_000, (s) => { if (hit) return; last += s; hit = last.includes(val.contains); last = last.slice(-val.contains.length); });
+      return R(r.code === 0 && hit, r.out.slice(0, 200));
     }
     case 'http.get': {
       const r = await httpCheck(val.url);

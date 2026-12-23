@@ -66,6 +66,7 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 - 시간 제한은 `idleLimit()`(adapters/docker.ts)에서 작업 종류별로: 조회는 제한, 변경·스트림은 제한 없음(작업 취소로 끝냄). Node 기본값(5초)에 맡기지 않는다.
 - 읽지 못한 값은 `0`·`없음`·`중지`로 쓰지 않는다. `useApi`의 `data === null`은 "모름"이고, 실패는 상단 안내(`readFailures`)와 `ErrorState`가 알린다.
 - Engine을 쓸 수 있는지는 `engineUp(s)` 하나로 판단한다(`unresponsive` = 느림, 중지 아님).
+- 출력 크기는 모른다고 본다. 명령·컨테이너의 출력은 `growRaw()`로 모으고 `clipRaw()`로 돌려준다(lib/mask.ts, 이미 가린 글자는 `grow`·`clip`). 통째로 읽어야 하는 값은 `READ_MAX`에서 오류로 끝낸다. 브라우저로 이어 보내는 스트림은 `relay()`를 쓴다(ws.ts). 잘린 로그로 센 수는 `leftOut()`을 확인하고 "모름"으로 둔다.
 - 취소는 Engine 작업의 종료가 아니다. 새 작업은 `cancelInfo()`(registry.ts)에서 멈춤/일부 적용/대기만 종료/취소 불가 중 어느 것인지 확인한다. 프로세스가 끝나기 전에 결과를 기록하지 않는다.
 - 구성도 색은 `--dg-*` 토큰만 쓴다(직접 쓴 밝은 색은 다크 테마에서 글자를 가린다).
 

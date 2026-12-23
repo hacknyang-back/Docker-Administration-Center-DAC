@@ -10,7 +10,7 @@
   "openCritical": 0,
   "verdict": {
     "title": "조건부: 로컬(127.0.0.1) 단일 사용자 도구로 사용 가능. 정식 배포 판정은 아님",
-    "text": "정정(2026-12-23): 이 검증(커밋 b7f5d88)은 v0.2.0~v0.3.0에 있던 로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17)을 찾지 못했습니다. 두 문제는 v0.3.1에서 고쳤습니다. 접속 토큰이 프로세스 목록에 보이던 문제(SEC-18) 등 6건도 찾지 못했고 v0.3.2에서 고쳤습니다. 이전 버전은 사용하지 마세요. v0.3.1과 v0.3.2의 변경은 실제 Docker Engine에서 검증하지 않았습니다. 아래는 당시 기록입니다. 검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 당시에는 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제를 확인하지 못했습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
+    "text": "정정(2026-12-23): 이 검증(커밋 b7f5d88)은 v0.2.0~v0.3.0에 있던 로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17)을 찾지 못했습니다. 두 문제는 v0.3.1에서 고쳤습니다. 접속 토큰이 프로세스 목록에 보이던 문제(SEC-18) 등 6건도 찾지 못했고 v0.3.2에서 고쳤습니다. 이전 버전은 사용하지 마세요. 출력이 아주 많을 때 멈출 수 있던 문제(SEC-24) 등 2건은 v0.3.3에서 고쳤습니다. v0.3.1 이후의 변경은 클라우드의 실제 Docker Engine(Ubuntu 24.04)에서 확인했고 Ubuntu 22.04 VM에서는 검증하지 않았습니다. 아래는 당시 기록입니다. 검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 당시에는 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제를 확인하지 못했습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
     "conditions": [
       "127.0.0.1에만 바인딩한 상태로 씁니다. DAC_HOST로 다른 주소에 노출하면 토큰이 평문 HTTP로 오갑니다.",
       "DAC 접속 토큰은 Docker 접근 권한, 즉 그 호스트의 root와 같은 권한입니다. 다른 사람과 공유하지 마세요.",
@@ -639,6 +639,30 @@
       "limits": ""
     },
     {
+      "id": "SEC-24",
+      "title": "출력이 아주 많으면 DAC가 메모리를 계속 쓰거나 멈춤 (v0.2.0~v0.3.2)",
+      "category": "실제 취약점(서비스 거부)",
+      "severity": "Medium",
+      "risk": "출력이 끝없이 나오는 컨테이너나 명령을 DAC에서 실행하거나 볼 때 DAC가 멈출 수 있음. 컨테이너와 Engine은 영향 없음",
+      "fixed": true,
+      "fixedIn": "packages/actions/clip.ts, apps/server/lib/exec.ts, apps/server/lib/jobs.ts, apps/server/adapters/docker.ts, apps/server/routes/ws.ts (v0.3.3)",
+      "retest": "PASS",
+      "retestHow": "실제 Engine에서 재현 → 수정 후 같은 방법으로 메모리가 한도 안에 머물고 출력의 끝과 종료 코드가 남음. 단위 테스트 추가",
+      "limits": "작업 기록의 개수에는 한도가 없음. Ubuntu 22.04 VM에서는 검증하지 않음"
+    },
+    {
+      "id": "SEC-25",
+      "title": "나뉘어 도착한 비밀 값의 뒷부분이 작업 기록에 남음 (v0.2.0~v0.3.2)",
+      "category": "실제 취약점(비밀 유출)",
+      "severity": "Low",
+      "risk": "명령이 비밀 값을 출력하고 그 출력이 값 중간에서 나뉘면 뒷부분이 가려지지 않음",
+      "fixed": true,
+      "fixedIn": "apps/server/lib/jobs.ts, apps/server/lib/mask.ts (v0.3.3)",
+      "retest": "PASS",
+      "retestHow": "단위 테스트에서 수정 전 실패, 수정 후 통과",
+      "limits": "이미 저장된 기록은 바뀌지 않음. 값 중간에서 1초 넘게 멈추는 출력은 나뉜 것으로 봄"
+    },
+    {
       "id": "ZAP-SSTI",
       "title": "ZAP High: Server Side Template Injection",
       "category": "오탐(의도된 기능)",
@@ -677,9 +701,9 @@
   ],
   "residual": [
     {
-      "title": "v0.3.1·v0.3.2 변경 전체의 실제 Docker Engine 검증",
+      "title": "v0.3.1 이후 변경의 Ubuntu 22.04 VM 검증",
       "status": "NOT TESTED",
-      "why": "개발 노드에 Docker가 없어 자동 검사와 가짜 Engine으로만 확인했습니다. 릴리스 이후 별도의 Ubuntu 22.04 실습 VM에서 진행합니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md)"
+      "why": "클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서 자동 검사를 실행했습니다(docs/TEST_REPORT.md §18). 수업에서 쓰는 Ubuntu 22.04 VM에서는 실행하지 않았습니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md)"
     },
     {
       "title": "root helper를 실제 sudo로 실행하는 경로(설치·Engine 설정·DEF-32·DEF-35)",
@@ -782,31 +806,31 @@
     "docs/TEST_REPORT.md"
   ],
   "release": {
-    "version": "0.3.2",
-    "tag": "v0.3.2",
+    "version": "0.3.3",
+    "tag": "v0.3.3",
     "date": "2026-12-23",
     "basedOn": "b7f5d88",
-    "sourceFiles": 232,
-    "sourceDigest": "sha256:20817f3ac980c831b6eb9b0873a113bc24d342e35e77a8ebba5aee964127f28d",
-    "changes": "v0.3.1에 보안 수정 6건(SEC-18~23)을 더함: 접속 토큰의 프로세스 목록 노출, 원격 Compose 파일 실행, 라벨 정규식, 작업 기록의 비밀 값, 복사용 명령의 따옴표, 학습 문서 경로. 의존성 버전은 v0.3.1과 같다.",
+    "sourceFiles": 234,
+    "sourceDigest": "sha256:a9abba1944609b39eb9e1b3438683fd3844b4c63d6d689cdd145e11ca2dbc16c",
+    "changes": "v0.3.2에 보안 수정 2건(SEC-24·25)을 더함: 로그와 명령 결과의 크기 한도, 나뉘어 도착한 비밀 값. 함께 고친 결함: 끝난 작업이 실행 중으로 보임, 터미널을 켠 전경 실행의 아주 짧은 출력. 의존성 버전은 v0.3.2와 같다.",
     "checks": [
       {
         "name": "자동 검사 (Engine 없음)",
-        "result": "단위 테스트 190/190, 새 회귀 테스트 25개 중 21개가 v0.3.1 코드에서 실패, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0"
+        "result": "단위 테스트 221/221, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0"
       },
       {
-        "name": "security-check (Engine 없음)",
-        "result": "77/79. 나머지 2개는 연결된 Engine이 있어야 하는 검사이고 v0.3.1에서도 같은 결과"
+        "name": "실제 Docker Engine 29.10.1 (클라우드, Ubuntu 24.04)",
+        "result": "e2e:functional 253/254, e2e:real 44/45, security-check 79/79. 통과하지 못한 항목은 이 환경의 제한이며 이유는 docs/TEST_REPORT.md §18"
       },
       {
-        "name": "접속 토큰 노출 점검",
-        "result": "실제 서버를 켜고 프로세스 목록을 확인: v0.3.1은 토큰이 보이고 v0.3.2는 보이지 않음"
+        "name": "출력이 아주 많은 경우 (실제 Engine)",
+        "result": "DAC 메모리 최고 약 255 MB에서 멈추고, 출력의 끝과 종료 코드가 남음"
       },
       {
-        "name": "브라우저 검사와 실제 Docker Engine",
-        "result": "실행하지 않음 (미검증, docs/TO_VERIFY.md)"
+        "name": "브라우저 검사 (가짜 Engine, Chromium)",
+        "result": "장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 14/14, 1440폭 화면 100개 중 문제 0"
       }
     ],
-    "notRerun": "실제 Docker Engine 검사 전체(e2e:real, e2e:functional), 브라우저 검사(e2e:mock, e2e:faults, e2e:layout, e2e:session), 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
+    "notRerun": "Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
   }
 }
