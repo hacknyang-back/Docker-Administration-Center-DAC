@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { jobSignal } from './exec.ts';
 import { db } from './store.ts';
-import { mask, clipRaw } from './mask.ts';
+import { mask, clipRaw, endsInSecret } from './mask.ts';
 import { clip, grow } from '../../../packages/actions/clip.ts';
 
 export { mask, redact } from './mask.ts';
@@ -10,7 +10,7 @@ export { mask, redact } from './mask.ts';
 export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
 export interface JobMeta { action: string; title: string; privilege?: string; risk?: string; cli?: string; api?: string; args?: unknown; /** What a cancel leaves behind (cancelInfo): recorded as the reason. */ cancelNote?: string }
 export interface JobCtx {
-  id: string; log: (s: string) => void; step: (s: StepEvent) => void; signal: AbortSignal;
+  id: string; /** Pass the stream when both are read at the same time: a line of one may arrive inside a line of the other. */ log: (s: string, from?: 'out' | 'err') => void; step: (s: StepEvent) => void; signal: AbortSignal;
   /** The command ran and returned a result, but exited non-zero: record the job as failed with that code (History must match the CLI). */
   fail: (code: number, message: string) => void;
 }
@@ -29,21 +29,24 @@ export function startJob<T>(meta: JobMeta, fn: (ctx: JobCtx) => Promise<T>): { i
     .run(id, meta.action, meta.title, 'running', meta.privilege ?? 'docker-socket', meta.risk ?? 'read', mask(meta.cli ?? ''), meta.api ?? '', mask(JSON.stringify(meta.args ?? {})), Date.now());
   const emit = (ev: unknown) => entry.listeners.forEach((l) => l(ev));
   let failed = null as { code: number; message: string } | null; // cast: set inside ctx.fail, TS would narrow a plain null to never
-  // Output comes in pieces that can end inside a secret. The unfinished last line waits a moment for its rest, so that mask() sees it whole.
-  let waiting = '', since = 0, timer: NodeJS.Timeout | undefined;
-  const write = (n: number) => {
-    const m = mask(waiting.slice(0, n)); waiting = waiting.slice(n); since = Date.now();
+  // Output comes in pieces that can end inside a secret. An unfinished last line or quoted value waits a moment for its rest, so that mask() sees it whole.
+  const tail = () => ({ text: '', since: 0, timer: undefined as NodeJS.Timeout | undefined }), tails = { out: tail(), err: tail() };
+  const write = (t: typeof tails.out, n = t.text.length) => {
+    const m = mask(t.text.slice(0, n)); t.text = t.text.slice(n); t.since = Date.now();
     if (m) { entry.buf = grow(entry.buf, m); emit({ type: 'log', data: m }); }
   };
+  const idle = (t: typeof tails.out) => { if (endsInSecret(t.text) && Date.now() - t.since < 1000) t.timer = setTimeout(idle, 100, t); else write(t); };
+  const flush = () => Object.values(tails).forEach((t) => { clearTimeout(t.timer); write(t); });
   const ctx: JobCtx = {
     id, signal: abort.signal,
-    log: (s) => {
-      if (!waiting) since = Date.now();
-      waiting += s; clearTimeout(timer);
-      const line = waiting.lastIndexOf('\n') + 1;
-      if (line === waiting.length) write(line);
-      else if (waiting.length > 1e6 || Date.now() - since > 1000) write(line || waiting.length);
-      timer = setTimeout(() => write(waiting.length), 100);
+    log: (s, from = 'out') => {
+      const t = tails[from];
+      if (!t.text) t.since = Date.now();
+      t.text += s; clearTimeout(t.timer);
+      const line = t.text.lastIndexOf('\n') + 1;
+      if (line === t.text.length && !endsInSecret(t.text)) write(t);
+      else if (t.text.length > 1e6 || Date.now() - t.since > 1000) write(t, line || t.text.length);
+      t.timer = setTimeout(idle, 100, t);
     },
     step: (s) => { entry.steps[s.id] = { ...entry.steps[s.id], ...s }; emit({ type: 'step', step: entry.steps[s.id] }); },
     fail: (code, message) => { failed = { code, message }; },
@@ -63,14 +66,14 @@ export function startJob<T>(meta: JobMeta, fn: (ctx: JobCtx) => Promise<T>): { i
       const unknown = meta.risk !== 'read' && ['connection_lost', 'exit_unknown'].includes(err.code ?? '');
       if (cancelled && meta.cancelNote) err.message = meta.cancelNote;
       if (unknown) err.message += ' — the action may have finished; check the current state';
-      ctx.log(`\n[DAC] ${err.message}\n`);
+      flush(); ctx.log(`\n[DAC] ${err.message}\n`);
       finish(id, cancelled ? 'cancelled' : unknown ? 'interrupted' : 'failed', err.exitCode ?? 1, err.message);
       throw e;
     }
   })();
   done.catch(() => {});
   function finish(jid: string, status: JobStatus, code: number, message: string | null) {
-    clearTimeout(timer); write(waiting.length);
+    flush();
     const error = message && mask(clipRaw(message, ERROR_MAX));
     db.prepare('update jobs set status=?, exit_code=?, error=?, log=?, ended_at=? where id=?').run(status, code, error, clip(entry.buf), Date.now(), jid);
     emit(entry.end = { type: 'end', status, exitCode: code, error });
