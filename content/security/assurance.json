@@ -660,7 +660,7 @@
       "fixedIn": "apps/server/lib/jobs.ts, apps/server/lib/mask.ts (v0.3.3)",
       "retest": "PASS",
       "retestHow": "단위 테스트에서 수정 전 실패, 수정 후 통과",
-      "limits": "이미 저장된 기록은 바뀌지 않음. 출력이 값 중간에서 오래 멈추면 나뉜 것으로 봄"
+      "limits": "이미 저장된 기록은 바뀌지 않음. 출력이 값 중간에서 오래 멈추거나 값 하나가 1초 넘게 걸려 나오면 나뉜 것으로 봄"
     },
     {
       "id": "ZAP-SSTI",
@@ -811,12 +811,12 @@
     "date": "2026-12-23",
     "basedOn": "b7f5d88",
     "sourceFiles": 234,
-    "sourceDigest": "sha256:05655be55026dc469fc3db574551541b83d9ec286a08302fca5eb5fcdee1bc2e",
+    "sourceDigest": "sha256:293c776cf525fad422c607faec2446910ae4826de185aea5aa5fcf204d13ba8b",
     "changes": "v0.3.2에 보안 수정 2건(SEC-24·25)을 더함: 로그와 명령 결과의 크기 한도, 나뉘어 도착한 비밀 값. 함께 고친 결함: 끝난 작업이 실행 중으로 보임, 터미널을 켠 전경 실행의 아주 짧은 출력. 의존성 버전은 v0.3.2와 같다.",
     "checks": [
       {
         "name": "자동 검사 (Engine 없음)",
-        "result": "단위 테스트 228/228, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0"
+        "result": "단위 테스트 229/229, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0"
       },
       {
         "name": "실제 Docker Engine 29.10.1 (클라우드, Ubuntu 24.04)",

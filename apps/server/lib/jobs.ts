@@ -10,7 +10,7 @@ export { mask, redact } from './mask.ts';
 export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
 export interface JobMeta { action: string; title: string; privilege?: string; risk?: string; cli?: string; api?: string; args?: unknown; /** What a cancel leaves behind (cancelInfo): recorded as the reason. */ cancelNote?: string }
 export interface JobCtx {
-  id: string; /** Pass the stream for what a program prints: a line of one stream may arrive inside a line of the other. */ log: (s: string, from?: 'out' | 'err') => void; step: (s: StepEvent) => void; signal: AbortSignal;
+  id: string; /** What a program prints comes in pieces: pass its stream. Without one it is DAC's own message, whole. */ log: (s: string, from?: 'out' | 'err') => void; step: (s: StepEvent) => void; signal: AbortSignal;
   /** The command ran and returned a result, but exited non-zero: record the job as failed with that code (History must match the CLI). */
   fail: (code: number, message: string) => void;
 }
@@ -44,13 +44,14 @@ export function startJob<T>(meta: JobMeta, fn: (ctx: JobCtx) => Promise<T>): { i
   const ctx: JobCtx = {
     id, signal: abort.signal,
     log: (s, from) => {
-      if (!from) { clearTimeout(tails.err.timer); write(tails.err); } // DAC's own words come after what the program said
-      const t = tails[from ?? 'out'];
+      if (!from) { flush(); return write({ ...tail(), text: s }); } // DAC's own words: whole, after what the program said, and not the value of a name in it
+      const t = tails[from];
       if (!t.text) t.since = Date.now();
       t.text += s; clearTimeout(t.timer);
       const open = openSecret(t.text), ready = Math.min(t.text.lastIndexOf('\n') + 1, open);
       if (ready) write(t, ready);
-      else if (t.text.length > 200_000 || Date.now() - t.since > 1000) write(t, open || t.text.length);
+      // too long to wait: all but the secret, or the last word, which may be half a name
+      else if (t.text.length > 200_000 || Date.now() - t.since > 1000) write(t, Math.min(open, t.text.length - /[\w"-]*$/.exec(t.text.slice(-64))![0].length) || t.text.length);
       if (t.text) t.timer = setTimeout(idle, 100, t);
     },
     step: (s) => { entry.steps[s.id] = { ...entry.steps[s.id], ...s }; emit({ type: 'step', step: entry.steps[s.id] }); },

@@ -34,12 +34,12 @@
 |---|---|
 | 기준 검증 커밋 | `b7f5d88` |
 | 검증 커밋 이후 바뀐 범위 | v0.3.2에 보안 수정 2건(SEC-24·25)을 더함: 로그와 명령 결과의 크기 한도, 나뉘어 도착한 비밀 값. 함께 고친 결함: 끝난 작업이 실행 중으로 보임, 터미널을 켠 전경 실행의 아주 짧은 출력. 의존성 버전은 v0.3.2와 같다. |
-| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:05655be55026dc469fc3db574551541b83d9ec286a08302fca5eb5fcdee1bc2e` |
+| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:293c776cf525fad422c607faec2446910ae4826de185aea5aa5fcf204d13ba8b` |
 | 다시 실행하지 않은 검사 | Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:
 
-- **자동 검사 (Engine 없음)** — 단위 테스트 228/228, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0
+- **자동 검사 (Engine 없음)** — 단위 테스트 229/229, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0
 - **실제 Docker Engine 29.10.1 (클라우드, Ubuntu 24.04)** — e2e:functional 253/254, e2e:real 44/45, security-check 79/79. 통과하지 못한 항목은 이 환경의 제한이며 이유는 docs/TEST_REPORT.md §18
 - **출력이 아주 많은 경우 (실제 Engine)** — DAC 메모리 최고 약 255 MB에서 멈추고, 출력의 끝과 종료 코드가 남음
 - **브라우저 검사 (가짜 Engine, Chromium)** — 장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 14/14, 1440폭 화면 100개 중 문제 0
@@ -191,7 +191,7 @@ SHA-256은 파일이 손상·변경되지 않았는지 확인하는 값이며 �
 | SEC-22 | 복사용 명령에 라벨 값이 따옴표 없이 들어감 (v0.2.0~v0.3.1) | 실제 취약점(입력 검증) · Low | 라벨에 셸 문법을 넣으면 복사해 붙여 넣은 명령에서 함께 실행됨 | 수정됨 apps/web/src/pages/Compose.tsx, apps/web/src/components/Topology.tsx (v0.3.2) | **PASS** 단위 테스트 추가 | 브라우저 화면에서는 검증하지 않음 |
 | SEC-23 | 학습 화면의 lang 값으로 다른 .md 파일을 읽을 수 있음 (v0.2.0~v0.3.1) | 실제 취약점(경로 조작) · Low | 로그인한 사람이 .md 파일만 읽을 수 있음 | 수정됨 apps/server/lib/content.ts (v0.3.2) | **PASS** 단위 테스트에서 수정 전 실패, 수정 후 통과 |  |
 | SEC-24 | 출력이 아주 많으면 DAC가 메모리를 계속 쓰거나 멈춤 (v0.2.0~v0.3.2) | 실제 취약점(서비스 거부) · Medium | 출력이 끝없이 나오는 컨테이너나 명령을 DAC에서 실행하거나 볼 때 DAC가 멈출 수 있음. 컨테이너와 Engine은 영향 없음 | 수정됨 packages/actions/clip.ts, apps/server/lib/exec.ts, apps/server/lib/jobs.ts, apps/server/adapters/docker.ts, apps/server/routes/ws.ts (v0.3.3) | **PASS** 실제 Engine에서 재현 → 수정 후 같은 방법으로 메모리가 한도 안에 머물고 출력의 끝과 종료 코드가 남음. 단위 테스트 추가 | 작업 기록의 개수에는 한도가 없음. Ubuntu 22.04 VM에서는 검증하지 않음 |
-| SEC-25 | 나뉘어 도착한 비밀 값의 뒷부분이 작업 기록에 남음 (v0.2.0~v0.3.2) | 실제 취약점(비밀 유출) · Low | 명령이 비밀 값을 출력하고 그 출력이 값 중간에서 나뉘면 뒷부분이 가려지지 않음 | 수정됨 apps/server/lib/jobs.ts, apps/server/lib/mask.ts (v0.3.3) | **PASS** 단위 테스트에서 수정 전 실패, 수정 후 통과 | 이미 저장된 기록은 바뀌지 않음. 출력이 값 중간에서 오래 멈추면 나뉜 것으로 봄 |
+| SEC-25 | 나뉘어 도착한 비밀 값의 뒷부분이 작업 기록에 남음 (v0.2.0~v0.3.2) | 실제 취약점(비밀 유출) · Low | 명령이 비밀 값을 출력하고 그 출력이 값 중간에서 나뉘면 뒷부분이 가려지지 않음 | 수정됨 apps/server/lib/jobs.ts, apps/server/lib/mask.ts (v0.3.3) | **PASS** 단위 테스트에서 수정 전 실패, 수정 후 통과 | 이미 저장된 기록은 바뀌지 않음. 출력이 값 중간에서 오래 멈추거나 값 하나가 1초 넘게 걸려 나오면 나뉜 것으로 봄 |
 | ZAP-SSTI | ZAP High: Server Side Template Injection | 오탐(의도된 기능) · Info | --format 연습은 Go 템플릿을 docker CLI로 렌더링하는 기능. 명령 실행·파일 접근 불가 | 수정 불필요  | **N/A**  |  |
 | ZAP-SQLi2 | ZAP High: SQL Injection (/api/http-check) | 오탐 · Info | 이 경로는 DB를 쓰지 않음. 응답 시간 값이 매번 달라 비교가 흔들림 | 수정 불필요  | **N/A**  |  |
 | SAST-RE | Semgrep 정규식 DoS 경고 8건 | 오탐 · Info | 100 KB 입력에서 선형 시간으로 측정 | 수정 불필요  | **N/A** 단위 테스트에 시간 예산 |  |

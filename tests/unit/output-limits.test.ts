@@ -158,20 +158,20 @@ describe('secrets that arrive in pieces', () => {
   });
   it('a value whose second half comes in the next piece of the output', async () => {
     const seen: string[] = []; let go = () => {}; const wait = new Promise<void>((r) => (go = r));
-    const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { await wait; await sleep(1100); for (const s of ['DB_PASSW', 'ORD=hunt', 'er2 ok\n']) c.log(s); await sleep(1100); for (const s of ['a\nDB_PASSW', 'ORD=hunt', 'er2 ok\nBearer hun', 'ter2\n', 'token=hun', 'ter2']) c.log(s); });
+    const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { await wait; await sleep(1100); for (const s of ['DB_PASSW', 'ORD=hunt', 'er2 ok\n']) c.log(s, 'out'); await sleep(1100); for (const s of ['a\nDB_PASSW', 'ORD=hunt', 'er2 ok\nBearer hun', 'ter2\n', 'token=hun', 'ter2']) c.log(s, 'out'); });
     jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string }; if (m.type === 'log') seen.push(m.data); }); go(); await j.done;
     for (const s of [seen.join(''), row(j.id).log]) expect(s).toBe('DB_PASSWORD=•••••• ok\na\nDB_PASSWORD=•••••• ok\nBearer ••••••\ntoken=••••••');
   });
   it('a value over several lines, each in a piece of its own; an opening quote that never closes does not hold the rest back', async () => {
     let seen = '', on = true; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => {
-      for (const s of ['KEY_TOKEN="BEGIN\n', 'hunter2\n', 'END" ok\n', "password: 'BEGIN\n", 'hunter2\n', "END' ok\n", 'Password:\n', 'hunter2\n']) c.log(s);
-      await until(() => seen.includes('Password:')); c.log('token: "\n'); while (on) { c.log('tick\n'); await sleep(20); } });
+      for (const s of ['KEY_TOKEN="BEGIN\n', 'hunter2\n', 'END" ok\n', "password: 'BEGIN\n", 'hunter2\n', "END' ok\n", 'Password:\n', 'hunter2\n']) c.log(s, 'out');
+      await until(() => seen.includes('Password:')); c.log('token: "\n', 'out'); while (on) { c.log('tick\n', 'out'); await sleep(20); } });
     jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string; log: string }; if (m.type !== 'end') seen += m.data ?? m.log; });
     await until(() => seen.includes('tick\ntick\n'), 3000); on = false; await j.done;
     expect(seen).toMatch(/^KEY_TOKEN="••••••" ok\npassword: '••••••' ok\nPassword:\n••••••\ntoken: "/);
   });
   it('a pause inside a value: the page waits longer for the rest than for the rest of an ordinary line', async () => {
-    const seen: string[] = []; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { for (const s of ['token=hun', 'ter2\n', 'password="hun', 'ter2" ok\n', 'Bearer hun', 'ter2\n']) { c.log(s); await sleep(300); } });
+    const seen: string[] = []; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { for (const s of ['token=hun', 'ter2\n', 'password="hun', 'ter2" ok\n', 'Bearer hun', 'ter2\n']) { c.log(s, 'out'); await sleep(300); } });
     jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string; log: string }; if (m.type !== 'end') seen.push(m.data ?? m.log); }); await j.done;
     for (const s of [seen.join(''), row(j.id).log]) expect(s).toBe('token=••••••\npassword="••••••" ok\nBearer ••••••\n');
   });
@@ -181,30 +181,36 @@ describe('secrets that arrive in pieces', () => {
     for (const l of ['DB_PASSWORD=•••••• ok', 'warning: slow', 'PRIVATE_KEY="••••••" ok', 'warning: slower']) expect(log.split('\n')).toContain(l);
     expect(log).toContain('no newline'); expect(log).toContain('the end');
   });
-  const shown = async (fn: (log: (s: string, from?: 'out' | 'err') => void) => Promise<void>) => {
-    let seen = ''; const j = jobs.startJob({ action: 'build.run', title: 't' }, (c) => fn(c.log));
+  const shown = async (fn: (log: (s: string, from?: 'out' | 'err' | 'dac') => void) => Promise<void>) => {
+    let seen = ''; const j = jobs.startJob({ action: 'build.run', title: 't' }, (c) => fn((s, from = 'out') => c.log(s, from === 'dac' ? undefined : from)));
     jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string; log: string }; if (m.type !== 'end') seen += m.data ?? m.log; }); await j.done;
     expect(row(j.id).log).toBe(seen); return seen;
   };
   it('a value that begins after a second of steady output', async () => {
     expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('ok\npart'); await sleep(40); log('PRIVATE_KEY="BEGIN\nhunter2\nEN'); log('D" ok\n'); })).toMatch(/^(ok\npart)+PRIVATE_KEY="••••••" ok\n$/);
     expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('.'); await sleep(40); log('DB_PWD=hun'); await sleep(200); log('ter2\n'); })).toMatch(/^\.+DB_PWD=••••••\n$/);
+    expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('.'); await sleep(40); log('DB_PASSW'); log('ORD=hunter2\n'); })).toMatch(/^\.+DB_PASSWORD=••••••\n$/);
   });
   it('a pause between a name and its value, and inside the password of an address', async () => {
-    expect(await shown(async (log) => { for (const s of ['Bearer ', 'hunter2\n', 'https://kim:hun', 'ter2@host/\n', 'DB_PASSWORD', '=hunter2\n', '{"password"', ': "hunter2"}\n']) { log(s); await sleep(200); } }))
-      .toBe('Bearer ••••••\nhttps://kim:••••••@host/\nDB_PASSWORD=••••••\n{"password": "••••••"}\n');
+    expect(await shown(async (log) => { for (const s of ['Bearer ', 'hunter2\n', 'https://kim:hun', 'ter2@host/\n', 'DB_PASSWORD', '=hunter2\n', '{"password"', ': "hunter2"}\n', '{"auth"', ': "hunter2"}\n', 'Authorization: Bearer', ' hunter2\n', 'https://kim', ':hunter2@host/\n']) { log(s); await sleep(200); } }))
+      .toBe('Bearer ••••••\nhttps://kim:••••••@host/\nDB_PASSWORD=••••••\n{"password": "••••••"}\n{"auth": "••••••"}\nAuthorization: Bearer ••••••\nhttps://kim:••••••@host/\n');
   });
   it('a quoted value with a backslash at the end of a line', async () => {
     expect(jobs.mask('PASSWORD="abc\\\nhunter2" ok')).toBe('PASSWORD="••••••" ok');
     expect(await shown(async (log) => { for (const s of ['PASSWORD="abc\\', '\nhunter2\\\n', 'hunter3" ok\n']) { log(s); await sleep(200); } })).toBe('PASSWORD="••••••" ok\n');
   });
+  it('a quoted value that never ends: its line is hidden, what comes after it is not', async () => {
+    expect(await shown(async (log) => log('PASSWORD="hunter2 hunter2'))).toBe('PASSWORD="••••••"');
+    expect(jobs.mask('PASSWORD="hunter2 hunter2\nError: no space left')).toBe('PASSWORD="••••••"\nError: no space left');
+  });
   it('stdout, stderr and what DAC says itself stay in order', async () => {
     const { jobId } = (await app.inject({ method: 'POST', url: '/api/actions/compose.stop', payload: { args: { dir: 'p' } } })).json(); await until(() => row(jobId).status !== 'running');
     expect(row(jobId).log).toMatch(/^one\ntwo\n(partoops\nial|oops\npartial)\nlast words/);
-    expect(await shown(async (log) => { log('error without a newline', 'err'); log('\n━━ next step\n'); log('fine\n', 'out'); })).toBe('error without a newline\n━━ next step\nfine\n');
+    expect(await shown(async (log) => { log('error without a newline', 'err'); log('\n━━ next step\n', 'dac'); log('fine\ntoken:\n'); log('\n━━ last step\n', 'dac'); log('password="\n'); log('the "end"\n', 'dac'); }))
+      .toBe('error without a newline\n━━ next step\nfine\ntoken:\n\n━━ last step\npassword="••••••"\nthe "end"\n');
   });
   it('a line that is not finished is shown soon, also when it never ends', async () => {
-    let seen = '', on = true; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { c.log('Continue? [y/N] '); await until(() => seen.includes('[y/N] ')); while (on) { c.log('.'); await sleep(20); } });
+    let seen = '', on = true; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { c.log('Continue? [y/N] ', 'out'); await until(() => seen.includes('[y/N] ')); while (on) { c.log('.', 'out'); await sleep(20); } });
     jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string; log: string }; if (m.type !== 'end') seen += m.data ?? m.log; });
     await until(() => seen.includes('....'), 3000); on = false; await j.done;
   });
