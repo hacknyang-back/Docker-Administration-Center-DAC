@@ -32,7 +32,7 @@ export function learnIndex() {
   }));
 }
 export function learnModule(id: string, lang: string) {
-  if (!/^[\w-]+$/.test(id)) return null;
+  if (!/^[\w-]+$/.test(id) || !/^[a-z]{2}$/.test(lang)) return null;
   const p = [join(C, 'learn', `${id}.${lang}.md`), join(C, 'learn', `${id}.ko.md`)].find(existsSync);
   if (!p) return null;
   return frontMatter(readFileSync(p, 'utf8'));
