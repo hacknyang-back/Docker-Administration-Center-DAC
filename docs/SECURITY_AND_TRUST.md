@@ -34,12 +34,12 @@
 |---|---|
 | 기준 검증 커밋 | `b7f5d88` |
 | 검증 커밋 이후 바뀐 범위 | v0.3.2에 보안 수정 2건(SEC-24·25)을 더함: 로그와 명령 결과의 크기 한도, 나뉘어 도착한 비밀 값. 함께 고친 결함: 끝난 작업이 실행 중으로 보임, 터미널을 켠 전경 실행의 아주 짧은 출력. 의존성 버전은 v0.3.2와 같다. |
-| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:862e0cb488a5fb09e6cbec46531840f2856432b7c7e6bec7e04825892439d6fe` |
+| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:05655be55026dc469fc3db574551541b83d9ec286a08302fca5eb5fcdee1bc2e` |
 | 다시 실행하지 않은 검사 | Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:
 
-- **자동 검사 (Engine 없음)** — 단위 테스트 224/224, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0
+- **자동 검사 (Engine 없음)** — 단위 테스트 228/228, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0
 - **실제 Docker Engine 29.10.1 (클라우드, Ubuntu 24.04)** — e2e:functional 253/254, e2e:real 44/45, security-check 79/79. 통과하지 못한 항목은 이 환경의 제한이며 이유는 docs/TEST_REPORT.md §18
 - **출력이 아주 많은 경우 (실제 Engine)** — DAC 메모리 최고 약 255 MB에서 멈추고, 출력의 끝과 종료 코드가 남음
 - **브라우저 검사 (가짜 Engine, Chromium)** — 장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 14/14, 1440폭 화면 100개 중 문제 0

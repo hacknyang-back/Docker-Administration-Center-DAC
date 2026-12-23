@@ -40,7 +40,7 @@ const block = frame('0123456789012345678901234567890123456789\n'.repeat(500)), t
 beforeAll(async () => {
   mkdirSync(join(tmp, 'bin')); mkdirSync(join(tmp, 'ws/p'), { recursive: true }); writeFileSync(join(tmp, 'ws/p/compose.yaml'), 'services: {}\n');
   // compose up: the reason comes on stderr, then a flood on stdout; compose config: more JSON than anyone can use
-  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/bash\ncase "$*" in *" down"*) printf 'a\\nDB_PASSWORD=hun'; sleep 0.04; echo 'warning: slow' >&2; sleep 0.04; echo 'ter2 ok'; echo 'PRIVATE_KEY="BEGIN'; sleep 0.04; echo hunter2; echo 'warning: slower' >&2; sleep 0.04; echo 'END" ok'; printf 'no newline' >&2; printf 'the end';; *" config "*) echo '{'; yes '"a":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",' | head -c 80000000;; *) echo "FIRST LINE"; echo "Error: port is already allocated" >&2; yes 0123456789012345678901234567890123456789 | head -c 8000000; echo "LAST LINE"; exit 17;; esac\n`);
+  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/bash\ncase "$*" in *" stop"*) printf 'one\\ntwo\\npart'; sleep 0.04; echo 'oops' >&2; sleep 0.04; echo 'ial'; printf 'last words' >&2;; *" down"*) printf 'a\\nDB_PASSWORD=hun'; sleep 0.04; echo 'warning: slow' >&2; sleep 0.04; echo 'ter2 ok'; echo 'PRIVATE_KEY="BEGIN'; sleep 0.04; echo hunter2; echo 'warning: slower' >&2; sleep 0.04; echo 'END" ok'; printf 'no newline' >&2; printf 'the end';; *" config "*) echo '{'; yes '"a":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",' | head -c 80000000;; *) echo "FIRST LINE"; echo "Error: port is already allocated" >&2; yes 0123456789012345678901234567890123456789 | head -c 8000000; echo "LAST LINE"; exit 17;; esac\n`);
   chmodSync(join(tmp, 'bin/docker'), 0o755);
   Object.assign(process.env, { PATH: `${join(tmp, 'bin')}:${process.env.PATH}`, DAC_DB: ':memory:', DAC_DATA_DIR: join(tmp, 'data'), DAC_WORKSPACE: join(tmp, 'ws'), DAC_DOCKER_SOCK: sock, DOCKER_CONFIG: join(tmp, 'cfg') });
   engine = http.createServer((req, res) => {
@@ -180,6 +180,28 @@ describe('secrets that arrive in pieces', () => {
     const { log } = row(jobId); expect(log).not.toMatch(/hun|ter2|END/);
     for (const l of ['DB_PASSWORD=•••••• ok', 'warning: slow', 'PRIVATE_KEY="••••••" ok', 'warning: slower']) expect(log.split('\n')).toContain(l);
     expect(log).toContain('no newline'); expect(log).toContain('the end');
+  });
+  const shown = async (fn: (log: (s: string, from?: 'out' | 'err') => void) => Promise<void>) => {
+    let seen = ''; const j = jobs.startJob({ action: 'build.run', title: 't' }, (c) => fn(c.log));
+    jobs.subscribe(j.id, (e) => { const m = e as { type: string; data: string; log: string }; if (m.type !== 'end') seen += m.data ?? m.log; }); await j.done;
+    expect(row(j.id).log).toBe(seen); return seen;
+  };
+  it('a value that begins after a second of steady output', async () => {
+    expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('ok\npart'); await sleep(40); log('PRIVATE_KEY="BEGIN\nhunter2\nEN'); log('D" ok\n'); })).toMatch(/^(ok\npart)+PRIVATE_KEY="••••••" ok\n$/);
+    expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('.'); await sleep(40); log('DB_PWD=hun'); await sleep(200); log('ter2\n'); })).toMatch(/^\.+DB_PWD=••••••\n$/);
+  });
+  it('a pause between a name and its value, and inside the password of an address', async () => {
+    expect(await shown(async (log) => { for (const s of ['Bearer ', 'hunter2\n', 'https://kim:hun', 'ter2@host/\n', 'DB_PASSWORD', '=hunter2\n', '{"password"', ': "hunter2"}\n']) { log(s); await sleep(200); } }))
+      .toBe('Bearer ••••••\nhttps://kim:••••••@host/\nDB_PASSWORD=••••••\n{"password": "••••••"}\n');
+  });
+  it('a quoted value with a backslash at the end of a line', async () => {
+    expect(jobs.mask('PASSWORD="abc\\\nhunter2" ok')).toBe('PASSWORD="••••••" ok');
+    expect(await shown(async (log) => { for (const s of ['PASSWORD="abc\\', '\nhunter2\\\n', 'hunter3" ok\n']) { log(s); await sleep(200); } })).toBe('PASSWORD="••••••" ok\n');
+  });
+  it('stdout, stderr and what DAC says itself stay in order', async () => {
+    const { jobId } = (await app.inject({ method: 'POST', url: '/api/actions/compose.stop', payload: { args: { dir: 'p' } } })).json(); await until(() => row(jobId).status !== 'running');
+    expect(row(jobId).log).toMatch(/^one\ntwo\n(partoops\nial|oops\npartial)\nlast words/);
+    expect(await shown(async (log) => { log('error without a newline', 'err'); log('\n━━ next step\n'); log('fine\n', 'out'); })).toBe('error without a newline\n━━ next step\nfine\n');
   });
   it('a line that is not finished is shown soon, also when it never ends', async () => {
     let seen = '', on = true; const j = jobs.startJob({ action: 'build.run', title: 't' }, async (c) => { c.log('Continue? [y/N] '); await until(() => seen.includes('[y/N] ')); while (on) { c.log('.'); await sleep(20); } });

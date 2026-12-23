@@ -23,7 +23,7 @@ v0.3.3의 자동 검사는 클라우드의 실제 Docker Engine(Ubuntu 24.04)에
 
 | # | 할 일 | 나와야 하는 것 | 관련 수정 | 결과 |
 |---|---|---|---|---|
-| 1 | `npm ci && npm run build && npm test && npm run typecheck` | 224개 통과, 오류 0 | 전체 | NOT RUN (22.04) |
+| 1 | `npm ci && npm run build && npm test && npm run typecheck` | 228개 통과, 오류 0 | 전체 | NOT RUN (22.04) |
 | 2 | 데스크톱 터미널에서 `./run.sh` | 브라우저가 열리고 바로 로그인됨 | SEC-18 | NOT RUN |
 | 3 | 기본 브라우저를 snap판 Firefox로 두고 2번 반복 | 같음 | SEC-18 | NOT RUN |
 | 4 | 켜자마자 다른 터미널에서 `pgrep -af 'token='` | 아무것도 나오지 않음 | SEC-18 | NOT RUN |

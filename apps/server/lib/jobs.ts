@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { jobSignal } from './exec.ts';
 import { db } from './store.ts';
-import { mask, clipRaw, endsInSecret } from './mask.ts';
+import { mask, clipRaw, openSecret } from './mask.ts';
 import { clip, grow } from '../../../packages/actions/clip.ts';
 
 export { mask, redact } from './mask.ts';
@@ -10,7 +10,7 @@ export { mask, redact } from './mask.ts';
 export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled' | 'interrupted';
 export interface JobMeta { action: string; title: string; privilege?: string; risk?: string; cli?: string; api?: string; args?: unknown; /** What a cancel leaves behind (cancelInfo): recorded as the reason. */ cancelNote?: string }
 export interface JobCtx {
-  id: string; /** Pass the stream when both are read at the same time: a line of one may arrive inside a line of the other. */ log: (s: string, from?: 'out' | 'err') => void; step: (s: StepEvent) => void; signal: AbortSignal;
+  id: string; /** Pass the stream for what a program prints: a line of one stream may arrive inside a line of the other. */ log: (s: string, from?: 'out' | 'err') => void; step: (s: StepEvent) => void; signal: AbortSignal;
   /** The command ran and returned a result, but exited non-zero: record the job as failed with that code (History must match the CLI). */
   fail: (code: number, message: string) => void;
 }
@@ -29,24 +29,29 @@ export function startJob<T>(meta: JobMeta, fn: (ctx: JobCtx) => Promise<T>): { i
     .run(id, meta.action, meta.title, 'running', meta.privilege ?? 'docker-socket', meta.risk ?? 'read', mask(meta.cli ?? ''), meta.api ?? '', mask(JSON.stringify(meta.args ?? {})), Date.now());
   const emit = (ev: unknown) => entry.listeners.forEach((l) => l(ev));
   let failed = null as { code: number; message: string } | null; // cast: set inside ctx.fail, TS would narrow a plain null to never
-  // Output comes in pieces that can end inside a secret. An unfinished last line or quoted value waits a moment for its rest, so that mask() sees it whole.
+  // Output comes in pieces that can end inside a secret. Whole lines are written at once; an unfinished line waits 100 ms for its rest, a secret
+  // whose value is not complete about a second, so that mask() sees it whole.
   const tail = () => ({ text: '', since: 0, timer: undefined as NodeJS.Timeout | undefined }), tails = { out: tail(), err: tail() };
   const write = (t: typeof tails.out, n = t.text.length) => {
     const m = mask(t.text.slice(0, n)); t.text = t.text.slice(n); t.since = Date.now();
     if (m) { entry.buf = grow(entry.buf, m); emit({ type: 'log', data: m }); }
   };
-  const idle = (t: typeof tails.out) => { if (endsInSecret(t.text) && Date.now() - t.since < 1000) t.timer = setTimeout(idle, 100, t); else write(t); };
+  const idle = (t: typeof tails.out) => {
+    const open = openSecret(t.text); if (open) write(t, open);
+    if (t.text && Date.now() - t.since < 1000) t.timer = setTimeout(idle, 100, t); else write(t);
+  };
   const flush = () => Object.values(tails).forEach((t) => { clearTimeout(t.timer); write(t); });
   const ctx: JobCtx = {
     id, signal: abort.signal,
-    log: (s, from = 'out') => {
-      const t = tails[from];
+    log: (s, from) => {
+      if (!from) { clearTimeout(tails.err.timer); write(tails.err); } // DAC's own words come after what the program said
+      const t = tails[from ?? 'out'];
       if (!t.text) t.since = Date.now();
       t.text += s; clearTimeout(t.timer);
-      const line = t.text.lastIndexOf('\n') + 1;
-      if (line === t.text.length && !endsInSecret(t.text)) write(t);
-      else if (t.text.length > 1e6 || Date.now() - t.since > 1000) write(t, line || t.text.length);
-      t.timer = setTimeout(idle, 100, t);
+      const open = openSecret(t.text), ready = Math.min(t.text.lastIndexOf('\n') + 1, open);
+      if (ready) write(t, ready);
+      else if (t.text.length > 200_000 || Date.now() - t.since > 1000) write(t, open || t.text.length);
+      if (t.text) t.timer = setTimeout(idle, 100, t);
     },
     step: (s) => { entry.steps[s.id] = { ...entry.steps[s.id], ...s }; emit({ type: 'step', step: entry.steps[s.id] }); },
     fail: (code, message) => { failed = { code, message }; },
