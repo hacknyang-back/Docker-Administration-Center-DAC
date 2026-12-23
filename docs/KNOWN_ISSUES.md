@@ -4,8 +4,9 @@ DAC는 학생마다 별도의 Ubuntu VM과 Docker 엔진을 갖는 구성을 대
 
 | 등급 | 확인한 문제와 조건 | 관련 구현 |
 | --- | --- | --- |
-| ~~P0~~ 해결 (v0.3.1) | **v0.2.0~v0.3.0의 로그인 우회**: 주소 표기를 바꾸면 토큰 없이 API와 웹 터미널이 열립니다. 이전 버전을 쓰지 말고 v0.3.1로 업데이트하세요. | [인증](../apps/server/main.ts), [보안 업데이트](../README.md#v031-보안-업데이트) |
-| P0 | **v0.3.1은 실제 Docker Engine에서 검증하지 않았습니다.** 자동 검사와 가짜 Engine 결과만 있습니다. | [검증 계획](verification/V031_INTEGRATION_PLAN.md) |
+| ~~P0~~ 해결 (v0.3.1) | **v0.2.0~v0.3.0의 로그인 우회**: 주소 표기를 바꾸면 토큰 없이 API와 웹 터미널이 열립니다. 이전 버전을 쓰지 말고 최신 버전으로 업데이트하세요. | [인증](../apps/server/main.ts), [보안 업데이트](../README.md#v031-보안-업데이트) |
+| ~~P1~~ 해결 (v0.3.2) | **v0.2.0~v0.3.1의 접속 토큰 노출**: 데스크톱에서 켤 때 토큰이 프로세스 목록에 보였습니다. v0.3.2로 업데이트하고 토큰을 바꾸세요. | [시작](../apps/server/main.ts), [보안 업데이트](../README.md#v032-보안-업데이트) |
+| P0 | **v0.3.1과 v0.3.2는 실제 Docker Engine에서 검증하지 않았습니다.** 자동 검사와 가짜 Engine 결과만 있습니다. | [검증 계획](verification/V031_INTEGRATION_PLAN.md) |
 | P0 | 하나의 토큰이 DAC의 Docker 관리 권한을 부여합니다. 사용자별 역할과 자원 소유권은 없습니다. 호스트 bind mount, 특권 컨테이너, 관리자 helper를 다루는 VM에는 신뢰할 수 있는 사용자만 접속해야 합니다. | [인증](../apps/server/main.ts), [작업 API](../apps/server/routes/api.ts), [helper](../privileged/setup-helper.sh) |
 | P0 | Easy 초기화는 고정 리소스 이름을 사용합니다. 템플릿 복사본은 v0.3.1에서 다른 이름이면 독립 프로젝트가 되도록 고쳤습니다(가짜 Engine으로만 확인). **남은 제한**: v0.3.0까지 만든 복사본은 같은 Compose 프로젝트와 볼륨을 함께 쓸 수 있으며, DAC는 고치지 않고 안내만 합니다. | [Easy 08](../content/easy/easy-08-volumes.yaml), [Easy 15](../content/easy/easy-15-compose.yaml), [복사](../apps/server/lib/templates.ts) |
 | ~~P1~~ 해결 | 정리 미리보기 조건을 Engine과 같게 맞췄습니다(paused·사용 중 이미지 제외). 실습 정리 카드는 네트워크와 익명 볼륨까지 표시하고, 지우지 못한 자원이 있으면 실패로 기록합니다(DEF-11, 17). 시스템 전체 정리는 여전히 Engine 전체 범위입니다. | [미리보기](../apps/web/src/pages/Engine.tsx), [정리 처리](../apps/server/actions.ts) |

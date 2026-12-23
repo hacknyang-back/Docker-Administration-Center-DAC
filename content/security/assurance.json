@@ -10,7 +10,7 @@
   "openCritical": 0,
   "verdict": {
     "title": "조건부: 로컬(127.0.0.1) 단일 사용자 도구로 사용 가능. 정식 배포 판정은 아님",
-    "text": "정정(2026-12-20): 이 검증(커밋 b7f5d88)은 v0.2.0~v0.3.0에 있던 로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17)을 찾지 못했습니다. 두 문제는 v0.3.1에서 고쳤고 이전 버전은 사용하지 마세요. v0.3.1의 변경은 실제 Docker Engine에서 검증하지 않았습니다. 아래는 당시 기록입니다. 검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 당시에는 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제를 확인하지 못했습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
+    "text": "정정(2026-12-23): 이 검증(커밋 b7f5d88)은 v0.2.0~v0.3.0에 있던 로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17)을 찾지 못했습니다. 두 문제는 v0.3.1에서 고쳤습니다. 접속 토큰이 프로세스 목록에 보이던 문제(SEC-18) 등 6건도 찾지 못했고 v0.3.2에서 고쳤습니다. 이전 버전은 사용하지 마세요. v0.3.1과 v0.3.2의 변경은 실제 Docker Engine에서 검증하지 않았습니다. 아래는 당시 기록입니다. 검사에서 찾은 문제는 모두 수정하고 같은 방법으로 다시 확인했습니다. 당시에는 남은 인증 우회·임의 명령 실행·비밀 유출·데이터 파괴 문제를 확인하지 못했습니다. 다만 실제 sudo 경로는 아직 실행해 보지 않았고(BLOCKED), 몇 가지 위험은 설계상 받아들인 것(ACCEPTED RISK)입니다. 정식 배포 판정은 이 항목들을 확인한 뒤 내립니다.",
     "conditions": [
       "127.0.0.1에만 바인딩한 상태로 씁니다. DAC_HOST로 다른 주소에 노출하면 토큰이 평문 HTTP로 오갑니다.",
       "DAC 접속 토큰은 Docker 접근 권한, 즉 그 호스트의 root와 같은 권한입니다. 다른 사람과 공유하지 마세요.",
@@ -567,6 +567,78 @@
       "limits": "접속 주소 안의 토큰은 남음. DAC를 끈 뒤 같은 포트를 다른 프로그램이 쓰면 브라우저가 같은 사이트로 봄. 실제 Engine 환경에서는 검증하지 않음"
     },
     {
+      "id": "SEC-18",
+      "title": "브라우저를 열 때 접속 토큰이 프로세스 목록에 보임 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(비밀 유출)",
+      "severity": "High",
+      "risk": "데스크톱에서 run.sh로 켜면 같은 컴퓨터의 다른 사용자가 ps로 토큰을 읽을 수 있음. 토큰은 Docker 권한, 즉 호스트 root와 같은 권한",
+      "fixed": true,
+      "fixedIn": "apps/server/main.ts (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "실제 서버를 켜고 프로세스 목록에서 재현 → 수정 후 보이지 않고, 임시 파일의 코드는 한 번만 통함. 단위 테스트 추가",
+      "limits": "실제 데스크톱 브라우저와 snap 브라우저에서는 검증하지 않음. 업데이트 뒤 토큰을 직접 바꿔야 함"
+    },
+    {
+      "id": "SEC-19",
+      "title": "이미지 라벨에 적힌 원격 Compose 파일을 실행할 수 있음 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(입력 검증)",
+      "severity": "Medium",
+      "risk": "라벨을 만든 사람이 정한 원격 Compose 파일이 사용자의 up으로 실행될 수 있음",
+      "fixed": true,
+      "fixedIn": "apps/server/actions.ts (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "실제 Docker Compose로 원격 파일을 받아들이는 것을 확인 → 수정 후 400. 단위 테스트 추가",
+      "limits": "실제 Engine에서는 검증하지 않음"
+    },
+    {
+      "id": "SEC-20",
+      "title": "라벨·네트워크 별칭이 정규식으로 쓰임 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(서비스 거부)",
+      "severity": "Medium",
+      "risk": "특수한 라벨이 있는 컨테이너가 있으면 구성도가 깨지거나 서버가 멈춤",
+      "fixed": true,
+      "fixedIn": "apps/server/lib/topology.ts (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "수정 전 오류와 수십 초 멈춤을 재현 → 수정 후 정상. 단위 테스트 추가",
+      "limits": "실제 Engine에서는 검증하지 않음"
+    },
+    {
+      "id": "SEC-21",
+      "title": "작업 기록에 비밀 값의 일부가 남음 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(비밀 유출)",
+      "severity": "Low",
+      "risk": "값에 공백·쉼표·따옴표가 있거나 이름이 *_PWD, *_PASSPHRASE이면 작업 기록에 남음",
+      "fixed": true,
+      "fixedIn": "apps/server/lib/jobs.ts (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "단위 테스트에서 수정 전 실패, 수정 후 통과",
+      "limits": "이미 저장된 기록은 바뀌지 않음"
+    },
+    {
+      "id": "SEC-22",
+      "title": "복사용 명령에 라벨 값이 따옴표 없이 들어감 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(입력 검증)",
+      "severity": "Low",
+      "risk": "라벨에 셸 문법을 넣으면 복사해 붙여 넣은 명령에서 함께 실행됨",
+      "fixed": true,
+      "fixedIn": "apps/web/src/pages/Compose.tsx, apps/web/src/components/Topology.tsx (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "단위 테스트 추가",
+      "limits": "브라우저 화면에서는 검증하지 않음"
+    },
+    {
+      "id": "SEC-23",
+      "title": "학습 화면의 lang 값으로 다른 .md 파일을 읽을 수 있음 (v0.2.0~v0.3.1)",
+      "category": "실제 취약점(경로 조작)",
+      "severity": "Low",
+      "risk": "로그인한 사람이 .md 파일만 읽을 수 있음",
+      "fixed": true,
+      "fixedIn": "apps/server/lib/content.ts (v0.3.2)",
+      "retest": "PASS",
+      "retestHow": "단위 테스트에서 수정 전 실패, 수정 후 통과",
+      "limits": ""
+    },
+    {
       "id": "ZAP-SSTI",
       "title": "ZAP High: Server Side Template Injection",
       "category": "오탐(의도된 기능)",
@@ -605,9 +677,9 @@
   ],
   "residual": [
     {
-      "title": "v0.3.1 변경 전체의 실제 Docker Engine 검증",
+      "title": "v0.3.1·v0.3.2 변경 전체의 실제 Docker Engine 검증",
       "status": "NOT TESTED",
-      "why": "개발 노드에 Docker가 없어 자동 검사와 가짜 Engine으로만 확인했습니다. 릴리스 이후 별도의 Ubuntu 22.04 실습 VM에서 진행합니다(docs/verification/V031_INTEGRATION_PLAN.md)"
+      "why": "개발 노드에 Docker가 없어 자동 검사와 가짜 Engine으로만 확인했습니다. 릴리스 이후 별도의 Ubuntu 22.04 실습 VM에서 진행합니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md)"
     },
     {
       "title": "root helper를 실제 sudo로 실행하는 경로(설치·Engine 설정·DEF-32·DEF-35)",
@@ -710,31 +782,31 @@
     "docs/TEST_REPORT.md"
   ],
   "release": {
-    "version": "0.3.1",
-    "tag": "v0.3.1",
-    "date": "2026-12-20",
+    "version": "0.3.2",
+    "tag": "v0.3.2",
+    "date": "2026-12-23",
     "basedOn": "b7f5d88",
     "sourceFiles": 232,
-    "sourceDigest": "sha256:b14f20583ace2b6b309e6b99bcd69800c72bec7755dce6452580ec12e363589b",
-    "changes": "로그인 우회(SEC-16)와 쿠키를 통한 토큰 유출(SEC-17) 수정, 브라우저별 세션과 로그아웃, 느린·실패한 Engine의 상태 표시, 취소 결과 구분, 템플릿 복사본 분리, root helper 무결성 확인, 빌드 컨텍스트 제한, 편집기 글자 유실 수정, 토폴로지 표시 개선. 의존성 버전은 v0.3.0과 같다.",
+    "sourceDigest": "sha256:20817f3ac980c831b6eb9b0873a113bc24d342e35e77a8ebba5aee964127f28d",
+    "changes": "v0.3.1에 보안 수정 6건(SEC-18~23)을 더함: 접속 토큰의 프로세스 목록 노출, 원격 Compose 파일 실행, 라벨 정규식, 작업 기록의 비밀 값, 복사용 명령의 따옴표, 학습 문서 경로. 의존성 버전은 v0.3.1과 같다.",
     "checks": [
       {
         "name": "자동 검사 (Engine 없음)",
-        "result": "단위 테스트 165/165(Node 22·26), 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0, 패키지 서명 177개 확인"
+        "result": "단위 테스트 190/190, 새 회귀 테스트 25개 중 21개가 v0.3.1 코드에서 실패, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0"
       },
       {
-        "name": "모의 검사 (가짜 Engine)",
-        "result": "security-check 79/79(Node 22·26), 장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 28/28(Chromium·Firefox), 화면 125개 문제 0"
+        "name": "security-check (Engine 없음)",
+        "result": "77/79. 나머지 2개는 연결된 Engine이 있어야 하는 검사이고 v0.3.1에서도 같은 결과"
       },
       {
-        "name": "로그인 우회 점검 (가짜 Engine)",
-        "result": "모든 경로를 다른 주소 표기로 토큰 없이 요청 2,796건, 열림 0"
+        "name": "접속 토큰 노출 점검",
+        "result": "실제 서버를 켜고 프로세스 목록을 확인: v0.3.1은 토큰이 보이고 v0.3.2는 보이지 않음"
       },
       {
-        "name": "실제 Docker Engine",
-        "result": "실행하지 않음 (미검증)"
+        "name": "브라우저 검사와 실제 Docker Engine",
+        "result": "실행하지 않음 (미검증, docs/TO_VERIFY.md)"
       }
     ],
-    "notRerun": "실제 Docker Engine 검사 전체(e2e:real, e2e:functional), 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
+    "notRerun": "실제 Docker Engine 검사 전체(e2e:real, e2e:functional), 브라우저 검사(e2e:mock, e2e:faults, e2e:layout, e2e:session), 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
   }
 }
