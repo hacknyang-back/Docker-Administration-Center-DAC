@@ -34,7 +34,7 @@
 |---|---|
 | 기준 검증 커밋 | `b7f5d88` |
 | 검증 커밋 이후 바뀐 범위 | v0.3.2에 보안 수정 2건(SEC-24·25)을 더함: 로그와 명령 결과의 크기 한도, 나뉘어 도착한 비밀 값. 함께 고친 결함: 끝난 작업이 실행 중으로 보임, 터미널을 켠 전경 실행의 아주 짧은 출력. 의존성 버전은 v0.3.2와 같다. |
-| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:293c776cf525fad422c607faec2446910ae4826de185aea5aa5fcf204d13ba8b` |
+| 릴리스 소스 SHA-256 (파일 234개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:25d7bbba55af47032a81cfa509907a5f030f407fc5dbec4287d6a758def3a23b` |
 | 다시 실행하지 않은 검사 | Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:

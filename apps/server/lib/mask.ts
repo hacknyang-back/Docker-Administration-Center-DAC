@@ -5,7 +5,7 @@ import { clip, grow, LOG_MAX, NOTICE } from '../../../packages/actions/clip.ts';
 // {0,64}, not *: unbounded, every keyword in a long run ("tokentoken…" in a build log) rescans the rest → seconds of blocked event loop
 const WORDS = 'password|passwd|passphrase|token|secret|credential|api[_-]?key|access[_-]?key|private[_-]?key';
 const NAME = `(?:(?:${WORDS}|(?<=[a-z0-9]_)pwd)[\\w-]{0,64}|auth)"?\\s*[=:]\\s*`;
-const SECRET_RE = new RegExp(`(${NAME})("(?:[^"\\\\]|\\\\[^])*"|"[^\\n]*|'[^']*'|[^\\s",]+)`, 'gi'); // a quote that never closes: the rest of its line
+const SECRET_RE = new RegExp(`(${NAME})("(?:[^"\\\\]|\\\\[^])*"|"[^\\n]*|'[^']*'|'[^\\n]*|[^\\s",]+)`, 'gi'); // a quote that never closes: the rest of its line
 const SECRET_KEY = new RegExp(`${WORDS}|(?<=[a-z0-9]_)pwd|^auth$`, 'i');
 /** The same action arguments with the values of secret-looking names replaced. Before they become text: in a command line, a value with a space,
  *  a comma or a quote has no end that mask() could find. */

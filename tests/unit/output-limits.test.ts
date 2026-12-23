@@ -202,6 +202,7 @@ describe('secrets that arrive in pieces', () => {
   it('a quoted value that never ends: its line is hidden, what comes after it is not', async () => {
     expect(await shown(async (log) => log('PASSWORD="hunter2 hunter2'))).toBe('PASSWORD="••••••"');
     expect(jobs.mask('PASSWORD="hunter2 hunter2\nError: no space left')).toBe('PASSWORD="••••••"\nError: no space left');
+    expect(jobs.mask("password='hunter2 hunter2\nError: no space left")).toBe("password='••••••'\nError: no space left");
   });
   it('stdout, stderr and what DAC says itself stay in order', async () => {
     const { jobId } = (await app.inject({ method: 'POST', url: '/api/actions/compose.stop', payload: { args: { dir: 'p' } } })).json(); await until(() => row(jobId).status !== 'running');
