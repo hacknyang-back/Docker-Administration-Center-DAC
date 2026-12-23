@@ -5,7 +5,7 @@ import os from 'node:os';
 import { ACTIONS, cancelInfo, INSTALL_STEPS, LABEL, labelsOf as labels, type A } from '../../packages/actions/registry.ts';
 import { api, streamJson, open, drain, demux, DockerError, conn } from './adapters/docker.ts';
 import { run, jobSignal } from './lib/exec.ts';
-import { startJob, getJob, type JobCtx } from './lib/jobs.ts';
+import { startJob, getJob, redact, type JobCtx } from './lib/jobs.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
 
@@ -413,7 +413,7 @@ export async function execute(id: string, args: A, password?: string) {
   const def = Object.hasOwn(ACTIONS, id) ? ACTIONS[id] : undefined;
   const h = Object.hasOwn(handlers, id) ? handlers[id] : undefined;
   if (!def || !h) throw Object.assign(new Error(`unknown action: ${id}`), { statusCode: 404 });
-  const cleanArgs = { ...args }; delete cleanArgs.password;
+  const cleanArgs = redact({ ...args, password: undefined }); // for the record only: the handler gets `args`
   if (def.privilege === 'root' && (await helperMode()) === 'password' && !(await checkPassword(password ?? '')))
     throw Object.assign(new Error('sudo 비밀번호가 올바르지 않습니다'), { statusCode: 401, code: 'bad_password' });
   const job = startJob({ action: id, title: def.title.ko, privilege: def.privilege, risk: def.risk, cli: def.cli(cleanArgs), api: def.api ? `${def.api(cleanArgs)}  (API v${conn().apiVersion ?? '?'})` : '', args: cleanArgs, cancelNote: cancelInfo(id, cleanArgs).note.ko },
