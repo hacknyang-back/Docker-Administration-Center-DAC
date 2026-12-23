@@ -30,3 +30,15 @@ describe('findHints', () => {
     expect(findHints({ name: 'shop-app-1', env: ['SELF=app'], cmd: [], binds: [] }, peers, read)).toEqual([]);
   });
 });
+
+describe('names from an image label or a network alias are text, not a pattern', () => {
+  const env = ['PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'];
+  it.each(['(', '[', 'a{2', '\\', '([\\w:/]+)+~', '(a+)+$', '.*'])('%s', (dns) => {
+    const t = performance.now(); // unescaped, '([\w:/]+)+~' takes seconds here and hours on an ordinary PATH
+    expect(findHints({ name: 'x', env: dns.startsWith('([') ? ['PATH=/usr/local/sbin:/usr/local'] : env, cmd: [], binds: [] }, [{ name: 'evil', dns: [dns] }], () => [])).toEqual([]);
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+  it('and are still found as they are', () => {
+    expect(findHints({ name: 'x', env: ['URL=http://a+b(1):80/'], cmd: [], binds: [] }, [{ name: 'odd', dns: ['a+b(1)'] }], () => [])[0]).toMatchObject({ host: 'a+b(1)', port: '80' });
+  });
+});

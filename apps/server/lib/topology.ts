@@ -9,7 +9,8 @@ const P = 'com.docker.compose.';
 export interface Hint { from: string; to: string; host: string; port?: string; via: 'env' | 'file' | 'cmd'; where: string; text?: string }
 
 // host[:port] preceded by '//', '@', '=', whitespace, quote or start; followed by port, '/', ';', ',', quote, space or end.
-const hostRe = (h: string) => new RegExp(`(?:^|//|@|=|[\\s"'(,])${h.replace(/[.-]/g, '\\$&')}(?::(\\d{2,5}))?(?=$|[/;,\\s"')?])`, 'm');
+// `h` comes from labels and network aliases, which the author of an image chooses: every special character is escaped, or it would be a pattern of theirs.
+const hostRe = (h: string) => new RegExp(`(?:^|//|@|=|[\\s"'(,])${h.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')}(?::(\\d{2,5}))?(?=$|[/;,\\s"')?])`, 'm');
 
 /** Small text files under a bind-mount source (file or dir, depth ≤ 2, ≤ 40 files, ≤ 128 KB each). */
 function readTexts(src: string): [string, string][] {
