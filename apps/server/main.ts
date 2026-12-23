@@ -2,10 +2,11 @@
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import fastifyWs from '@fastify/websocket';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { ROOT, TOKEN, getSetting } from './lib/store.ts';
+import { ROOT, TOKEN, WORKSPACE, getSetting } from './lib/store.ts';
 import { credential, endSession, isToken, loginCode, redeem, sessionOf } from './lib/session.ts';
 import { apiRoutes } from './routes/api.ts';
 import { wsRoutes } from './routes/ws.ts';
@@ -89,6 +90,18 @@ export async function build() {
   return app;
 }
 
+/** Opens the browser signed in. Arguments of a process are readable by every local user (ps), so the address never goes there: the browser
+ *  gets a page only this user can read, which leads to a one-time code. In the workspace, not in /tmp or a hidden folder: a snap browser cannot read those. */
+export function openBrowser(port: number) {
+  const page = join(WORKSPACE, `dac-login-${randomBytes(8).toString('hex')}.html`), gone = () => rmSync(page, { force: true });
+  try { writeFileSync(page, `<!doctype html><meta charset="utf-8"><title>DAC</title><meta http-equiv="refresh" content="0;url=http://127.0.0.1:${port}/#login=${loginCode()}">\n`, { flag: 'wx', mode: 0o600 }); }
+  catch { return; } // the printed address still works
+  setTimeout(gone, 60_000).unref(); process.on('exit', gone); // the code is worthless by then
+  const browser = spawn('xdg-open', [page], { detached: true, stdio: 'ignore' });
+  browser.on('error', gone);
+  browser.unref();
+}
+
 if (import.meta.main) {
   if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("DAC 포트는 1024~65535 사이의 정수여야 합니다.");
   await refreshContext().catch(() => {});
@@ -99,9 +112,5 @@ if (import.meta.main) {
   if (HOST !== '127.0.0.1') console.warn(`⚠ DAC is bound to ${HOST}. Anyone who can reach it controls Docker (= root).`);
   const url = `http://127.0.0.1:${PORT}/?token=${TOKEN}`;
   console.log(`\n  Docker Administration Center\n  관리자 접속 주소 (토큰 포함): ${url}\n`);
-  if (process.env.DAC_OPEN_BROWSER === '1' && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) {
-    const browser = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
-    browser.on('error', () => {});
-    browser.unref();
-  }
+  if (process.env.DAC_OPEN_BROWSER === '1' && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) openBrowser(PORT);
 }
