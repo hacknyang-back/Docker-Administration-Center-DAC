@@ -7,7 +7,7 @@
 **Docker Administration Center** · 실제 Docker Engine을 설치·관리·운영하고, 그 구조와 변화를 눈으로 확인하는 웹 콘솔<br>
 <sub>Install, operate and see a real Docker Engine on your Ubuntu VM: every click shows the CLI and Engine API behind it.</sub>
 
-![Version](https://img.shields.io/badge/version-0.3.2-0D9488)
+![Version](https://img.shields.io/badge/version-0.3.3-0D9488)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04_%7C_24.04-E95420?logo=ubuntu&logoColor=white)
 ![Docker Engine API](https://img.shields.io/badge/Docker-Engine_API-2496ED?logo=docker&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white)
@@ -19,7 +19,7 @@
 
 </div>
 
-> **보안 공지 (2026-12-23)**: v0.3.1 이하에는 데스크톱에서 DAC를 켤 때 **접속 토큰이 프로세스 목록에 보이는 문제**가 있고, v0.3.0 이하에는 **로그인 우회**도 있습니다. [v0.3.2로 업데이트](docs/STUDENT_INSTALL_KO.md#기존-설치-업데이트와-복구)한 뒤 [토큰을 바꾸세요](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정). [자세히](#v032-보안-업데이트)
+> **보안 공지 (2026-12-23)**: v0.3.1 이하에는 데스크톱에서 DAC를 켤 때 **접속 토큰이 프로세스 목록에 보이는 문제**가 있고, v0.3.0 이하에는 **로그인 우회**도 있습니다. [v0.3.3으로 업데이트](docs/STUDENT_INSTALL_KO.md#기존-설치-업데이트와-복구)한 뒤 [토큰을 바꾸세요](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정). [자세히](#v032-보안-업데이트). v0.3.2 사용자도 [안정성 문제](#v033-보안-업데이트) 때문에 업데이트를 권장합니다
 
 ---
 
@@ -142,7 +142,11 @@ v0.3.0을 실제 Docker Engine에 연결해 Chromium에서 촬영했습니다. �
 | | 실제 Docker Engine | **미검증**. [남은 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) |
 | **v0.3.2 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit | 190/190 · 통과 · 통과 · 취약점 0 |
 | | Engine 없이: `security-check` | 79개 중 77개 통과. 나머지 2개는 Engine이 있어야 하는 검사이고 v0.3.1에서도 같은 결과 |
-| | 실제 Docker Engine · 브라우저 검사 | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
+| | 실제 Docker Engine · 브라우저 검사 | 릴리스 때는 미검증. 아래 v0.3.3에서 실행 |
+| **v0.3.3 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit | 229/229 · 통과 · 통과 · 취약점 0 |
+| | 가짜 Engine(Chromium): 장애 화면 · 배치·대비 · 로그인과 편집기 · 화면 감사 | 63/63 · 78/78 · 14/14 · 1440폭 화면 100개 문제 0 |
+| | 실제 Docker Engine 29.10.1(클라우드, Ubuntu 24.04): 기능 감사 · `e2e:real` · `security-check` | 253/254 · 44/45 · 79/79. [통과하지 못한 항목의 이유](docs/TEST_REPORT.md) |
+| | Ubuntu 22.04 VM · Firefox · 실제 sudo | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
 
 - **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로(Docker 설치·제거, `daemon.json` 적용, 서비스 제어)와 실제 dockerd 중지는 운영 환경을 바꾸므로 실행하지 않았습니다(BLOCKED). 대신 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
 - 재현 방법: `npm test`, `npm run typecheck`, `npm run e2e:real`, `npm run e2e:functional`, `node tests/e2e/security-check.ts`, `bash tests/e2e/helper-root-check.sh`, `scripts/security-scan.sh`
@@ -157,12 +161,13 @@ DAC 접속 토큰은 Docker 권한, 즉 그 호스트의 root와 같은 권한�
 |---|---|
 | 검사 일자 · 검증 대상 커밋 | 2026-12-10 · `b7f5d88` |
 | 릴리스 v0.2.0과의 관계 | 실행 코드 범위의 차이는 `package.json`·`package-lock.json`의 version 값뿐(`git diff b7f5d88 v0.2.0`로 확인 가능). 검증 기록의 SHA-256 목록(`SHA256SUMS`)은 v0.2.0 파일 기준 |
+| 릴리스 v0.3.3과의 관계 | 보안 문제 2건(SEC-24·25)을 고쳤습니다. v0.3.3 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.2와의 관계 | 보안 문제 6건(SEC-18~23)을 고쳤습니다. v0.3.2 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.1과의 관계 | 로그인 우회와 쿠키를 통한 토큰 유출을 고쳤습니다. v0.3.1 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.0과의 관계 | v0.3.0 파일 목록과 이번 회귀 검사를 별도 기록했습니다. 공통 10개 분야 검사의 기준 커밋은 그대로입니다. |
 | 과거 v0.2.1 검증 | 교육 그림·문구와 보안 검증 화면의 릴리스 무결성 표시가 바뀌었습니다. 서버 코드 중 바뀐 것은 이 표시용 `apps/server/lib/assurance.ts`뿐이고, root helper·설치 스크립트·Action·의존성은 같습니다. 위 10개 분야 결과는 다시 실행하지 않았고 `b7f5d88` 기준입니다. v0.2.1에서 실행한 변경 범위 검사와 v0.2.1 파일의 SHA-256 목록(`RELEASE-SHA256SUMS`)은 따로 기록했습니다 |
 | 판정 | **조건부**: 로컬(127.0.0.1) 단일 사용자 도구로 사용 가능. 실제 sudo 경로가 BLOCKED라 정식 배포 판정은 하지 않음 |
-| 미해결 중대 위험 | v0.3.2에서 확인된 것 0건. **정정**: 2026-12-10 기록의 "0건"은 틀렸습니다. 당시 검사가 로그인 우회를 찾지 못했습니다 |
+| 미해결 중대 위험 | v0.3.3에서 확인된 것 0건. **정정**: 2026-12-10 기록의 "0건"은 틀렸습니다. 당시 검사가 로그인 우회를 찾지 못했습니다 |
 
 | ID | 분야 | 도구 | 결과 |
 |---|---|---|---|
@@ -179,6 +184,16 @@ DAC 접속 토큰은 Docker 권한, 즉 그 호스트의 root와 같은 권한�
 
 DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2. 발견 사항 18건 중 15건(Medium 4 · Low 9 · Info 2)을 고치고 같은 방법으로 다시 확인했고, 3건은 오탐입니다.
 
+### v0.3.3 보안 업데이트
+
+| 문제 | 해당 버전 | 심각도 | 조건과 영향 |
+|---|---|---|---|
+| 출력이 아주 많으면 DAC가 메모리를 계속 쓰거나 멈춤 | v0.2.0~v0.3.2 | 중간 | DAC에서 출력이 끝없이 나오는 컨테이너나 명령을 실행하거나 볼 때. 컨테이너와 Docker Engine은 영향받지 않음 |
+| 나뉘어 도착한 비밀 값의 뒷부분이 작업 기록에 남음 | v0.2.0~v0.3.2 | 낮음 | 명령이 비밀 값을 출력하고 그 출력이 값 중간에서 나뉠 때 |
+
+- **v0.3.3으로 업데이트하세요.** v0.3.2에서 토큰을 이미 바꿨다면 다시 바꿀 필요는 없습니다.
+- 긴 로그는 처음과 끝을 남기고 가운데를 뺍니다. 뺀 글자 수를 그 자리와 화면에 표시합니다.
+
 ### v0.3.2 보안 업데이트
 
 | 문제 | 해당 버전 | 심각도 | 조건과 영향 |
@@ -187,7 +202,7 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 이미지 라벨의 원격 Compose 파일 실행 | v0.2.0~v0.3.1 | 중간 | 그 이미지를 실행하고, 만들지 않은 프로젝트에서 up을 눌러야 함 |
 | 라벨이 정규식으로 쓰임 | v0.2.0~v0.3.1 | 중간 | 그 라벨이 있는 컨테이너가 있으면 구성도가 깨지거나 서버가 멈춤 |
 
-- **v0.3.2로 업데이트하고 접속 토큰을 바꾸세요.** 이번에는 토큰이 자동으로 바뀌지 않습니다. DAC를 끄고 [토큰 재설정](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정)을 한 번 하면 이전 토큰과 모든 브라우저의 접속이 끊깁니다.
+- **v0.3.2 이상으로 업데이트하고 접속 토큰을 바꾸세요.** 이번에는 토큰이 자동으로 바뀌지 않습니다. DAC를 끄고 [토큰 재설정](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정)을 한 번 하면 이전 토큰과 모든 브라우저의 접속이 끊깁니다.
 - 여러 사람이 쓰는 컴퓨터에서 실행했다면 모르는 컨테이너·이미지와 작업 기록을 확인하세요.
 - 작업 기록에 비밀 값을 넣은 적이 있다면 그 비밀번호를 바꾸는 편이 안전합니다. 이미 저장된 기록은 업데이트해도 그대로입니다.
 - 낮음 3건을 포함한 전체 목록은 [CHANGELOG](CHANGELOG.md)에 있습니다.
@@ -207,10 +222,10 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 
 - **NOPASSWD helper**: 선택 설치입니다. 켜면 그 사용자의 모든 프로세스가 비밀번호 없이 helper의 root 고정 작업을 부를 수 있어 사실상 root와 같습니다. 여러 사람이 쓰는 호스트에서는 설치하지 마세요.
 - **파일 저장의 검사-쓰기 경쟁 조건**: 악용하려면 프로젝트 폴더에 이미 쓸 수 있어야 하고, 영향은 DAC 실행 사용자 권한 안의 파일로 한정됩니다. 신뢰하지 않는 컨테이너에 프로젝트 폴더를 쓰기 가능하게 마운트하지 마세요.
-- **빌드 API의 프로젝트 밖 컨텍스트**: v0.3.1에서 막았습니다(실제 Engine 확인 전).
+- **빌드 API의 프로젝트 밖 컨텍스트**: v0.3.1에서 막았습니다.
 - 로그인 링크의 토큰(1년짜리 쿠키는 v0.3.1에서 없앰), `DAC_HOST`로 127.0.0.1 밖 노출(평문 HTTP), CSP 인라인 스타일, java-tomcat 템플릿의 root 실행.
 
-**검증하지 못한 항목**: **v0.3.1과 v0.3.2의 모든 변경은 실제 Docker Engine에서 검증하지 않았습니다.** 그 밖에 실제 sudo로 실행하는 root helper, 실제 dockerd 중지·복구, 깨끗한 VM에서의 Docker 신규 설치·제거·재설치, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저, Ubuntu 22.04 이외 OS. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
+**검증하지 못한 항목**: v0.3.1 이후의 변경은 클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서만 확인했고, **Ubuntu 22.04 VM에서는 확인하지 않았습니다.** 그 밖에 실제 sudo로 실행하는 root helper, 실제 dockerd 중지·복구, 깨끗한 VM에서의 Docker 신규 설치·제거·재설치, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
 
 ## 개발 진행도
 
@@ -224,30 +239,31 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 01–06 | Stable Baseline Release ([v0.2.0](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0)) | Completed (v0.2.0) |
 | 07-A | Technical Accuracy & Visualization Assurance ([v0.2.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1)) | Completed (v0.2.1) — 미검증 항목은 [테스트 보고서](docs/TEST_REPORT.md) §11·§12 |
 | 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
-| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)) | Released — **실제 Engine 검증 전** |
-| — | v0.3.1·v0.3.2 실제 Engine 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
+| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)) | Released |
+| 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
+| — | v0.3.1~v0.3.3 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
 
-v0.3.2는 접속 토큰 노출을 고친 보안 버전, v0.3.1은 로그인 우회를 고친 보안·안정화 버전이고, v0.3.0은 공통 디자인 시스템과 Dock을 적용한 버전입니다. 실제 수업의 개선 요구는 [수업 피드백](docs/CLASSROOM_FEEDBACK.md)에 모읍니다.
+v0.3.3은 출력이 아주 많을 때의 메모리 문제를 고친 보안·안정화 버전, v0.3.2는 접속 토큰 노출을 고친 보안 버전, v0.3.1은 로그인 우회를 고친 보안·안정화 버전이고, v0.3.0은 공통 디자인 시스템과 Dock을 적용한 버전입니다. 실제 수업의 개선 요구는 [수업 피드백](docs/CLASSROOM_FEEDBACK.md)에 모읍니다.
 
 ## 빠른 시작
 
-**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.1과 v0.3.2는 실제 Engine에서 아직 검증하지 않았습니다.
+**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.3은 Ubuntu 24.04 · Docker Engine 29.10.1 · Chromium에서 확인했습니다.
 
 ```bash
 sudo apt update
 sudo apt install -y git curl ca-certificates
-git clone --branch v0.3.2 https://github.com/hacknyang-back/docker-administration-center.git
+git clone --branch v0.3.3 https://github.com/hacknyang-back/docker-administration-center.git
 cd docker-administration-center
 ./install.sh
 ./run.sh
 ```
 
-- `--branch v0.3.2`는 현재 릴리스를 받습니다. 빼면 최신 `master`를 받습니다. **v0.3.0 이하는 로그인 우회가 있으므로 설치하지 마세요.**
-- [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
+- `--branch v0.3.3`은 현재 릴리스를 받습니다. 빼면 최신 `master`를 받습니다. **v0.3.0 이하는 로그인 우회가 있으므로 설치하지 마세요.**
+- [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
 - `install.sh`는 Node.js 22.18 이상과 npm을 사용합니다. Node가 없거나 오래됐다면 사용자 홈에 nvm(설치 스크립트 SHA-256 확인)과 Node.js LTS를 설치하고, 의존성 설치와 웹 빌드를 진행합니다.
 - **Docker가 없어도** 웹과 학습 콘텐츠는 열립니다. Docker는 DAC의 **설치 센터**에서 공식 APT 저장소 방식으로 설치할 수 있습니다. 관리 기능에는 Docker Engine·CLI와 소켓 접근 권한이, Compose와 빌드 기능에는 해당 CLI 플러그인이 필요합니다.
 - 실행은 터미널의 전경 프로세스입니다. 종료는 실행 중인 터미널에서 `Ctrl+C`.
@@ -311,7 +327,7 @@ VM IP 확인부터 브라우저 접속까지의 과정은 [학생용 설치 가�
 | [학생용 설치 가이드](docs/STUDENT_INSTALL_KO.md) | 설치, SSH 포트 전달, 토큰 인증과 재설정 |
 | [아키텍처](docs/ARCHITECTURE.md) | 서버·웹·Action Registry·helper 구조 |
 | [테스트 보고서](docs/TEST_REPORT.md) · [알려진 제한](docs/KNOWN_ISSUES.md) | 실측·가짜 Engine·미검증 구분, 남은 과제 |
-| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.2에서 실제 VM과 브라우저로 볼 것 |
+| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3에서 실제 VM과 브라우저로 볼 것 |
 | [v0.3.1 통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) · [인수인계](NEXT.md) · [위험 8건](docs/verification/RISK_REVIEW_V031.md) | 실제 Engine에서 남은 검증과 순서 |
 | [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | 공통 토큰·컴포넌트, 참고본 기반 임시 마스코트, 검증 범위 |
 | [UI/UX 개편](docs/ui/README.md) | 전후 캡처, 전 화면 감사, 상호작용 검사 |

@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Hammer, Trash2, FileCode2, Square } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, get, post, fmtBytes, cliText } from '../lib/api';
+import { tr } from '../lib/i18n';
 import { go } from '../lib/state';
 import { PageHead, Card, NeedDocker, Badge, Field, Cmd, Tabs, RealBadge, KV, Empty } from '../components/ui';
 import { runAction, useJob, LogBox } from '../components/actions';
 import { ScenePlayer } from '../components/ScenePlayer';
 import { ProjectPicker } from './DockerfileStudio';
+import { leftOut } from '../../../../packages/actions/clip';
 import { parseBuildLog } from '../../../../packages/lint/buildlog';
 
-interface Rec { at: number; ms: number; tag: string; steps: number; cached: number; size?: number; ok: boolean }
+interface Rec { at: number; ms: number; tag: string; /** Missing: the log was too long to tell. */ steps?: number; cached?: number; size?: number; ok: boolean }
+const cachedOf = (r: Rec) => (r.steps === undefined ? '—' : `${r.cached}/${r.steps}`);
 const recKey = (dir: string) => 'dac.builds.' + dir;
 
 export default function Build({ route }: { route: { parts: string[] } }) {
@@ -33,7 +36,7 @@ function BuildRun({ dir }: { dir: string }) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [t0, setT0] = useState(0);
   const { log, end } = useJob(jobId);
-  const steps = useMemo(() => parseBuildLog(log), [log]);
+  const steps = useMemo(() => parseBuildLog(log), [log]), cut = useMemo(() => leftOut(log) > 0, [log]);
   const [recs, setRecs] = useState<Rec[]>(() => JSON.parse(localStorage.getItem(recKey(dir)) ?? '[]'));
   const args = { dir, tag, noCache, target: target || undefined, lab: 'build' };
   useEffect(() => {
@@ -41,7 +44,8 @@ function BuildRun({ dir }: { dir: string }) {
     (async () => {
       let size: number | undefined;
       size = (await get(`/docker/images/${encodeURIComponent(tag)}/json`).catch(() => null))?.Size;
-      const r: Rec = { at: Date.now(), ms: Date.now() - t0, tag, steps: steps.length, cached: steps.filter((s) => s.cached).length, size, ok: end.status === 'success' };
+      const count = cut ? {} : { steps: steps.length, cached: steps.filter((s) => s.cached).length };
+      const r: Rec = { at: Date.now(), ms: Date.now() - t0, tag, ...count, size, ok: end.status === 'success' };
       const next = [r, ...recs].slice(0, 10); setRecs(next); localStorage.setItem(recKey(dir), JSON.stringify(next));
     })();
   }, [end]);
@@ -65,8 +69,9 @@ function BuildRun({ dir }: { dir: string }) {
           {steps.length ? <div className="col" style={{ gap: 3 }}>{steps.map((s) => (
             <div key={s.n} className="row small" style={{ flexWrap: 'nowrap' }}>
               <span className="mono muted" style={{ width: 34 }}>#{s.n}</span>
-              {s.error ? <Badge kind="err">ERROR</Badge> : s.cached ? <Badge kind="ok">CACHED</Badge> : s.done ? <Badge kind="info">{s.sec?.toFixed(1)}s</Badge> : <Badge kind="warn">실행 중</Badge>}
-              <code className="ellipsis" title={s.name}>{s.name}</code></div>))}</div> : <p className="small muted">BuildKit 출력 대기 중…</p>}
+              {s.error ? <Badge kind="err">ERROR</Badge> : s.cached ? <Badge kind="ok">CACHED</Badge> : s.done ? <Badge kind="info">{s.sec?.toFixed(1)}s</Badge> : s.lost ? <Badge>{tr('결과 생략', 'result left out')}</Badge> : <Badge kind="warn">실행 중</Badge>}
+              {s.name ? <code className="ellipsis" title={s.name}>{s.name}</code> : <span className="muted">{tr('이름 생략', 'name left out')}</span>}</div>))}
+            {cut && <p className="small muted">{tr('로그가 길어 가운데를 뺐습니다. 그 부분에만 있던 단계는 이 목록에 없습니다.', 'The log is long and its middle is left out. Steps that were only in that part are not in this list.')}</p>}</div> : <p className="small muted">BuildKit 출력 대기 중…</p>}
           <details className="mt"><summary className="small">전체 로그</summary><LogBox text={log} max={360} /></details>
         </Card>}
       </div>
@@ -74,7 +79,7 @@ function BuildRun({ dir }: { dir: string }) {
         <Card title="빌드 비교" extra={<span className="small muted">최근 2회</span>}>
           {last && prev ? <table className="t"><thead><tr><th /><th>이전</th><th>이번</th></tr></thead><tbody>
             <tr><td>시간</td><td>{(prev.ms / 1000).toFixed(1)}s</td><td><b>{(last.ms / 1000).toFixed(1)}s</b></td></tr>
-            <tr><td>CACHED</td><td>{prev.cached}/{prev.steps}</td><td><b>{last.cached}/{last.steps}</b></td></tr>
+            <tr><td>CACHED</td><td>{cachedOf(prev)}</td><td><b>{cachedOf(last)}</b></td></tr>
             <tr><td>태그</td><td className="mono small">{prev.tag}</td><td className="mono small">{last.tag}</td></tr>
             <tr><td>이미지 크기</td><td>{fmtBytes(prev.size)}</td><td><b>{fmtBytes(last.size)}</b></td></tr>
             <tr><td>결과</td><td>{prev.ok ? '성공' : '실패'}</td><td>{last.ok ? '성공' : '실패'}</td></tr></tbody></table>

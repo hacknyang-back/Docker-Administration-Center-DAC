@@ -6,6 +6,7 @@ import { ACTIONS, cancelInfo, INSTALL_STEPS, LABEL, labelsOf as labels, type A }
 import { api, streamJson, open, drain, demux, DockerError, conn } from './adapters/docker.ts';
 import { run, jobSignal } from './lib/exec.ts';
 import { startJob, getJob, redact, type JobCtx } from './lib/jobs.ts';
+import { clipRaw, growRaw } from './lib/mask.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
 
@@ -168,21 +169,21 @@ export async function runContainer(a: A, ctx?: JobCtx) {
     else ctx?.log(`\n[DAC] container ${c.Id.slice(0, 12)} was not stopped; check it with: docker ps\n`);
     throw e;
   });
-  const out = await logsOf(c.Id);
+  const out = await logsOf(c.Id, body.Tty);
   ctx?.log(out);
   if (a.rm) await api('DELETE', `/containers/${c.Id}`, { query: { force: 1 } });
   if (w.StatusCode) ctx?.fail(w.StatusCode, `container exited ${w.StatusCode}`);
   return { id: c.Id, exitCode: w.StatusCode as number, output: out };
 }
 
-/** A finished container's output. Cut-off output and an error reply (e.g. log-driver none) are errors, not output. */
-async function logsOf(id: string) {
+/** A finished container's output, shortened (clip) when it is long. Cut-off output and an error reply (e.g. log-driver none) are errors, not output. */
+async function logsOf(id: string, tty = false) {
   const res = await open('GET', `/containers/${id}/logs`, { query: { stdout: 1, stderr: 1 }, timeoutMs: 60_000 });
-  const chunks: Buffer[] = [];
-  await drain(res, (d: Buffer) => chunks.push(d));
   let out = '';
-  demux((s) => (out += s))(Buffer.concat(chunks));
-  return out;
+  const add = (s: string) => { out = growRaw(out, s); };
+  if (tty) res.setEncoding('utf8'); // plain text, no frames: the program's own bytes must not be read as a frame's length
+  await drain(res, tty ? add : demux(add));
+  return clipRaw(out);
 }
 
 /** Run a throwaway helper container and return its output (network test, volume browse/backup). `timeoutMs` 0 = as long as it takes (volume data of any size). */
@@ -203,7 +204,7 @@ export async function oneShot(image: string, cmd: string[], host: A = {}, timeou
 /** docker CLI with argv array; streams into the job log. */
 export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean; timeoutMs?: number } = {}) {
   // pin the CLI to the Engine the API calls use: a tcp/ssh context would otherwise send compose/build to another Engine
-  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: (s) => ctx?.log(s), signal: ctx?.signal, env: { DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
+  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: ctx?.log, signal: ctx?.signal, env: { DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
   if (r.code !== 0 && ctx?.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'cancelled', exitCode: r.code });
   if (r.code !== 0 && !o.allowFail) throw Object.assign(new Error((r.stderr || r.stdout).trim().split('\n').slice(-3).join('\n') || `docker exited ${r.code}`), { exitCode: r.code, stdout: r.stdout, stderr: r.stderr });
   return r;
@@ -382,7 +383,7 @@ export const handlers: Record<string, Handler> = {
       ctx.log(`\n━━ [${i + 1}/${INSTALL_STEPS.length}] ${s.title.ko}\n`);
       const t0 = Date.now();
       try {
-        if (s.helper) await runHelper(s.helper, s.id === 'packages' ? a.version : undefined, pw, (d) => ctx.log(d));
+        if (s.helper) await runHelper(s.helper, s.id === 'packages' ? a.version : undefined, pw, ctx.log);
         else { const { negotiate } = await import('./adapters/docker.ts'); const v = await negotiate(); ctx.log(`GET /version → Engine ${v.Version}, API ${v.ApiVersion} (min ${v.MinAPIVersion})\n`); }
         ctx.step({ id: s.id, status: 'success', ms: Date.now() - t0 });
       } catch (e) {
@@ -394,8 +395,8 @@ export const handlers: Record<string, Handler> = {
     return { ok: true };
   },
   ...Object.fromEntries(['postinstall.docker-group', 'postinstall.fix-dotdocker', 'uninstall.purge', 'uninstall.data', 'uninstall.repo', 'daemon.restore', 'firewall.inspect', 'journal.docker', 'rootless.linger']
-    .map((id) => [id, (async (_a, ctx, pw) => runHelper(id, undefined, pw, (d) => ctx.log(d))) as Handler])),
-  ...Object.fromEntries(['start', 'stop', 'restart', 'enable', 'disable'].map((v) => [`service.${v}`, (async (a, ctx, pw) => runHelper(`service.${v}`, a.unit ?? 'docker', pw, (d) => ctx.log(d))) as Handler])),
+    .map((id) => [id, (async (_a, ctx, pw) => runHelper(id, undefined, pw, ctx.log)) as Handler])),
+  ...Object.fromEntries(['start', 'stop', 'restart', 'enable', 'disable'].map((v) => [`service.${v}`, (async (a, ctx, pw) => runHelper(`service.${v}`, a.unit ?? 'docker', pw, ctx.log)) as Handler])),
   'daemon.apply': async (a, ctx, pw) => {
     const { writeFileSync, unlinkSync } = await import('node:fs');
     const parsed = typeof a.json === 'string' ? JSON.parse(a.json) : a.json;
@@ -403,7 +404,7 @@ export const handlers: Record<string, Handler> = {
     const tmp = `/tmp/dac-daemon-${process.pid}-${Date.now()}.json`;
     // 'wx' (O_CREAT|O_EXCL): a file or symlink another local user planted at this predictable path makes this fail instead of being written and later read by root
     writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n', { mode: 0o644, flag: 'wx' });
-    try { return await runHelper('daemon.apply', tmp, pw, (d) => ctx.log(d)); } finally { try { unlinkSync(tmp); } catch { /* */ } }
+    try { return await runHelper('daemon.apply', tmp, pw, ctx.log); } finally { try { unlinkSync(tmp); } catch { /* */ } }
   },
 };
 

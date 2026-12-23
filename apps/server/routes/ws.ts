@@ -1,10 +1,20 @@
 // WebSocket relays: job progress, container logs/stats, Docker events, interactive exec.
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
+import type { Readable } from 'node:stream';
 import { open, demux, execHijack, api, streamJson, type DockerError } from '../adapters/docker.ts';
 import { subscribe, getJob } from '../lib/jobs.ts';
 
-const send = (ws: WebSocket, o: unknown) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+// A browser may stop reading (sleeping laptop, frozen tab): what it has not taken yet waits in DAC's memory, so there is a limit (bytes).
+const FULL = 1_000_000, GIVE_UP = 8_000_000;
+/** Give up on a browser that far behind: the page connects again by itself and starts from the current state. */
+const send = (ws: WebSocket, o: unknown) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > GIVE_UP) return ws.terminate(); ws.send(JSON.stringify(o)); };
+/** For a stream that must have no gap: read `src` only as fast as the browser takes it, like a pipe in a terminal. */
+const relay = (ws: WebSocket, src: Readable, data: string | Buffer) => {
+  if (ws.readyState !== 1) return;
+  ws.send(data, () => { if (src.isPaused() && ws.bufferedAmount < FULL / 2) src.resume(); });
+  if (ws.bufferedAmount > FULL) src.pause();
+};
 
 export async function wsRoutes(app: FastifyInstance) {
   app.get('/jobs/:id', { websocket: true }, (ws, req) => {
@@ -22,7 +32,8 @@ export async function wsRoutes(app: FastifyInstance) {
       const res = await open('GET', `/containers/${encodeURIComponent(id)}/logs`, { query: { stdout: 1, stderr: 1, follow: 1, tail: q.tail ?? 200, timestamps: q.timestamps ? 1 : 0, since: q.since } });
       if (ws.readyState !== 1) return res.destroy(); // the page left while the Engine was answering
       send(ws, { open: true, now: Date.now() });
-      const feed = info.Config.Tty ? (d: Buffer) => send(ws, { s: 'out', d: d.toString() }) : demux((d, s) => send(ws, { s, d }));
+      const line = (d: string, s: string) => relay(ws, res, JSON.stringify({ s, d }));
+      const feed = info.Config.Tty ? (d: Buffer) => line(d.toString(), 'out') : demux(line);
       res.on('data', feed);
       ws.on('close', () => res.destroy());
       // a stream that stops must say so: the page cannot tell it from a quiet container
@@ -64,7 +75,7 @@ export async function wsRoutes(app: FastifyInstance) {
     try {
       const { socket, execId } = await execHijack(id, shell, +q.cols || 80, +q.rows || 24);
       // binary frames: a UTF-8 character split across two reads must not be decoded per chunk
-      socket.on('data', (d: Buffer) => ws.readyState === 1 && ws.send(d, { binary: true }));
+      socket.on('data', (d: Buffer) => relay(ws, socket, d));
       socket.on('close', () => { send(ws, { exit: true }); ws.close(); });
       socket.on('error', (e) => send(ws, { error: e.message })); // EPIPE/ECONNRESET on the hijacked socket must not crash DAC ('close' follows)
       ws.on('message', (m: Buffer) => {

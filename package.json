@@ -1,6 +1,6 @@
 {
   "name": "docker-admin-center",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "type": "module",
   "description": "Docker Administration Center (DAC) — HackNyang",

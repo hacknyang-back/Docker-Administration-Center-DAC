@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { run } from './exec.ts';
+import { run, type RunOpts } from './exec.ts';
 import { ROOT } from './store.ts';
 
 const SUMS = join(ROOT, 'content/security/RELEASE-SHA256SUMS');
@@ -31,14 +31,14 @@ export const helperMode = async () => (await helperState()).mode;
 export class PrivError extends Error { exitCode: number; constructor(m: string, c: number) { super(m); this.exitCode = c; } }
 
 /** Run one helper action. `password` is used once per call and never logged. */
-export async function runHelper(action: string, arg: string | undefined, password: string | undefined, onData?: (s: string) => void) {
+export async function runHelper(action: string, arg: string | undefined, password: string | undefined, onData: RunOpts['onData'] = () => {}) {
   const mode = await helperMode();
   const args = mode === 'installed'
     ? ['-n', HELPER.installed, action, ...(arg ? [arg] : [])]
     : ['-S', '-p', '', '-k', '/bin/bash', HELPER.local, action, ...(arg ? [arg] : [])];
   if (mode === 'password' && !password) throw new PrivError('관리자 비밀번호가 필요합니다 (sudo)', 401);
   if (mode === 'password' && statSync(HELPER.local).mode & 0o002) throw new PrivError(`${HELPER.local} 파일을 누구나 바꿀 수 있어 root로 실행하지 않습니다. chmod o-w 로 권한을 고친 뒤 다시 시도하세요`, 403);
-  const r = await run('sudo', args, { input: mode === 'password' ? password + '\n' : undefined, onData: (s) => onData?.(s) }); // no cancel: an ordinary user may not signal a root process
+  const r = await run('sudo', args, { input: mode === 'password' ? password + '\n' : undefined, onData }); // no cancel: an ordinary user may not signal a root process
   if (/incorrect password|암호가 틀|Sorry, try again|잘못된 암호/i.test(r.stderr)) throw new PrivError('sudo 비밀번호가 올바르지 않습니다', 401);
   if (r.code !== 0) throw new PrivError(`${action} 실패 (exit ${r.code})`, r.code);
   return r;
