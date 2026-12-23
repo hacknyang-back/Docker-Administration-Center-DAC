@@ -8,6 +8,7 @@ import { Network, Radio, FileCode2 } from 'lucide-react';
 import { useApi, useWs, resumeEvents } from '../lib/api';
 import { Badge, Card, RealBadge, Cmd } from './ui';
 import { runAction } from './actions';
+import { probeCmd } from '../../../../packages/actions/registry';
 
 type C = { id: string; name: string; image: string; state: string; health?: string; project?: string; service?: string; number?: string; workingDir?: string; configFiles?: string;
   networks: { name: string; ip: string }[]; mounts: { type: string; name?: string; source: string; dest: string; rw: boolean }[]; ports: { host: string; target: string }[] };
@@ -98,7 +99,7 @@ function Block({ project, cs, topo, onProbe, onOpen }: { project: string; cs: C[
           <td className="actions"><button className="btn sm" disabled={!h.port || p?.running} title={h.port ? '' : '포트를 알 수 없음'} onClick={() => onProbe(h)}><Radio />TCP 확인</button></td></tr>; })}
       </tbody></table></div>}
       {edges.length > 0 && <p className="small muted mt">TCP 확인은 대상 포트에 연결이 열리는지만 봅니다. 애플리케이션의 응답·인증·데이터가 정상인지는 확인하지 않습니다.</p>}
-      {edges.length > 0 && <Cmd cmd={`docker run --rm --network container:${edges[0].h.from} busybox nc -z -w 3 ${edges[0].h.host} ${edges[0].h.port ?? '<port>'}`} />}
+      {edges.length > 0 && <Cmd cmd={probeCmd(edges[0].h.from, edges[0].h.host, edges[0].h.port)} />}
     </Card>
   );
 }

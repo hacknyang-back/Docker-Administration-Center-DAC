@@ -18,7 +18,11 @@ export interface ActionDef {
 }
 
 /** Quote for display only (execution always uses argv arrays). */
-export const q = (s: unknown) => { const v = String(s ?? ''); return /^[\w@%+=:,./-]+$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`; };
+export const q = (s: unknown) => { const v = String(s ?? ''); return /^[\w@%+=:,./•-]+$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`; };
+// Commands the pages show for copying whose folder, project or host name may come from a container's labels.
+export const projectFolder = (dir: string) => (dir.startsWith('/') ? q(dir) : `~/dac-workspace/${q(dir)}`);
+export const composeLogs = (project: string) => `docker compose -p ${q(project)} logs -f --tail 100`;
+export const probeCmd = (from: string, host: string, port?: string) => `docker run --rm --network ${q(`container:${from}`)} busybox nc -z -w 3 ${q(host)} ${port ?? '<port>'}`;
 const flag = (on: unknown, f: string) => (on ? ` ${f}` : '');
 const list = (xs: unknown, f: string) => (Array.isArray(xs) ? xs.filter(Boolean).map((x) => ` ${f} ${q(x)}`).join('') : '');
 const kv = (o: unknown, f: string) => (o && typeof o === 'object' ? Object.entries(o).filter(([k]) => k).map(([k, v]) => ` ${f} ${q(`${k}=${v}`)}`).join('') : '');

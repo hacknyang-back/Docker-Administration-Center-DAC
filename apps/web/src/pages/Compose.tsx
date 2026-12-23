@@ -13,6 +13,7 @@ import { ProjectPicker } from './DockerfileStudio';
 import { Topology } from '../components/Topology';
 import { useFile, ConflictBar } from '../components/FileSync';
 import { lintCompose } from '../../../../packages/lint/compose';
+import { composeLogs, projectFolder } from '../../../../packages/actions/registry';
 
 const STARTER = 'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8080:80"\n';
 /** Route to a real Compose project found on the Engine (working_dir + config_files labels), e.g. one started from a terminal. */
@@ -63,6 +64,7 @@ function Studio({ dir, files, project: labelProject }: { dir: string; files?: st
   const { text, setText, dirty } = f;
   const env = envF.text ?? ''; const setEnv = envF.setText;
   const shownDir = ext ? dir : `~/dac-workspace/${dir}`;
+  const cdDir = projectFolder(dir); // for commands to copy: the folder may come from a container's label
   const fileName = main.split('/').pop()!;
   const [tab, setTab] = useState<'graph' | 'visual' | 'config' | 'state' | 'logs' | 'watch'>('graph');
   const [file, setFile] = useState<'compose' | 'env'>('compose');
@@ -120,14 +122,14 @@ function Studio({ dir, files, project: labelProject }: { dir: string; files?: st
           {tab === 'config' && <Card title="docker compose config (최종 모델)" extra={<RealBadge />}>
             {!cfg ? <button className="btn" onClick={validate}><ShieldCheck />검증 실행</button> : cfg.loading ? <span className="small muted">검증 중…</span>
               : cfg.ok ? <><Callout kind="ok">유효합니다. 보간·병합이 적용된 최종 결과입니다.</Callout>{cfg.warnings && <Callout kind="warn">{cfg.warnings}</Callout>}<Cmd cmd={YAML.stringify(cfg.model)} prompt={false} wrap={false} /></>
-              : <><Callout kind="err" title="검증 실패"><code className="small" style={{ whiteSpace: 'pre-wrap' }}>{cfg.error}</code></Callout><Cmd cmd={`cd ${shownDir} && docker compose config`} /></>}
+              : <><Callout kind="err" title="검증 실패"><code className="small" style={{ whiteSpace: 'pre-wrap' }}>{cfg.error}</code></Callout><Cmd cmd={`cd ${cdDir} && docker compose config`} /></>}
           </Card>}
           {tab === 'visual' && <AddService text={text} onChange={setText} />}
-          {tab === 'logs' && <Card title="서비스 로그">{running?.length ? <><div className="row mb">{running.map((c) => <a key={c.Id} className="btn sm" href={`#/containers/${c.Names[0].slice(1)}/logs`}>{c.Labels['com.docker.compose.service']}</a>)}</div><LogStream id={running[0].Names[0].slice(1)} compact /></> : <p className="small muted">{running ? '실행 중인 서비스가 없습니다.' : '컨테이너 상태를 읽지 못했습니다.'}</p>}<Cmd cmd={`docker compose -p ${project} logs -f --tail 100`} /></Card>}
+          {tab === 'logs' && <Card title="서비스 로그">{running?.length ? <><div className="row mb">{running.map((c) => <a key={c.Id} className="btn sm" href={`#/containers/${c.Names[0].slice(1)}/logs`}>{c.Labels['com.docker.compose.service']}</a>)}</div><LogStream id={running[0].Names[0].slice(1)} compact /></> : <p className="small muted">{running ? '실행 중인 서비스가 없습니다.' : '컨테이너 상태를 읽지 못했습니다.'}</p>}<Cmd cmd={composeLogs(project)} /></Card>}
           {tab === 'watch' && <Card title="Compose Watch (개발 루프)" extra={<ConceptBadge />}>
             <p className="small"><code>build:</code>가 있는 서비스에 <code>develop.watch</code> 규칙을 넣으면 소스를 저장할 때마다 컨테이너로 동기화(sync)하거나 다시 빌드(rebuild)합니다.</p>
             <Cmd cmd={'services:\n  app:\n    build: .\n    develop:\n      watch:\n        - action: sync\n          path: ./src\n          target: /app/src\n        - action: rebuild\n          path: package.json'} prompt={false} wrap={false} />
-            <Cmd cmd={`cd ${shownDir}\ndocker compose watch        # 동기화 로그만 분리해서 보기\ndocker compose up --watch    # 앱 로그와 함께`} />
+            <Cmd cmd={`cd ${cdDir}\ndocker compose watch        # 동기화 로그만 분리해서 보기\ndocker compose up --watch    # 앱 로그와 함께`} />
             <p className="small muted">watch는 계속 실행되는 명령이라 호스트 터미널에서 실행하세요. 프로젝트 템플릿의 Node.js/Python 예제에 규칙이 들어 있습니다.</p>
           </Card>}
         </div>
