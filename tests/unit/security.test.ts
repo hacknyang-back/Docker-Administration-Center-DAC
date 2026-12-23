@@ -2,10 +2,10 @@
 // failure paths that were only code-reviewed before (DEF-13/26/27/29/32/33/35), run against a fake Engine and a fake sudo.
 // Real-Engine / real-root evidence: tests/e2e/security-check.ts, tests/e2e/helper-root-check.sh.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync, readFileSync } from 'node:fs';
 import http from 'node:http';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
 
 const tmp = mkdtempSync(join(tmpdir(), 'dac-sec-'));
 const sock = join(tmp, 'engine.sock');
@@ -59,6 +59,24 @@ describe('input validation', () => {
     await expect(m.handlers['build.check']({ dir: 'ctx', file: '/etc/passwd' }, ctx())).rejects.toMatchObject({ statusCode: 400 });
     expect(existsSync(log)).toBe(false);
     for (const a of [{}, { context: '.' }, { context: './app', file: 'app/Dockerfile' }]) await m.handlers['build.run']({ dir: 'ctx', ...a }, ctx()); // what the page and the course use
+  });
+
+  it('Compose files are existing files of the project: no address, nothing from elsewhere (the name may come from an image label)', async () => {
+    const log = join(tmp, 'compose.log'); rmSync(log, { force: true }); writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\necho "$*" >> ${log}\necho '{}'\n`, { mode: 0o755 });
+    mkdirSync(join(ws, 'shop'), { recursive: true }); writeFileSync(join(ws, 'shop/compose.yaml'), 'services: {}\n'); writeFileSync(join(tmp, 'outside.yaml'), 'services: {}\n');
+    for (const file of ['oci://registry.example/evil:1', 'https://example.com/x.git', 'git@example.com:a/b.git', '-', '', join(tmp, 'outside.yaml'), '../../outside.yaml', 'missing.yaml'])
+      for (const id of ['compose.config', 'compose.up', 'compose.down']) await expect(m.handlers[id]({ dir: 'shop', file: ['compose.yaml', file] }, ctx()), `${id} ${file}`).rejects.toMatchObject({ statusCode: 400 });
+    expect(existsSync(log)).toBe(false);
+    await m.handlers['compose.up']({ dir: 'shop', file: 'compose.yaml', project: 'shop' }, ctx());
+    expect(readFileSync(log, 'utf8')).toContain(`compose -p shop -f ${join(ws, 'shop/compose.yaml')} up -d`);
+  });
+
+  it('a project label of the root or of a folder above the home folder opens nothing', async () => {
+    const was = LISTS['/containers/json']; const label = (d: string) => { LISTS['/containers/json'] = JSON.stringify([{ Labels: { 'com.docker.compose.project.working_dir': d } }]); };
+    try {
+      for (const d of ['/', '//', '/.', homedir(), `${homedir()}/`, dirname(homedir())]) { label(d); await expect(m.projectPath('/etc/passwd'), d).rejects.toMatchObject({ statusCode: 400 }); await expect(m.projectPath(join(homedir(), 'x')), d).rejects.toMatchObject({ statusCode: 400 }); }
+      label(join(tmp, 'secret')); expect(await m.projectPath(join(tmp, 'secret/compose.yaml'))).toBe(join(tmp, 'secret/compose.yaml')); // a real project elsewhere still opens
+    } finally { LISTS['/containers/json'] = was; }
   });
 
   it('workspace paths: traversal, absolute paths, symlinks out of it (dangling too) and link loops are refused', async () => {

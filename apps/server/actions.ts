@@ -1,5 +1,5 @@
 // Action handlers: Registry ID → real Engine API / CLI execution. Every call is recorded as a job.
-import { mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync, statSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, dirname, basename } from 'node:path';
 import os from 'node:os';
 import { ACTIONS, cancelInfo, INSTALL_STEPS, LABEL, labelsOf as labels, type A } from '../../packages/actions/registry.ts';
@@ -41,8 +41,8 @@ export async function projectPath(p: string) {
   const inside = (root: string) => within(root, abs);
   if (inside(WORKSPACE)) return abs;
   const cs: any[] = await api('GET', '/containers/json', { query: { all: 1 } });
-  // a label of '/' or the home dir itself would expose everything: require a real project folder
-  if (cs.some((c) => { const d = c.Labels?.['com.docker.compose.project.working_dir']; return d && d !== '/' && resolve(d) !== os.homedir() && inside(d); })) return abs;
+  // a label of '/' (also spelled '//' or '/.'), of the home dir or of a folder above it would expose everything: require a real project folder
+  if (cs.some((c) => { const d = c.Labels?.['com.docker.compose.project.working_dir']; return d && relative(resolve(d), os.homedir()).split('/')[0] === '..' && inside(d); })) return abs;
   throw bad('path is outside the workspace and every known Compose project');
 }
 
@@ -209,9 +209,19 @@ export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string;
   return r;
 }
 
+/** A Compose file named by the caller, as an absolute path. The name may come from a container's labels, which the author of an image chooses:
+ *  Compose itself would also take an address (oci://…, https://….git) and run what is there, without asking. */
+async function composeFile(dir: string, f: unknown) {
+  if (typeof f !== 'string' || !f || f === '-') throw bad(`not a Compose file: ${f}`);
+  const p = await projectPath(isAbsolute(f) ? f : resolve(dir, f));
+  if (!statSync(p, { throwIfNoEntry: false })?.isFile()) throw bad(`Compose file not found: ${f}`);
+  return p;
+}
+
 const composeBase = async (a: A) => {
   const dir = await projectDir(a.dir);
-  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...[a.file ?? []].flat().flatMap((f: string) => ['-f', f]), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
+  const files = await Promise.all([a.file ?? []].flat().map((f) => composeFile(dir, f)));
+  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...files.flatMap((f) => ['-f', f]), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
 };
 
 type Handler = (a: A, ctx: JobCtx, pw?: string) => Promise<unknown>;
