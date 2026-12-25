@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import YAML from 'yaml';
 import { Save, Play, Square, RotateCw, ArrowDownToLine, ShieldCheck, Trash2, FolderOpen, Plus, FileCode2, Eye } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi, cliText } from '../lib/api';
+import { useApi, cliText, cname, get } from '../lib/api';
+import { clearImport, readImport } from '../lib/composeImport';
+import { modelView, otherFolders, planProblem, planTarget, planUrl, sameFile, studioPath, type ModelView, type Plan } from '../lib/composeModel';
 import { go, toast, useStatus, engineUp } from '../lib/state';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, Field, Dialog, RealBadge, ConceptBadge, StateBadge } from '../components/ui';
 import { runAction, LogBox } from '../components/actions';
@@ -11,29 +13,30 @@ import { ScenePlayer } from '../components/ScenePlayer';
 import { LogStream } from '../components/LogStream';
 import { ProjectPicker } from './DockerfileStudio';
 import { Topology } from '../components/Topology';
-import { useFile, ConflictBar } from '../components/FileSync';
+import { useFile, BlockedFile, ConflictBar } from '../components/FileSync';
+import { Boundary } from '../components/Boundary';
 import { lintCompose } from '../../../../packages/lint/compose';
-import { composeLogs, projectFolder } from '../../../../packages/actions/registry';
+import { ACTIONS, composeCmd, composeLogs, projectFolder } from '../../../../packages/actions/registry';
 
 const STARTER = 'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8080:80"\n';
 /** Route to a real Compose project found on the Engine (working_dir + config_files labels), e.g. one started from a terminal. */
 export const studioRoute = (c: { project?: string; workingDir?: string; configFiles?: string }) => {
   const files = (c.configFiles ?? '').split(',').filter(Boolean);
   const dir = c.workingDir ?? files[0]?.replace(/\/[^/]*$/, '');
-  return `compose/${encodeURIComponent(dir ?? '')}?project=${encodeURIComponent(c.project ?? '')}${files.length ? '&file=' + files.map(encodeURIComponent).join(',') : ''}`;
+  return studioPath(dir ?? '', { project: c.project, files });
 };
 
 export default function Compose({ route }: { route: { parts: string[]; query?: Record<string, string> } }) {
   const dir = route.parts[1];
   const q = route.query ?? {};
-  const imported = localStorage.getItem('dac.composeImport');
+  const imported = readImport();
   return (
     <div className="page">
       <PageHead page="compose" learn={['compose-model', 'docker-dns', 'volumes']} />
-      {dir ? <Studio key={dir + q.file} dir={dir} files={q.file?.split(',')} project={q.project} /> : <div className="grid g2">
-        <ProjectPicker page="compose" file="compose.yaml" starter={imported ?? STARTER} />
+      {dir ? <Studio key={JSON.stringify([dir, q])} dir={dir} files={q.file?.split(',').filter(Boolean)} project={q.project} edit={q.edit} /> : <div className="grid g2">
+        <ProjectPicker page="compose" file="compose.yaml" starter={imported ?? STARTER} onCreate={clearImport} />
         <div className="col" style={{ gap: 16 }}>
-          {imported && <Callout kind="info" title="컨테이너 화면에서 가져온 설정이 있습니다">새 프로젝트를 만들면 그 설정으로 compose.yaml 이 채워집니다.<Cmd cmd={imported} prompt={false} wrap={false} /><button className="btn sm" onClick={() => { localStorage.removeItem('dac.composeImport'); location.reload(); }}>버리기</button></Callout>}
+          {imported && <Callout kind="info" title="컨테이너 화면에서 가져온 설정이 있습니다">새 프로젝트를 만들면 그 설정으로 compose.yaml 이 채워집니다.<Cmd cmd={imported} prompt={false} wrap={false} /><button className="btn sm" onClick={() => { clearImport(); location.reload(); }}>버리기</button></Callout>}
           <ProjectsRunning />
           <ScenePlayer scene={SCENES['scene-compose-up']} />
         </div>
@@ -55,15 +58,23 @@ function ProjectsRunning() {
   </Card>;
 }
 
-function Studio({ dir, files, project: labelProject }: { dir: string; files?: string[]; project?: string }) {
+interface StudioProps { dir: string; files?: string[]; project?: string; /** The file in the editor, when it is not the first one. */ edit?: string }
+/** First ask which files and project name Compose will use: the editor opens one of those, not a file of the usual name that nothing reads. */
+function Studio(p: StudioProps) {
+  const { data: plan, error, reload } = useApi<Plan>(planUrl(p.dir, p.files));
+  const main = useRef<string | null>(null); // chosen once: saving can change the plan, but not what is being edited
+  if (!plan && !error) return <div className="muted">불러오는 중…</div>;
+  main.current ??= p.edit ?? p.files?.[0] ?? plan?.files?.[0] ?? `${p.dir}/compose.yaml`;
+  return <StudioEdit {...p} main={main.current} plan={error ? null : plan} problem={planProblem(plan, error)} reloadPlan={reload} />;
+}
+
+function StudioEdit({ dir, files, project: labelProject, main, plan, problem, reloadPlan }: StudioProps & { main: string; plan: Plan | null; problem: string; reloadPlan: () => void }) {
   const s = useStatus();
   const ext = dir.startsWith('/');
-  const main = files?.[0] ?? `${dir}/compose.yaml`;
   const f = useFile(main, STARTER);
   const envF = useFile(`${dir}/.env`);
   const { text, setText, dirty } = f;
   const env = envF.text ?? ''; const setEnv = envF.setText;
-  const shownDir = ext ? dir : `~/dac-workspace/${dir}`;
   const cdDir = projectFolder(dir); // for commands to copy: the folder may come from a container's label
   const fileName = main.split('/').pop()!;
   const [tab, setTab] = useState<'graph' | 'visual' | 'config' | 'state' | 'logs' | 'watch'>('graph');
@@ -72,36 +83,51 @@ function Studio({ dir, files, project: labelProject }: { dir: string; files?: st
   const [down, setDown] = useState(false);
   const [opts, setOpts] = useState({ build: false, wait: true, forceRecreate: false });
   const diags = useMemo(() => (text ? lintCompose(text) : []), [text]);
-  const model = useMemo(() => { try { return YAML.parse(text ?? '') ?? {}; } catch { return null; } }, [text]);
-  const project = labelProject || (model?.name as string) || dir.split('/').pop()!.toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  const target = { dir, ...(files ? { file: files } : {}), ...(labelProject ? { project: labelProject } : {}) };
-  const { data: running, reload: reloadRun } = useApi<any[]>(s && engineUp(s) ? `/docker/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: [`com.docker.compose.project=${project}`] }))}` : null, 4000);
-  const anyDirty = dirty || envF.dirty;
+  const model = useMemo(() => { try { return modelView(YAML.parse(text ?? '', { uniqueKeys: false, merge: true })); } catch { return null; } }, [text]);
+  const { data: meta } = useApi<{ workspace?: string }>('/meta');
+  const target = planTarget(dir, plan, { files, project: labelProject }), project = target.project;
+  const { data: running, reload: reloadRun } = useApi<any[]>(s && engineUp(s) && project ? `/docker/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: [`com.docker.compose.project=${project}`] }))}` : null, 4000);
+  const anyDirty = dirty || envF.dirty, stuck = !!(f.blocked || envF.blocked);
+  const used = plan?.files ?? [], unused = used.length > 0 && !used.some((x) => sameFile(x, main));
   // the same project name started from another folder: this page's up/down would change those containers
-  const elsewhere = [...new Set((running ?? []).map((c) => c.Labels?.['com.docker.compose.project.working_dir'] as string | undefined))].filter((d) => d && d !== dir && !d.endsWith('/' + dir));
+  const elsewhere = otherFolders((running ?? []).map((c) => c.Labels?.['com.docker.compose.project.working_dir']), dir, meta?.workspace);
   // stops (throws) on a disk conflict so up/config never run against a file the user has not reconciled
   const save = async () => {
     try { if (dirty) await f.save(); if (envF.dirty) await envF.save(); toast('ok', `${fileName} 저장`); }
-    catch (e) { toast('err', (e as Error).message + ' — 위의 안내에서 선택하세요'); throw e; }
+    catch (e) { throw new Error((e as Error).message + ' — 편집기 위의 안내를 확인하세요'); }
   };
-  const act = async (id: string, extra: any = {}) => { if (anyDirty) await save(); await runAction(id, { ...target, ...extra }).catch(() => {}); setTimeout(reloadRun, 1500); };
-  const validate = async () => { if (anyDirty) await save(); setCfg({ loading: true }); setTab('config'); try { setCfg(await runAction('compose.config', target, { quiet: true })); } catch (e) { setCfg({ ok: false, error: (e as Error).message }); } };
-  if (text === null) return <div className="muted">불러오는 중…</div>;
+  useEffect(() => { reloadPlan(); }, [f.saved, f.exists, envF.saved]); // saved here or changed outside: `name:` and .env decide the project and the files
+  /** Save, then go on only if Compose would still use the files and the project shown on this page. */
+  const ready = async () => {
+    if (anyDirty) await save();
+    const now = planTarget(dir, await get<Plan>(planUrl(dir, files)), { files, project: labelProject });
+    if (JSON.stringify(now) === JSON.stringify(target)) return true;
+    reloadPlan(); toast('info', `실행 대상이 바뀌었습니다: 프로젝트 ${now.project ?? '—'}, 파일 ${now.file?.length ?? 0}개. 확인하고 다시 눌러 주세요.`); return false;
+  };
+  const act = async (id: string, extra: any = {}) => {
+    if (['compose.up', 'compose.pull'].includes(id)) try { if (!(await ready())) return; } catch (e) { toast('err', (e as Error).message); return; } // stop and restart do not read the edited text
+    await runAction(id, { ...target, ...extra }).catch(() => {}); setTimeout(reloadRun, 1500);
+  };
+  const validate = async () => { try { if (!(await ready())) return; } catch (e) { toast('err', (e as Error).message); return; } setCfg({ loading: true }); setTab('config'); try { setCfg(await runAction('compose.config', target, { quiet: true })); } catch (e) { setCfg({ ok: false, error: (e as Error).message }); } };
+  if (text === null && !f.blocked) return <div className="muted">불러오는 중…</div>;
   const errs = diags.filter((d) => d.severity === 'error').length;
+  const no = !engineUp(s) || !!problem || stuck; // nothing that reads the files
+  const parts = used.length > 1 || !!model?.include; // the editor shows only a part of the project
   return (
     <>
       <div className="row mb">
-        <button className="btn ghost sm" onClick={() => go('compose')}><FolderOpen />{ext ? dir.split('/').pop() : dir}</button><code className="small muted ellipsis" style={{ maxWidth: 220 }} title={main}>{ext ? main : `${shownDir}/${fileName}`}</code><Badge>프로젝트: {project}</Badge>{anyDirty && <Badge kind="warn">저장 안 됨</Badge>}
+        <button className="btn ghost sm" onClick={() => go('compose')}><FolderOpen />{ext ? dir.split('/').pop() : dir}</button><code className="small muted ellipsis" style={{ maxWidth: 320 }} title={main}>{main.startsWith('/') ? main : `~/dac-workspace/${main}`}</code><Badge>프로젝트: {project ?? '—'}</Badge>{anyDirty && <Badge kind="warn">저장 안 됨</Badge>}
       </div>
       <div className="row mb">
-        <button className="btn" disabled={!anyDirty} onClick={() => save().catch(() => {})}><Save />저장</button>
-        <button className="btn" onClick={validate} disabled={!engineUp(s)}><ShieldCheck />config 검증</button>
-        <button className="btn primary" disabled={!engineUp(s) || errs > 0} onClick={() => act('compose.up', opts)}><Play />up</button>
+        <button className="btn" disabled={!anyDirty || stuck} onClick={() => save().catch((e) => toast('err', e.message))}><Save />저장</button>
+        <button className="btn" onClick={validate} disabled={no}><ShieldCheck />config 검증</button>
+        <button className="btn primary" disabled={no || errs > 0} onClick={() => act('compose.up', opts)}><Play />up</button>
         <button className="btn" disabled={!engineUp(s)} onClick={() => act('compose.stop')}><Square />stop</button>
         <button className="btn" disabled={!engineUp(s)} onClick={() => act('compose.restart')}><RotateCw />restart</button>
-        <button className="btn" disabled={!engineUp(s)} onClick={() => act('compose.pull')}><ArrowDownToLine />pull</button>
+        <button className="btn" disabled={no} onClick={() => act('compose.pull')}><ArrowDownToLine />pull</button>
         <span className="spacer" /><button className="btn danger" disabled={!engineUp(s)} onClick={() => setDown(true)}><Trash2 />down</button>
       </div>
+      <PlanInfo plan={plan} problem={f.exists || f.blocked ? problem : problem && `${fileName} 이(가) 아직 없습니다. 저장하면 만들어지고 실행할 수 있습니다. (${problem})`} main={main} unused={unused} given={{ project: labelProject, files }} dir={dir} dirty={anyDirty} />
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="col" style={{ gap: 8, minWidth: 0 }}>
           {elsewhere.length > 0 && <Callout kind="warn" title={`프로젝트 ${project} 은(는) 다른 폴더에서 실행됐습니다`}><code>{elsewhere.join(', ')}</code><br />여기서 up·stop·down 하면 그 컨테이너와 볼륨이 바뀌거나 삭제됩니다. 따로 쓰려면 <code>name:</code> 을 다른 이름으로 바꾸세요.</Callout>}
@@ -110,33 +136,52 @@ function Studio({ dir, files, project: labelProject }: { dir: string; files?: st
             <label className="check small"><input type="checkbox" checked={opts.build} onChange={(e) => setOpts({ ...opts, build: e.target.checked })} />--build</label>
             <label className="check small"><input type="checkbox" checked={opts.wait} onChange={(e) => setOpts({ ...opts, wait: e.target.checked })} />--wait</label>
             <label className="check small"><input type="checkbox" checked={opts.forceRecreate} onChange={(e) => setOpts({ ...opts, forceRecreate: e.target.checked })} />--force-recreate</label></div>
-          {file === 'compose' ? <Editor value={text} onChange={setText} lang="yaml" diags={diags} height={520} ariaLabel={`${fileName} 편집기`} />
-            : <><Editor value={env} onChange={setEnv} lang="text" height={520} ariaLabel=".env 편집기" /><p className="small muted">.env 의 값은 compose.yaml 의 ${'{VAR}'} 에 들어갑니다. 비밀 값은 Git에 올리지 마세요.</p></>}
-          <div className="row small muted">{errs ? <Badge kind="err">YAML 오류 {errs}</Badge> : <Badge kind="ok">YAML 문법 OK</Badge>} 경고 {diags.length - errs} · 서비스 {Object.keys(model?.services ?? {}).length}</div>
+          {file === 'compose' ? (f.blocked ? <BlockedFile f={f} name={fileName} /> : <Editor value={text ?? ''} onChange={setText} lang="yaml" diags={diags} height={520} ariaLabel={`${fileName} 편집기`} />)
+            : envF.blocked ? <BlockedFile f={envF} name=".env" /> : <><Editor value={env} onChange={setEnv} lang="text" height={520} ariaLabel=".env 편집기" /><p className="small muted">.env 의 값은 compose.yaml 의 ${'{VAR}'} 에 들어갑니다. 비밀 값은 Git에 올리지 마세요.</p></>}
+          <div className="row small muted">{f.blocked ? <Badge>검사할 수 없음</Badge> : <>{errs ? <Badge kind="err">YAML 오류 {errs}</Badge> : <Badge kind="ok">YAML 문법 OK</Badge>} 경고 {diags.length - errs} · 서비스 {model?.services.length ?? 0}</>}{envF.blocked && <Badge kind="warn">.env 를 읽을 수 없음</Badge>}</div>
         </div>
         <div className="col" style={{ gap: 12, minWidth: 0 }}>
           <Tabs tabs={[['graph', '구성도'], ['state', `실행 상태 ${running?.length ?? ''}`], ['config', 'config'], ['visual', '서비스 추가'], ['logs', '로그'], ['watch', 'Watch']]} value={tab} onChange={setTab} />
-          {tab === 'graph' && <><Topology project={project} />
-            {model ? <ComposeGraph model={model} running={running} /> : <Callout kind="err">YAML을 해석할 수 없어 선언 구성도를 그릴 수 없습니다.</Callout>}</>}
-          {tab === 'state' && <StateTab running={running} model={model} cfg={cfg} onValidate={validate} />}
+          <Boundary at={tab + text} what="이 탭">{/* the editor next to it keeps its unsaved text */}
+          {tab === 'graph' && <>{project && <Topology project={project} />}
+            {f.blocked ? null : model ? <ComposeGraph model={model} running={running} part={parts} /> : <Callout kind="err">YAML을 해석할 수 없어 선언 구성도를 그릴 수 없습니다.</Callout>}</>}
+          {tab === 'state' && <StateTab running={running} model={model} cfg={cfg} part={parts} onValidate={no ? undefined : validate} />}
           {tab === 'config' && <Card title="docker compose config (최종 모델)" extra={<RealBadge />}>
-            {!cfg ? <button className="btn" onClick={validate}><ShieldCheck />검증 실행</button> : cfg.loading ? <span className="small muted">검증 중…</span>
+            {!cfg ? <button className="btn" disabled={no} onClick={validate}><ShieldCheck />검증 실행</button> : cfg.loading ? <span className="small muted">검증 중…</span>
               : cfg.ok ? <><Callout kind="ok">유효합니다. 보간·병합이 적용된 최종 결과입니다.</Callout>{cfg.warnings && <Callout kind="warn">{cfg.warnings}</Callout>}<Cmd cmd={YAML.stringify(cfg.model)} prompt={false} wrap={false} /></>
-              : <><Callout kind="err" title="검증 실패"><code className="small" style={{ whiteSpace: 'pre-wrap' }}>{cfg.error}</code></Callout><Cmd cmd={`cd ${cdDir} && docker compose config`} /></>}
+              : <><Callout kind="err" title="검증 실패"><code className="small" style={{ whiteSpace: 'pre-wrap' }}>{cfg.error}</code></Callout><Cmd cmd={ACTIONS['compose.config'].cli(target)} /></>}
           </Card>}
-          {tab === 'visual' && <AddService text={text} onChange={setText} />}
-          {tab === 'logs' && <Card title="서비스 로그">{running?.length ? <><div className="row mb">{running.map((c) => <a key={c.Id} className="btn sm" href={`#/containers/${c.Names[0].slice(1)}/logs`}>{c.Labels['com.docker.compose.service']}</a>)}</div><LogStream id={running[0].Names[0].slice(1)} compact /></> : <p className="small muted">{running ? '실행 중인 서비스가 없습니다.' : '컨테이너 상태를 읽지 못했습니다.'}</p>}<Cmd cmd={composeLogs(project)} /></Card>}
+          {tab === 'visual' && !f.blocked && <AddService text={text ?? ''} onChange={setText} />}
+          {tab === 'logs' && <Card title="서비스 로그">{running?.length ? <><div className="row mb">{running.map((c) => <a key={c.Id} className="btn sm" href={`#/containers/${encodeURIComponent(cname(c))}/logs`}>{c.Labels['com.docker.compose.service']}</a>)}</div><LogStream id={cname(running[0])} compact /></> : <p className="small muted">{running ? '실행 중인 서비스가 없습니다.' : '컨테이너 상태를 읽지 못했습니다.'}</p>}{project && <Cmd cmd={composeLogs(project)} />}</Card>}
           {tab === 'watch' && <Card title="Compose Watch (개발 루프)" extra={<ConceptBadge />}>
             <p className="small"><code>build:</code>가 있는 서비스에 <code>develop.watch</code> 규칙을 넣으면 소스를 저장할 때마다 컨테이너로 동기화(sync)하거나 다시 빌드(rebuild)합니다.</p>
             <Cmd cmd={'services:\n  app:\n    build: .\n    develop:\n      watch:\n        - action: sync\n          path: ./src\n          target: /app/src\n        - action: rebuild\n          path: package.json'} prompt={false} wrap={false} />
-            <Cmd cmd={`cd ${cdDir}\ndocker compose watch        # 동기화 로그만 분리해서 보기\ndocker compose up --watch    # 앱 로그와 함께`} />
+            <Cmd cmd={`cd ${cdDir}\n# 동기화 로그만 분리해서 보기\n${composeCmd(target)} watch\n# 앱 로그와 함께\n${composeCmd(target)} up --watch`} />
             <p className="small muted">watch는 계속 실행되는 명령이라 호스트 터미널에서 실행하세요. 프로젝트 템플릿의 Node.js/Python 예제에 규칙이 들어 있습니다.</p>
           </Card>}
+          </Boundary>
         </div>
       </div>
       {down && <DownDialog target={target} onClose={() => { setDown(false); setTimeout(reloadRun, 1500); }} />}
     </>
   );
+}
+
+/** What really runs: the project name, every file in the order Compose reads them, and what decided that. */
+function PlanInfo({ plan, problem, main, unused, given, dir, dirty }: { plan: Plan | null; problem: string; main: string; unused: boolean; given: { project?: string; files?: string[] }; dir: string; dirty: boolean }) {
+  const files = plan?.files ?? [], byEnv = plan?.from === 'env', nameByEnv = plan?.projectFrom === 'env' && !given.project;
+  return <div className="col mb" style={{ gap: 8 }}>
+    {problem && <Callout kind="warn" title="지금은 실행할 수 없습니다"><span style={{ overflowWrap: 'anywhere' }}>{problem}</span></Callout>}
+    {unused && <Callout kind="warn" title="편집기의 파일은 실행에 쓰이지 않습니다">Compose가 읽는 파일은 아래 목록입니다.</Callout>}
+    {!problem && (files.length > 1 || byEnv || nameByEnv || unused || !!plan?.profiles) && <Callout kind="info" title={`실행에 쓰는 파일 ${files.length}개, 프로젝트 ${given.project || plan?.project}`}>
+      <ol className="small" style={{ margin: '4px 0', paddingLeft: 20 }}>{files.map((x) => <li key={x}><code style={{ overflowWrap: 'anywhere' }}>{x}</code>{' '}{sameFile(x, main) ? <Badge>편집기</Badge>
+        : <button className="btn sm ghost" disabled={dirty} title={dirty ? '먼저 저장하세요' : ''} onClick={() => go(studioPath(dir, { ...given, edit: x }))}>편집기에서 열기</button>}</li>)}</ol>
+      {files.length > 1 && <div className="small">위에서 아래로 합치며, 같은 설정은 뒤의 파일이 이깁니다. up·pull·down 은 이 파일 모두에 적용됩니다.</div>}
+      {byEnv && <div className="small">파일은 환경 변수 <code>COMPOSE_FILE</code>(.env)이 정했습니다.</div>}
+      {nameByEnv && <div className="small">프로젝트 이름은 환경 변수 <code>COMPOSE_PROJECT_NAME</code>(.env)이 정했습니다. YAML의 <code>name:</code> 보다 우선합니다.</div>}
+      {plan?.profiles && <div className="small">켜진 프로필(<code>COMPOSE_PROFILES</code>): <code>{plan.profiles}</code></div>}
+    </Callout>}
+  </div>;
 }
 
 function DownDialog({ target, onClose }: { target: Record<string, unknown>; onClose: () => void }) {
@@ -152,41 +197,29 @@ function DownDialog({ target, onClose }: { target: Record<string, unknown>; onCl
   );
 }
 
-/** Mount type as Compose reads it: short syntax "src:dst" (path → bind, name → volume), a lone "dst" is an anonymous volume; long syntax has `type`. */
-const mountOf = (m: any): [string, string] => {
-  if (typeof m !== 'string') { const t = m.type ?? 'volume'; return [t, m.source ?? (t === 'volume' ? '(익명) ' : '') + (m.target ?? '')]; }
-  if (!m.includes(':')) return ['volume', `(익명) ${m}`];
-  const src = m.split(':')[0]; return [/^[./~$]/.test(src) ? 'bind' : 'volume', src];
-};
-
 /** Declared services/networks/volumes drawn from YAML, coloured by live state. */
-function ComposeGraph({ model, running }: { model: any; running: any[] | null }) {
-  const svcs = Object.entries<any>(model.services ?? {});
-  const nets = [...new Set(['default', ...Object.keys(model.networks ?? {})])].filter((n) => n !== 'default' || svcs.some(([, v]) => !v?.networks));
-  const vols = Object.keys(model.volumes ?? {});
+function ComposeGraph({ model, running, part }: { model: ModelView; running: any[] | null; part: boolean }) {
+  const svcs = model.services, nets = model.networks.map((n) => n.name);
   const W = Math.max(520, Math.max(svcs.length, nets.length) * 175 + 20); const colX = (i: number, n: number) => W / 2 + (i - (n - 1) / 2) * 175;
   const st = (name: string) => running?.find((c) => c.Labels?.['com.docker.compose.service'] === name);
-  const sy = 150; const maxVol = Math.max(0, ...svcs.map(([, v]) => (v?.volumes ?? []).length));
+  const sy = 150; const maxVol = svcs.reduce((a, v) => Math.max(a, v.volumes.length), 0);
   const H = sy + 100 + maxVol * 18;
   return (
-    <Card title="선언 구성도 (YAML 기준)" extra={<span className="row"><Badge>선언</Badge></span>}>
+    <Card title="선언 구성도 (YAML 기준)" extra={<span className="row">{part && <Badge kind="warn">편집기의 파일만</Badge>}<Badge>선언</Badge></span>}>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%' }} role="img" aria-label="Compose 구성도">
         <defs><marker id="dep" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="var(--dg-slate)" /></marker></defs>
-        {nets.map((n, i) => <g key={n}><rect x={colX(i, nets.length) - 75} y={14} width={150} height={34} rx={17} fill="var(--dg-amber-bg)" stroke="var(--dg-amber)" /><text x={colX(i, nets.length)} y={36} textAnchor="middle" style={{ fontSize: 13.5, fontWeight: 650, fill: 'var(--text)' }}>net: {n}{model.networks?.[n]?.internal ? ' 🔒' : ''}</text></g>)}
-        {svcs.map(([name, v], i) => {
+        {nets.map((n, i) => <g key={n}><rect x={colX(i, nets.length) - 75} y={14} width={150} height={34} rx={17} fill="var(--dg-amber-bg)" stroke="var(--dg-amber)" /><text x={colX(i, nets.length)} y={36} textAnchor="middle" style={{ fontSize: 13.5, fontWeight: 650, fill: 'var(--text)' }}>net: {n}{model.networks[i].internal ? ' 🔒' : ''}</text></g>)}
+        {svcs.map((v, i) => { const { name, networks: myNets, deps, ports } = v;
           const x = colX(i, svcs.length); const c = st(name); const up = c?.State === 'running';
-          const myNets = v?.networks ? (Array.isArray(v.networks) ? v.networks : Object.keys(v.networks)) : ['default'];
-          const deps = v?.depends_on ? (Array.isArray(v.depends_on) ? v.depends_on : Object.keys(v.depends_on)) : [];
-          const ports = (v?.ports ?? []).map((p: any) => (typeof p === 'object' ? `${p.published}→${p.target}` : String(p).split(':').slice(-2).join('→')));
           return <g key={name}>
             {myNets.map((n: string) => nets.includes(n) && <line key={n} x1={x} y1={sy - 43} x2={colX(nets.indexOf(n), nets.length)} y2={48} stroke="var(--dg-amber)" strokeDasharray="4 3" />)}
-            {deps.map((d: string) => { const j = svcs.findIndex(([k]) => k === d); const x2 = colX(j, svcs.length); return j >= 0 && <path key={d} d={`M${x + (x2 > x ? 30 : -30)} ${sy + 43} C ${x} ${sy + 80}, ${x2} ${sy + 80}, ${x2 + (x2 > x ? -30 : 30)} ${sy + 45}`} fill="none" stroke="var(--dg-slate)" strokeWidth={1.5} markerEnd="url(#dep)" />; })}
+            {deps.map((d: string) => { const j = svcs.findIndex((x) => x.name === d); const x2 = colX(j, svcs.length); return j >= 0 && <path key={d} d={`M${x + (x2 > x ? 30 : -30)} ${sy + 43} C ${x} ${sy + 80}, ${x2} ${sy + 80}, ${x2 + (x2 > x ? -30 : 30)} ${sy + 45}`} fill="none" stroke="var(--dg-slate)" strokeWidth={1.5} markerEnd="url(#dep)" />; })}
             <rect x={x - 76} y={sy - 43} width={152} height={86} rx={12} fill={up ? 'var(--dg-green-bg)' : c ? 'var(--dg-red-bg)' : 'var(--dg-gray-bg)'} stroke={up ? 'var(--dg-green)' : c ? 'var(--dg-red)' : 'var(--dg-line)'} strokeWidth={2} />
             <text x={x} y={sy - 20} textAnchor="middle" style={{ fontSize: 15, fontWeight: 700, fill: 'var(--text)' }}>{name}</text>
-            <text x={x} y={sy - 2} textAnchor="middle" style={{ fontSize: 11.5, fill: 'var(--text-2)', fontFamily: 'var(--mono)' }}>{String(v?.image ?? (v?.build ? 'build: ' + (typeof v.build === 'string' ? v.build : v.build.context ?? '.') : '')).slice(0, 19)}</text>
+            <text x={x} y={sy - 2} textAnchor="middle" style={{ fontSize: 11.5, fill: 'var(--text-2)', fontFamily: 'var(--mono)' }}>{v.image.slice(0, 19)}</text>
             <text x={x} y={sy + 16} textAnchor="middle" style={{ fontSize: 11.5, fontWeight: 600, fill: up ? 'var(--dg-green-tx)' : c ? 'var(--dg-red-tx)' : 'var(--dg-slate)' }}>{c ? c.State + (/\((\w+)\)/.exec(c.Status)?.[0] ?? '') : running ? '미실행' : '상태 확인 못 함'}</text>
             {ports.length > 0 && <text x={x} y={sy + 33} textAnchor="middle" style={{ fontSize: 11.5, fill: 'var(--accent-text)', fontFamily: 'var(--mono)' }}>:{ports.join(' ')}</text>}
-            {(v?.volumes ?? []).map((m: any, k: number) => { const [type, text] = mountOf(m); return <text key={k} x={x} y={sy + 100 + k * 18} textAnchor="middle" style={{ fontSize: 11.5, fill: type === 'volume' ? 'var(--dg-violet-tx)' : 'var(--text-2)', fontFamily: 'var(--mono)' }}>{type === 'bind' ? '▸ ' : type === 'volume' ? '◆ ' : '○ '}{text.slice(0, 22)}</text>; })}
+            {v.volumes.map(([type, text], k) => { return <text key={k} x={x} y={sy + 100 + k * 18} textAnchor="middle" style={{ fontSize: 11.5, fill: type === 'volume' ? 'var(--dg-violet-tx)' : 'var(--text-2)', fontFamily: 'var(--mono)' }}>{type === 'bind' ? '▸ ' : type === 'volume' ? '◆ ' : '○ '}{text.slice(0, 22)}</text>; })}
           </g>;
         })}
       </svg>
@@ -195,22 +228,23 @@ function ComposeGraph({ model, running }: { model: any; running: any[] | null })
   );
 }
 
-function StateTab({ running, model, cfg, onValidate }: { running: any[] | null; model: any; cfg: any; onValidate: () => void }) {
-  const declared = Object.keys(model?.services ?? {});
+function StateTab({ running, model, cfg, part, onValidate }: { running: any[] | null; model: ModelView | null; cfg: any; part: boolean; onValidate?: () => void }) {
+  const whole = !part || !!cfg?.ok; // with more files than the editor's, only the merged result knows every service
+  const declared = [...new Set([...(model?.services ?? []).map((x) => x.name), ...(part && cfg?.ok ? Object.keys(cfg.model?.services ?? {}) : [])])];
   if (!running) return <Card title="선언 vs 실행 중"><p className="small muted">컨테이너 상태를 읽지 못해 비교할 수 없습니다.</p></Card>;
   return (
     <Card title="선언 vs 실행 중" extra={<RealBadge />}>
       <table className="t"><thead><tr><th>서비스</th><th>컨테이너</th><th>상태</th><th>설정 해시</th></tr></thead><tbody>
         {declared.map((name) => {
           const cs = running.filter((c) => c.Labels?.['com.docker.compose.service'] === name);
-          const want = cfg?.hashes?.[name];
+          const want = cfg?.hashes && Object.hasOwn(cfg.hashes, name) ? cfg.hashes[name] : undefined;
           if (!cs.length) return <tr key={name}><td><b>{name}</b></td><td className="small muted">없음</td><td><Badge>미생성</Badge></td><td className="small muted">up 하면 생성</td></tr>;
-          return cs.map((c) => { const have = c.Labels['com.docker.compose.config-hash']; return <tr key={c.Id}><td><b>{name}</b></td><td className="mono small">{c.Names[0].slice(1)}</td><td><StateBadge state={c.State} /></td>
+          return cs.map((c) => { const have = c.Labels['com.docker.compose.config-hash']; return <tr key={c.Id}><td><b>{name}</b></td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td>
             <td className="small">{!want ? <span className="muted">{have?.slice(0, 8)}</span> : want === have ? <Badge kind="ok">일치 — 유지</Badge> : <Badge kind="warn">변경됨 → up 시 재생성</Badge>}</td></tr>; });
         })}
-        {running.filter((c) => !declared.includes(c.Labels?.['com.docker.compose.service'])).map((c) => <tr key={c.Id}><td className="muted">{c.Labels?.['com.docker.compose.service']}</td><td className="mono small">{c.Names[0].slice(1)}</td><td><StateBadge state={c.State} /></td><td><Badge kind="warn">orphan (--remove-orphans)</Badge></td></tr>)}
+        {running.filter((c) => !declared.includes(c.Labels?.['com.docker.compose.service'])).map((c) => <tr key={c.Id}><td className="muted">{c.Labels?.['com.docker.compose.service']}</td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td><td>{whole ? <Badge kind="warn">orphan (--remove-orphans)</Badge> : <span className="small muted">편집기의 파일에 없음 (config 검증으로 전체 확인)</span>}</td></tr>)}
       </tbody></table>
-      {!cfg?.hashes && <button className="btn sm mt" onClick={onValidate}><Eye />config 해시 비교 (docker compose config --hash)</button>}
+      {!cfg?.hashes && onValidate && <button className="btn sm mt" onClick={onValidate}><Eye />config 해시 비교 (docker compose config --hash)</button>}
       <p className="small muted mt">Compose는 서비스 설정의 해시를 컨테이너 라벨 <code>com.docker.compose.config-hash</code>에 저장하고, up 할 때 비교해 바뀐 서비스만 다시 만듭니다.</p>
     </Card>
   );
@@ -230,9 +264,9 @@ function AddService({ text, onChange }: { text: string; onChange: (t: string) =>
     if (a.depends) svc.depends_on = a.healthy ? { [a.depends]: { condition: 'service_healthy' } } : [a.depends];
     if (a.health) svc.healthcheck = { test: ['CMD-SHELL', a.health], interval: '5s', retries: 5 };
     if (a.restart !== 'no') svc.restart = a.restart;
-    doc.setIn(['services', a.name], doc.createNode(svc));
+    try { doc.setIn(['services', a.name], doc.createNode(svc)); } catch { toast('err', 'services: 아래에 서비스를 추가할 수 없는 모양입니다. 편집기에서 먼저 고쳐 주세요'); return; }
     const named = a.volume.split(':')[0];
-    if (named && !/^[./~]/.test(named) && !doc.hasIn(['volumes', named])) doc.setIn(['volumes', named], null);
+    try { if (named && !/^[./~]/.test(named) && !doc.hasIn(['volumes', named])) doc.setIn(['volumes', named], null); } catch { /* `volumes:` is no mapping: the check in the editor says so */ }
     onChange(doc.toString());
     toast('info', `서비스 ${a.name} 추가 — 저장을 눌러 주세요`);
   };

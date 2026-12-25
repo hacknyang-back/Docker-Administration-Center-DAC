@@ -4,13 +4,14 @@ import { useApi, get, post } from '../lib/api';
 import { go, toast, useStatus, engineUp } from '../lib/state';
 import { PageHead, Card, Badge, Callout, Dialog, Field, KV, ConceptBadge, RealBadge, Empty } from '../components/ui';
 import { Markdown } from '../components/Markdown';
+import { route } from '../lib/route';
 
 const LEVEL: Record<string, [string, 'ok' | 'info' | 'warn']> = { beginner: ['입문', 'ok'], intermediate: ['중급', 'info'], advanced: ['고급', 'warn'] };
 
-export default function Templates({ route }: { route: { parts: string[] } }) {
+export default function Templates({ route: at }: { route: { parts: string[] } }) {
   const { data } = useApi<any[]>('/templates');
-  const t = data?.find((x) => x.dir === route.parts[1]);
-  return <div className="page">{route.parts[1] ? (data ? (t ? <Detail t={t} /> : <Empty title="템플릿을 찾을 수 없습니다" mood="sad" />) : null) : <Index list={data ?? []} />}</div>;
+  const t = data?.find((x) => x.dir === at.parts[1]);
+  return <div className="page">{at.parts[1] ? (data ? (t ? <Detail t={t} /> : <Empty title="템플릿을 찾을 수 없습니다" mood="sad" />) : null) : <Index list={data ?? []} />}</div>;
 }
 
 function Index({ list }: { list: any[] }) {
@@ -56,7 +57,7 @@ function Detail({ t }: { t: any }) {
           {!!copies?.length && <Card title="내 복사본">
             {copies.map((c) => <div key={c.name} style={{ marginBottom: 10 }}>
               <div className="row small" style={{ flexWrap: 'nowrap' }}><div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b className="mono">{c.name}</b><div className="muted">프로젝트 <code>{c.project}</code>{c.port ? ` · :${c.port}` : ''}</div></div>
-                <button className="btn sm" disabled={!engineUp(s)} onClick={() => verify(c.name)} aria-label={`${c.name} 검증`}>검증</button><button className="btn sm" onClick={() => go('compose/' + c.name)} aria-label={`${c.name} 열기`}>열기</button></div>
+                <button className="btn sm" disabled={!engineUp(s)} onClick={() => verify(c.name)} aria-label={`${c.name} 검증`}>검증</button><button className="btn sm" onClick={() => go(route('compose', c.name))} aria-label={`${c.name} 열기`}>열기</button></div>
               {c.sharedWith.length > 0 && copies.find((x) => x.project === c.project) === c && <Callout kind="warn" title="프로젝트를 함께 쓰는 폴더가 있습니다"><code>{[c.name, ...c.sharedWith].join(', ')}</code> 폴더의 프로젝트 이름이 같습니다. 한쪽에서 up·down 하면 다른 쪽의 컨테이너와 볼륨도 바뀌거나 삭제됩니다. 나누려면 먼저 down 한 뒤 compose.yaml 의 <code>name:</code> 을 바꾸세요 (기존 볼륨은 이전 이름으로 남습니다).</Callout>}
             </div>)}
           </Card>}
@@ -100,7 +101,7 @@ function CopyDialog({ t, used, onClose }: { t: any; used: number[]; onClose: () 
     try { const r: any = await post(`/templates/${t.dir}/copy`, { name, overwrite, port }); toast('ok', `~/dac-workspace/${name} 에 복사했습니다 (프로젝트 ${r.project})`);
       if (r.leftVolumes.length) toast('info', `이전에 쓰던 볼륨 ${r.leftVolumes.join(', ')} 이(가) 남아 있어 up 하면 그 데이터를 이어서 씁니다. 새로 시작하려면 볼륨을 먼저 삭제하세요.`);
       if (!r.engineChecked) toast('info', '실행 중인 프로젝트와 이름이 겹치는지는 확인하지 못했습니다 (Engine에 연결할 수 없음).');
-      onClose(); go('compose/' + name); }
+      onClose(); go(route('compose', name)); }
     catch (e: any) { if (e.code === 'exists') setConflict(name); else setMsg(e.message); }
     finally { setBusy(false); }
   };
