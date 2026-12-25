@@ -307,6 +307,7 @@ function Uninstall() {
         <Callout kind="err">모든 이미지, 컨테이너, 볼륨이 <b>영구 삭제</b>됩니다. 되돌릴 수 없습니다.</Callout>
         {df && <p className="small mt">삭제될 데이터: 이미지 {df.Images?.length}개 ({(df.LayersSize / 1e9).toFixed(2)} GB), 볼륨 {vols ? `${vols.Volumes?.length ?? 0}개` : '개수 확인 못 함'} {vols?.Volumes?.length ? `(${vols.Volumes.map((v: any) => v.Name).slice(0, 5).join(', ')}…)` : ''}</p>}
         <p className="small"><a href="#/volumes">볼륨 백업 먼저 하기 →</a></p>
+        <p className="small muted">Docker가 실행 중이면 지우지 않습니다. 1번으로 패키지를 제거하거나 서비스를 중지한 뒤 실행하세요. 볼륨에 연결한 내 폴더(bind)의 파일은 지우지 않고, <code>data-root</code>를 다른 곳으로 옮겼다면 그 폴더는 남습니다.</p>
         <Cmd cmd={'sudo rm -rf /var/lib/docker\nsudo rm -rf /var/lib/containerd'} />
         <button className="btn danger solid mt" onClick={() => runAction('uninstall.data', {}, { typeConfirm: 'delete docker data' }).then(after).catch(() => {})}>데이터 삭제</button>
       </Card>

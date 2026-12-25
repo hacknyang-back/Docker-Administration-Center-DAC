@@ -2,13 +2,13 @@
 // Optional: privileged/setup-helper.sh installs a root-owned copy + sudoers rule → `sudo -n` works without a password.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
 import { dirname, join } from 'node:path';
-import { run, type RunOpts } from './exec.ts';
+import { run, sh, type RunOpts } from './exec.ts';
 import { ROOT } from './store.ts';
 
-const SUMS = join(ROOT, 'content/security/RELEASE-SHA256SUMS');
-/** `owner`: who must own the installed copy (root). One object so the tests can point it elsewhere; nothing outside sets it. */
-export const HELPER = { installed: '/usr/local/lib/dac/dac-helper.sh', local: join(ROOT, 'privileged/dac-helper.sh'), owner: 0 };
+/** `owner`: who must own the installed copy (root); `sums`: the files of the last release. One object so the tests can point it elsewhere; nothing outside sets it. */
+export const HELPER = { installed: '/usr/local/lib/dac/dac-helper.sh', local: join(ROOT, 'privileged/dac-helper.sh'), owner: 0, sums: join(ROOT, 'content/security/RELEASE-SHA256SUMS') };
 const sha = (f: string) => { try { return createHash('sha256').update(readFileSync(f)).digest('hex'); } catch { return null; } }; // null: missing or unreadable
 
 export type HelperProblem = 'different' | 'unsafe' | 'not_allowed' | null;
@@ -16,7 +16,7 @@ export type HelperProblem = 'different' | 'unsafe' | 'not_allowed' | null;
  *  Finds an outdated or damaged copy. It is no defence against a program of the same user: that one can change DAC itself. */
 export async function helperState() {
   const local = sha(HELPER.local);
-  const release = existsSync(SUMS) ? readFileSync(SUMS, 'utf8').includes(`${local}  privileged/dac-helper.sh`) : null;
+  const release = existsSync(HELPER.sums) ? readFileSync(HELPER.sums, 'utf8').includes(`${local}  privileged/dac-helper.sh`) : null;
   const state = (mode: 'installed' | 'password', problem: HelperProblem) => ({ mode, problem, release, sha256: local });
   if (!existsSync(HELPER.installed)) return state('password', null);
   // root-owned and writable by root only, file and folder: else another user could replace what sudo runs
@@ -30,6 +30,18 @@ export const helperMode = async () => (await helperState()).mode;
 
 export class PrivError extends Error { exitCode: number; constructor(m: string, c: number) { super(m); this.exitCode = c; } }
 
+/** The file, or its folder, that another account can write to; null when only this user (or root) can. A folder of a group is one of them too, except the
+ *  user's own group: Ubuntu gives everybody a group of their own name and makes new files group-writable. */
+export async function changeable(file: string): Promise<string | null> {
+  let own: boolean | undefined;
+  const mine = async () => (own ??= (await sh('id', ['-gn'])) === os.userInfo().username && !(await sh('getent', ['group', String(process.getgid!())])).split(':')[3]?.split(',').some((m) => m && m !== os.userInfo().username));
+  for (const f of [file, dirname(file)]) {
+    const s = statSync(f);
+    if (s.mode & 0o002 || (s.mode & 0o020 && !(s.gid === process.getgid!() && await mine()))) return f;
+  }
+  return null;
+}
+
 /** Run one helper action. `password` is used once per call and never logged. */
 export async function runHelper(action: string, arg: string | undefined, password: string | undefined, onData: RunOpts['onData'] = () => {}) {
   const mode = await helperMode();
@@ -37,7 +49,8 @@ export async function runHelper(action: string, arg: string | undefined, passwor
     ? ['-n', HELPER.installed, action, ...(arg ? [arg] : [])]
     : ['-S', '-p', '', '-k', '/bin/bash', HELPER.local, action, ...(arg ? [arg] : [])];
   if (mode === 'password' && !password) throw new PrivError('관리자 비밀번호가 필요합니다 (sudo)', 401);
-  if (mode === 'password' && statSync(HELPER.local).mode & 0o002) throw new PrivError(`${HELPER.local} 파일을 누구나 바꿀 수 있어 root로 실행하지 않습니다. chmod o-w 로 권한을 고친 뒤 다시 시도하세요`, 403);
+  const open = mode === 'password' && (await changeable(HELPER.local));
+  if (open) throw new PrivError(`${open} 을(를) 다른 사용자가 바꿀 수 있어 root로 실행하지 않습니다. chmod go-w 로 권한을 고친 뒤 다시 시도하세요`, 403);
   const r = await run('sudo', args, { input: mode === 'password' ? password + '\n' : undefined, onData }); // no cancel: an ordinary user may not signal a root process
   if (/incorrect password|암호가 틀|Sorry, try again|잘못된 암호/i.test(r.stderr)) throw new PrivError('sudo 비밀번호가 올바르지 않습니다', 401);
   if (r.code !== 0) throw new PrivError(`${action} 실패 (exit ${r.code})`, r.code);

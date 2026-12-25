@@ -62,9 +62,13 @@ EOF
   postinstall.fix-dotdocker)
     [ -n "$TARGET_USER" ] || exit 3
     H=$(getent passwd "$TARGET_USER" | cut -d: -f6)
-    [ -d "$H/.docker" ] || { echo "$H/.docker 없음 — 건너뜀"; exit 0; }
-    say "chown $TARGET_USER:$TARGET_USER $H/.docker -R"; chown "$TARGET_USER":"$TARGET_USER" "$H/.docker" -R
-    say "chmod g+rwx $H/.docker -R"; chmod g+rwx "$H/.docker" -R ;;
+    [ -e "$H/.docker" ] || [ -L "$H/.docker" ] || { echo "$H/.docker 없음 — 건너뜀"; exit 0; }
+    # The user owns this path and could make it a link: `chmod -R` follows one that is named on its command line, to /etc for instance.
+    # Go in first, look where that is, then work on "." only: what the path leads to afterwards does not matter.
+    REAL=$(cd -P -- "$H" && pwd -P)/.docker
+    cd -P -- "$H/.docker" 2>/dev/null && [ "$(pwd -P)" = "$REAL" ] || { echo "$H/.docker 이 일반 폴더가 아닙니다(링크 또는 파일). 바꾸지 않습니다" >&2; exit 3; }
+    say "chown $TARGET_USER:$TARGET_USER $H/.docker -R"; chown -hR "$TARGET_USER": .
+    say "chmod g+rwx $H/.docker -R"; chmod -R g+rwx . ;;
   service.start|service.stop|service.restart|service.enable|service.disable)
     verb="${ACTION#service.}"
     case "$ARG" in docker|containerd|docker.socket) ;; *) echo "허용되지 않은 서비스: $ARG" >&2; exit 3 ;; esac
@@ -76,8 +80,19 @@ EOF
     say "apt purge -y $PKGS docker-ce-rootless-extras"
     apt-get purge -y $PKGS docker-ce-rootless-extras || true ;;
   uninstall.data)
-    say "rm -rf /var/lib/docker"; rm -rf /var/lib/docker
-    say "rm -rf /var/lib/containerd"; rm -rf /var/lib/containerd ;;
+    # A running Engine would go on writing there, and folders of the user can be mounted inside (a volume of type bind): rm would empty those too.
+    for u in docker containerd; do if systemctl is-active --quiet "$u"; then echo "$u 서비스가 실행 중입니다. 먼저 패키지를 제거하거나 서비스를 중지하세요 (데이터는 지우지 않았습니다)" >&2; exit 3; fi; done
+    for d in /var/lib/docker /var/lib/containerd; do
+      # deepest first; mountinfo writes a space as \040. Not the folder itself: it may be a disk of its own
+      while IFS= read -r m; do [ -n "$m" ] || continue; m=$(printf '%b' "$m")
+        umount -- "$m" || { echo "$m 에 다른 폴더가 연결되어 있어 지우지 않았습니다. 연결을 푼 뒤 다시 시도하세요" >&2; exit 3; }
+      done < <(awk -v d="$d/" 'index($5, d) == 1 {print $5}' /proc/self/mountinfo | sort -r | sed 's/\\\([0-7][0-7][0-7]\)/\\0\1/g')
+      say "rm -rf $d"
+      if mountpoint -q "$d"; then find "$d" -xdev -mindepth 1 -delete; else rm -rf --one-file-system "$d"; fi
+    done
+    # another place for the data (daemon.json) is not guessed at: say that it is still there
+    OTHER=$(sed -n 's/.*"data-root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' /etc/docker/daemon.json 2>/dev/null | head -1 || true)
+    if [ -n "$OTHER" ] && [ "$OTHER" != /var/lib/docker ] && [ -d "$OTHER" ]; then echo "daemon.json 의 data-root 가 $OTHER 입니다. 이 폴더의 이미지와 볼륨은 지우지 않았습니다. 직접 확인하고 지우세요" >&2; exit 4; fi ;;
   uninstall.repo)
     say "rm /etc/apt/sources.list.d/docker.sources"; rm -f /etc/apt/sources.list.d/docker.sources
     say "rm /etc/apt/keyrings/docker.asc"; rm -f /etc/apt/keyrings/docker.asc ;;
@@ -97,8 +112,9 @@ EOF
     say "dockerd --validate --config-file $CAND  (copy of $ARG)"; dockerd --validate --config-file "$CAND"
     mkdir -p /etc/docker
     BK=""
-    if [ -f /etc/docker/daemon.json ]; then BK="/etc/docker/daemon.json.dac-bak.$(date +%s)"; say "cp /etc/docker/daemon.json $BK"; cp /etc/docker/daemon.json "$BK"; fi
-    say "install -m 0644 $CAND /etc/docker/daemon.json"; install -m 0644 "$CAND" /etc/docker/daemon.json
+    MODE=0644 # %N: two backups in one second would leave only the second
+    if [ -f /etc/docker/daemon.json ]; then MODE=$(stat -L -c %a /etc/docker/daemon.json); BK="/etc/docker/daemon.json.dac-bak.$(date +%s%N)"; say "cp /etc/docker/daemon.json $BK"; cp /etc/docker/daemon.json "$BK"; fi
+    say "install -m $MODE $CAND /etc/docker/daemon.json"; install -m "$MODE" "$CAND" /etc/docker/daemon.json
     say "systemctl restart docker"
     if ! systemctl restart docker || ! systemctl is-active --quiet docker; then
       echo "재시작 실패 — 백업으로 복구합니다" >&2
