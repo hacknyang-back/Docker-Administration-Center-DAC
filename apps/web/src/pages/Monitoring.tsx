@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { useApi, useWs, fmtBytes, resumeEvents } from '../lib/api';
+import { useApi, useWs, fmtBytes, resumeEvents, cname } from '../lib/api';
 import { PageHead, Card, Tabs, Badge, Meter, StateBadge, RealBadge, NeedDocker, Empty, Cmd, Kpi, ErrorState } from '../components/ui';
 import { useStats } from '../components/StatsPanel';
 
@@ -28,7 +28,9 @@ function Live() {
   const known = (v: string) => (list && (!running.length || running.some((c) => stats[c.Id])) ? v : '—'); // no sample yet is not 0
   const memTotal = sys?.mem?.total ?? 0;
   const contMem = sum(running.map((c) => c.Id), 'mem');
-  const projects = Object.entries((list ?? []).reduce<Record<string, any[]>>((m, c) => { const p = c.Labels?.['com.docker.compose.project']; if (p) (m[p] ??= []).push(c); return m; }, {}));
+  const byProject = new Map<string, any[]>(); // a Map: the name comes from a label and can be "constructor"
+  for (const c of list ?? []) { const p = c.Labels?.['com.docker.compose.project']; if (p) byProject.set(p, [...(byProject.get(p) ?? []), c]); }
+  const projects = [...byProject];
   return (
     <>
       <div className="grid g4 mb">
@@ -63,7 +65,7 @@ function Row({ c, onSample }: { c: any; onSample: (s: Sample) => void }) {
   const health = ins?.State?.Health;
   return (
     <tr>
-      <td><a href={'#/containers/' + c.Id}><b>{c.Names?.[0]?.slice(1)}</b></a><div className="small muted mono ellipsis" style={{ maxWidth: 220 }}>{c.Image}</div></td>
+      <td><a href={'#/containers/' + c.Id}><b>{cname(c)}</b></a><div className="small muted mono ellipsis" style={{ maxWidth: 220 }}>{c.Image}</div></td>
       <td><StateBadge state={c.State} health={health?.Status} />{health?.Log?.length > 0 && <div className="small muted ellipsis" style={{ maxWidth: 200 }} title={health.Log.at(-1).Output}>health: exit {health.Log.at(-1).ExitCode}</div>}</td>
       <td className="mono small nowrap">{up ? (last ? last.cpu.toFixed(1) + '%' : '…') : '—'}</td>
       <td style={{ minWidth: 180 }}>{up && last ? <><div className="small mono">{fmtBytes(last.mem)} / {limited ? fmtBytes(last.limit) : '제한 없음'}</div>{limited && <Meter pct={(100 * last.mem) / last.limit} label="memory" />}</> : '—'}</td>

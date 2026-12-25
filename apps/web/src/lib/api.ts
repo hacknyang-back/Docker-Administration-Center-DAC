@@ -45,8 +45,8 @@ export function useApi<T = any>(url: string | null, poll = 0) {
       if (late()) return;
       const error = e as ApiError; shown.current = n;
       setSt((p) => ({ url, data: p.url === url ? p.data : null, error }));
-      // 404 = the thing is gone, which the page itself says; that is an answer, not a failed read
-      report(id, error.status === 404 ? null : { what: `GET ${url.replace(/\?.*/, '')}`, message: error.message, code: error.code, at: at.current, retry: load });
+      // 404 = the thing is gone, which the page itself says; that is an answer, not a failed read. So is a Compose plan that cannot be made.
+      report(id, error.status === 404 || (error.status === 400 && url.startsWith('/compose/plan')) ? null : { what: `GET ${url.replace(/\?.*/, '')}`, message: error.message, code: error.code, at: at.current, retry: load });
     } finally { if (want.current === url) setLoading(false); }
   }, [url, id]);
   useEffect(() => {
@@ -111,6 +111,8 @@ export const fmtAgo = (t: number) => {
   if (getLang() === 'en') { if (s < 60) return `${s}s ago`; if (s < 3600) return `${Math.round(s / 60)}m ago`; if (s < 86400) return `${Math.round(s / 3600)}h ago`; return `${Math.round(s / 86400)}d ago`; }
   if (s < 60) return `${s}초 전`; if (s < 3600) return `${Math.round(s / 60)}분 전`; if (s < 86400) return `${Math.round(s / 3600)}시간 전`; return `${Math.round(s / 86400)}일 전`;
 };
+/** A container's name; one that is being removed has none any more. */
+export const cname = (c: any): string => c.Names?.[0]?.slice(1) || String(c.Id ?? '').slice(0, 12);
 export const shortId = (id = '') => id.replace(/^sha256:/, '').slice(0, 12);
 export const fmtDur = (s: number) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return getLang() === 'en' ? (d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`) : d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`; };
 

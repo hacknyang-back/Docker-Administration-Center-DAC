@@ -1,6 +1,7 @@
 // Global stores: engine status, hash route, toasts, theme, job drawer.
 import { useEffect } from 'react';
 import { get } from './api';
+import { parseRoute } from './route';
 import { store } from './store';
 
 export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok'; detail?: string; version?: any; compose: string | null; buildx: string | null; socketPath: string; contextName: string; apiVersion: string | null; group: { exists: boolean; member: boolean; activeInProcess: boolean }; helper: 'installed' | 'password' ; helperInfo?: { problem: 'different' | 'unsafe' | 'not_allowed' | null; release: boolean | null; sha256: string | null }}
@@ -17,7 +18,7 @@ export function useStatus() {
 export const engineUp = (s: Status | null) => s?.engine === 'ok' || s?.engine === 'unresponsive';
 
 // ── Hash router: #/page/sub?query
-const parse = () => { const h = location.hash.replace(/^#\/?/, ''); const [path, qs] = h.split('?'); return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), query: Object.fromEntries(new URLSearchParams(qs ?? '')) }; };
+const parse = () => parseRoute(location.hash);
 export const routeStore = store(parse());
 window.addEventListener('hashchange', () => routeStore.set(parse()));
 export const useRoute = routeStore.use;

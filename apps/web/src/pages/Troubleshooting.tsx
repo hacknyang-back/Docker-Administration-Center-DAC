@@ -7,6 +7,7 @@ import { L } from '../lib/i18n';
 import { PageHead, Card, Badge, Cmd, Callout, Empty, CatTip } from '../components/ui';
 import { runAction, LogBox } from '../components/actions';
 import type { Trouble } from '../components/trouble';
+import { matching } from '../components/troubleMatch';
 
 const AREA: Record<string, string> = { install: '설치', engine: 'Engine', container: '컨테이너', image: '이미지', registry: '레지스트리', network: '네트워크', storage: '저장소', build: '빌드', compose: 'Compose' };
 
@@ -19,7 +20,7 @@ export default function Troubleshooting({ route }: { route: { parts: string[] } 
 function Index({ list }: { list: Trouble[] }) {
   const [q, setQ] = useState('');
   const [msg, setMsg] = useState('');
-  const hit = useMemo(() => (msg ? list.filter((t) => t.match?.some((m) => new RegExp(m, 'i').test(msg))) : []), [msg, list]);
+  const hit = useMemo(() => (msg ? matching(list, msg) : []), [msg, list]);
   const shown = list.filter((t) => !q || (L(t.title) + t.symptom).toLowerCase().includes(q.toLowerCase()));
   return (
     <>

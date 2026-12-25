@@ -54,7 +54,7 @@ describe('what runs is what is shown', () => {
   });
   it('images DAC builds are labelled as built, lab containers as managed', () => {
     expect(cli('build.run', { tag: 'x', lab: 'build' })).toContain('--label com.hacknyang.dac.built=true --label com.hacknyang.dac.lab=build'); expect(cli('build.run', { tag: 'x' })).not.toContain('managed');
-    expect([{ 'com.hacknyang.dac.built': 'true' }, { 'com.hacknyang.dac.managed': 'true' }, {}, null].map(builtByDac)).toEqual([true, true, false, false]);
+    expect(([{ 'com.hacknyang.dac.built': 'true' }, { 'com.hacknyang.dac.managed': 'true' }, {}, null] as (Record<string, string> | null)[]).map(builtByDac)).toEqual([true, true, false, false]);
     expect(cli('lab.cleanup', {}).split('\n').at(-1)).toMatch(/^# .*keeps containers/);
   });
 });

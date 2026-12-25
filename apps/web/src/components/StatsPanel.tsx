@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useWs, fmtBytes } from '../lib/api';
 import { Card, Spark, Meter, Cmd, RealBadge } from './ui';
+import { q } from '../../../../packages/actions/registry';
 
 export function useStats(id: string | null, keep = 60) {
   const [s, setS] = useState<any[]>([]);
@@ -24,7 +25,7 @@ export function StatsPanel({ id, limit }: { id: string; limit?: number }) {
       </Card>
       <Card title="네트워크 I/O"><Spark data={s.map((_, i) => (i && s[i - 1] ? Math.max(0, (s[i].net.rx - s[i - 1].net.rx) / ((s[i].t - s[i - 1].t) / 1000)) : 0))} label="수신 B/s" fmt={(v) => fmtBytes(v) + '/s'} color="#D97706" height={60} />
         {last && <div className="small muted">누적 RX {fmtBytes(last.net.rx)} · TX {fmtBytes(last.net.tx)} · TX {fmtBytes(rate((x) => x.net.tx))}/s</div>}</Card>
-      <Card title="Block I/O · PIDs">{last && <div className="small">읽기 {fmtBytes(last.blk.r)} · 쓰기 {fmtBytes(last.blk.w)} · 프로세스 {last.pids}</div>}<Cmd cmd={`docker container stats ${id}`} /></Card>
+      <Card title="Block I/O · PIDs">{last && <div className="small">읽기 {fmtBytes(last.blk.r)} · 쓰기 {fmtBytes(last.blk.w)} · 프로세스 {last.pids}</div>}<Cmd cmd={`docker container stats ${q(id)}`} /></Card>
     </div>
   );
 }

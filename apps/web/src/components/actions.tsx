@@ -138,7 +138,7 @@ function Job({ id }: { id: string }) {
   const stop = how.kind === 'waits' ? tr('그만 기다리기', 'Stop waiting') : tr('작업 중단', 'Stop the action');
   const unsure = end ? outcome(end.status, action, args) : '';
   const layers = steps.layers?.title ? (() => { try { return JSON.parse(steps.layers.title!); } catch { return null; } })() : null;
-  const hint = end?.status === 'failed' ? matchTrouble(log + ' ' + (end.error ?? '')) : null;
+  const hint = useMemo(() => (end?.status === 'failed' ? matchTrouble(end.error ?? '', log) : null), [end, log]);
   return (
     <aside className="drawer" aria-label={tr('작업 로그', 'Action log')}>
       <div className="dh">

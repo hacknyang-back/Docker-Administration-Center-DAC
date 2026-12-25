@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCw, Trash2 } from 'lucide-react';
 import { useWs } from '../lib/api';
 import { tr } from '../lib/i18n';
+import { keepTail } from '../lib/logTail';
+import { q as quote } from '../../../../packages/actions/registry';
 import { Cmd, Card, Callout } from './ui';
 
 /** 'lost' reconnects by itself; 'ended' (container stopped) and 'error' (Engine refused) wait for the user. */
@@ -23,13 +25,13 @@ export function LogStream({ id, compact }: { id: string; compact?: boolean }) {
   const reconnect = () => setAgain((a) => ({ view, n: a.n + 1, since: last.current }));
   useEffect(() => { setLines([]); buf.current = []; last.current = 0; setConn({ k: 'live' }); }, [view]);
   useEffect(() => { if (conn.k !== 'lost') return; const t = setTimeout(reconnect, 3000); return () => clearTimeout(t); }, [conn]);
-  const add = (s: string, d: string) => { buf.current = [...buf.current, { s, d }].slice(-3000); if (!paused) setLines(buf.current); };
+  const add = (s: string, d: string) => { buf.current = keepTail([...buf.current, { s, d }]); if (!paused) setLines(buf.current); };
   useWs(base + (again.view === view && again.since ? `tail=3000&since=${again.since}&n=${again.n}` : `tail=${tail}&n=${again.n}`), (m) => {
     if (m.open) { clock.current = m.now - Date.now(); setConn({ k: 'live' }); if (buf.current.length) add('dac', tr('── 다시 연결됨 ──', '── reconnected ──')); }
     if (m.end) setConn(m.running ? { k: 'lost' } : { k: 'ended', text: m.state ?? tr('확인하지 못함', 'unknown') });
     if (m.error) setConn({ k: m.lost ? 'lost' : 'error', text: m.error });
     if (m.closed) setConn((c) => (c.k === 'live' || c.k === 'lost' ? { ...c, k: 'lost' } : c));
-    if (m.d) { last.current = Math.floor((Date.now() + clock.current) / 1000); const parts = m.d.split('\n').filter((x: string, i: number, a: string[]) => x || i < a.length - 1).map((d: string) => ({ s: m.s, d })); buf.current = [...buf.current, ...parts].slice(-3000); if (!paused) setLines(buf.current); }
+    if (m.d) { last.current = Math.floor((Date.now() + clock.current) / 1000); const parts = m.d.split('\n').filter((x: string, i: number, a: string[]) => x || i < a.length - 1).map((d: string) => ({ s: m.s, d })); buf.current = keepTail([...buf.current, ...parts]); if (!paused) setLines(buf.current); }
   });
   useEffect(() => { if (!paused) setLines(buf.current); }, [paused]);
   const shown = useMemo(() => (q ? lines.filter((l) => l.d.toLowerCase().includes(q.toLowerCase())) : lines), [lines, q]);
@@ -50,7 +52,7 @@ export function LogStream({ id, compact }: { id: string; compact?: boolean }) {
           : conn.k === 'ended' ? tr(`로그가 끝났습니다 (컨테이너 상태: ${conn.text}). 컨테이너를 다시 시작했다면 다시 연결하세요.`, `The log has ended (container state: ${conn.text}). Reconnect if you started the container again.`)
             : tr('로그를 읽을 수 없습니다.', 'The log cannot be read.')}{conn.k !== 'ended' && conn.text && <span className="small mono"> {conn.text}</span>} <button className="btn sm" onClick={reconnect}><RotateCw />{tr('다시 연결', 'Reconnect')}</button></Callout></div>}
       <pre ref={ref} className="log" style={{ maxHeight: compact ? 300 : 520, minHeight: 200 }}>{shown.map((l, i) => <div key={i} className={l.s === 'err' ? 'err' : ''}>{l.d}</div>)}</pre>
-      {!compact && <Cmd cmd={`docker container logs -f --tail ${tail}${ts ? ' -t' : ''} ${id}`} />}
+      {!compact && <Cmd cmd={`docker container logs -f --tail ${tail}${ts ? ' -t' : ''} ${quote(id)}`} />}
     </>
   );
   return compact ? body : <Card title="실시간 로그" extra={<code className="small muted">GET /containers/{'{id}'}/logs?follow=1</code>}>{body}</Card>;

@@ -6,9 +6,10 @@ import {
 } from 'lucide-react';
 import { useRoute, go, useStatus, refreshStatus, toastStore, themeStore, setTheme, applyTheme, paletteOpen, learnPanel, sidebarCollapsed, navOpen, statusLost, engineUp, type Status } from './lib/state';
 import { useT, setLang, L, tr } from './lib/i18n';
-import { get, useApi, readFailures, fmtAgo } from './lib/api';
+import { get, useApi, readFailures, fmtAgo, cname } from './lib/api';
 import { DockMark, Badge, Cmd, PageSkeleton } from './components/ui';
 import { ActionHost, JobDrawer } from './components/actions';
+import { Boundary } from './components/Boundary';
 import { loadTrouble } from './components/trouble';
 import { signedOut } from './lib/session';
 
@@ -97,7 +98,7 @@ export default function App() {
       <main className="main" id="main">
         <ReadNotice s={status} docker={!!page.docker || page.id === 'dashboard'} />
         <Suspense fallback={<PageSkeleton />}>
-          <page.C key={page.id} route={route} />
+          <Boundary at={[page.id, ...route.parts, JSON.stringify(route.query)].join('/')}><page.C key={page.id} route={route} /></Boundary>
         </Suspense>
       </main>
       <ActionHost />
@@ -203,7 +204,7 @@ function Palette() {
       const out: typeof extra = [];
       const [learn, cs, imgs, trouble] = await Promise.all([get('/content/learn').catch(() => []), get('/docker/containers/json?all=1').catch(() => []), get('/docker/images/json').catch(() => []), get('/content/troubleshooting').catch(() => [])]);
       learn.forEach((m: any) => out.push({ label: L(m.title), sub: 'Learning', href: 'learn/' + m.id }));
-      cs.forEach((c: any) => out.push({ label: c.Names[0].slice(1), sub: 'container · ' + c.Image, href: 'containers/' + c.Names[0].slice(1) }));
+      cs.forEach((c: any) => out.push({ label: cname(c), sub: 'container · ' + c.Image, href: 'containers/' + cname(c) }));
       imgs.forEach((i: any) => (i.RepoTags ?? []).forEach((tag: string) => out.push({ label: tag, sub: 'image', href: 'images/' + encodeURIComponent(tag) })));
       trouble.forEach((x: any) => out.push({ label: L(x.title), sub: 'Troubleshooting', href: 'troubleshooting/' + x.id }));
       const { actionList } = await import('../../../packages/actions/registry');
