@@ -2,6 +2,8 @@
 
 > **2026-12-23: 보안 릴리스 v0.3.3이 나왔습니다.** 자동 검사(`e2e:real`, `e2e:functional`, `security-check`)를 클라우드의 실제 Docker Engine에서 처음 실행했습니다([TEST_REPORT §18](docs/TEST_REPORT.md)). 남은 것은 Ubuntu 22.04 VM, 실제 sudo, Docker 중지, Firefox입니다. 아래 순서는 그대로이고, 검증은 v0.3.3으로 합니다. 새로 볼 항목은 [docs/TO_VERIFY.md](docs/TO_VERIFY.md)에 있습니다.
 
+> **2026-12-25: 보안 점검과 새 디자인이 검토를 기다립니다(미발행).** 발행하기 전에 [docs/TO_VERIFY.md](docs/TO_VERIFY.md)의 "2026-12-25 변경"을 먼저 봅니다. 발행할 때는 버전을 정한 뒤 `node scripts/security-record.ts release <버전>`으로 파일 목록을 다시 만들어야 앱의 보안 검증 화면이 릴리스와 같다고 표시합니다. 전체 계획은 [로드맵](docs/ROADMAP.md)에 있습니다.
+
 작성 2026-12-20. 다음 할 일은 하나입니다: **실제 Docker Engine이 있는 Ubuntu 22.04 실습 VM에서 통합 검증을 실행하고 결과를 기록합니다.**
 기능 개발은 끝났습니다. 검증에서 나온 결함 수정 말고는 추가하지 않습니다.
 
@@ -40,7 +42,7 @@
 
 1. `scripts/vm-verify.sh` — 빈 Engine에서만 실행됩니다. 결과: `~/dac-verify-<시각>/summary.tsv`(REAL / FAKE / AUTO 구분). 종료 코드 0만 통과입니다.
 2. 수동 검증: [계획 §4](docs/verification/V031_INTEGRATION_PLAN.md)의 C → D → G → E 순서. C9~11과 E는 Docker를 멈추므로 실습 VM에서만 합니다.
-3. 결과를 `docs/TEST_REPORT.md`의 새 절 §19에 적습니다. §13~§18은 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
+3. 결과를 `docs/TEST_REPORT.md`의 새 절 §20에 적습니다. §13~§19는 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
 
 ## 4. 알아 둘 것
 

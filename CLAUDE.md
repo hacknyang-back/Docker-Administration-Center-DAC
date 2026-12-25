@@ -83,6 +83,21 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 - 경로는 `projectPath()`: 워크스페이스 또는 Engine이 아는 Compose 프로젝트의 working_dir 안만.
 - 파일은 제자리 쓰기(`writeFileSync`) — rename 방식은 단일 파일 bind mount를 끊음.
 
+## 남이 쓴 것을 다룰 때
+
+이미지 라벨, 받은 프로젝트의 파일, 컨테이너가 마운트한 폴더, 컨테이너의 출력은 남이 쓴 것이다. 이유와 예: `docs/SECURITY_LESSONS.md`.
+
+- 파일은 `lib/files.ts`의 `readRegular`·`peek`·`writeInPlace`로만 읽고 쓴다(FIFO·장치·큰 파일·UTF-8이 아닌 파일).
+- Compose 파일은 `composePlan()`이 정한 것을 `-f`로 넘긴다. 프로젝트 이름은 계산하지 않고 `projectName()`으로 Compose에게 묻는다.
+- 남이 쓴 글자로 정규식을 만들지 않는다. 처리 시간은 입력 길이에 비례해야 한다.
+- 비밀 값은 명령 인자로 넘기지 않는다. 기록하기 전에 `mask()`, 넘긴 값은 `hideValues()`.
+- 지우는 작업은 라벨이 이미지에서 물려받은 것인지 확인한다.
+
+## 디자인
+
+- `apps/web/public/hn/`는 고치지 않는다(시험이 해시를 비교). DAC의 색은 `dac.brand.css`, 메뉴는 `lib/nav.ts`.
+- 색은 `--hn-*`의 별명만 쓰고, 색을 바꾸면 `npm run contrast`를 돌린다(디자인 넷 × 밝기 둘).
+
 ## 금지 사항
 
 - 웹에서 임의 호스트 셸/임의 root 명령 실행 기능을 만들지 않는다. root는 helper의 고정 작업 ID만.

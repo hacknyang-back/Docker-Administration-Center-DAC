@@ -80,5 +80,5 @@ risk, privilege, refs, learn, job          docker CLI / runHelper               
 | `--r-sm` / `--r` / `--r-lg` | `--hn-r-btn` / 8px / `--hn-r-panel` | 모서리 (공통 디자인 값) |
 | `--dg-*` | 테마별 값 | 구성도 채움·선·글자. 그림에 색을 직접 쓰지 않음 (다크 테마에서 글자가 사라짐) |
 
-라이트/다크는 `[data-theme]`로 전환, 시스템 설정 추종. 배지 "개념도"(보라)와 "실제 환경"(초록)으로 그림이 개념 설명인지 실제 데이터인지 항상 구분합니다.
+DAC의 이름(`--surface`, `--ok` 등)은 HSF 1.3.0 토큰(`--hn-*`)의 별명입니다. 디자인 넷(클래식·Ember·아레나·한 화면)과 라이트·다크는 HSF가 `<html>`의 속성으로 전환하고, 시스템 설정을 따를 수 있습니다. 틀은 `apps/web/public/hn/`(고치지 않는 사본), DAC의 색은 `dac.brand.css`, 메뉴 목록은 `lib/nav.ts`에 있습니다([기록](verification/HSF_DESIGN.md)). 배지 "개념도"(보라)와 "실제 환경"(초록)으로 그림이 개념 설명인지 실제 데이터인지 항상 구분합니다.
 `prefers-reduced-motion`이면 흐름 애니메이션을 끕니다.

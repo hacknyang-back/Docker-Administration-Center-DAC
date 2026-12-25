@@ -69,7 +69,7 @@ TCP 확인은 **포트에 연결이 열린다**는 사실만 확인합니다. �
 | **트러블슈팅** | 오류 메시지를 붙여 넣으면 원인 → 확인 명령 → 해결 방법 (23개 항목) |
 | **Security & Trust** | 이 제품 자체의 보안 검증 기록. 실행 중 코드가 검증 대상과 같은지 SHA-256으로 매번 대조 |
 
-화면은 한국어·English, 라이트·다크 테마, 모바일 폭(420px)을 지원합니다.
+화면은 한국어·English, 라이트·다크 테마, 모바일 폭(420px)을 지원합니다. 다음 버전에서는 네 가지 디자인(클래식·Ember·아레나·한 화면)을 고를 수 있습니다([기록](docs/verification/HSF_DESIGN.md)).
 
 ## 제품 아키텍처
 
@@ -241,6 +241,7 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
 | 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.2)) | Released |
 | 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
+| 07-A+ | 2026-12-25 보안 점검과 네 가지 디자인 ([약점 기록](docs/SECURITY_LESSONS.md)) | 검토 대기 — 미발행 |
 | — | v0.3.1~v0.3.3 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
@@ -325,11 +326,13 @@ VM IP 확인부터 브라우저 접속까지의 과정은 [학생용 설치 가�
 | 문서 | 내용 |
 | --- | --- |
 | [학생용 설치 가이드](docs/STUDENT_INSTALL_KO.md) | 설치, SSH 포트 전달, 토큰 인증과 재설정 |
+| [로드맵](docs/ROADMAP.md) · [개발 기록](docs/DEVELOPMENT_LOG.md) | 어디까지 왔고 다음은 무엇인지, 무엇을 왜 정했는지 |
+| [고친 약점으로 배우기](docs/SECURITY_LESSONS.md) | 2026-12-25 점검에서 찾은 약점을 어떻게 찾고 고쳤는지 |
 | [아키텍처](docs/ARCHITECTURE.md) | 서버·웹·Action Registry·helper 구조 |
 | [테스트 보고서](docs/TEST_REPORT.md) · [알려진 제한](docs/KNOWN_ISSUES.md) | 실측·가짜 Engine·미검증 구분, 남은 과제 |
 | [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3에서 실제 VM과 브라우저로 볼 것 |
 | [v0.3.1 통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) · [인수인계](NEXT.md) · [위험 8건](docs/verification/RISK_REVIEW_V031.md) | 실제 Engine에서 남은 검증과 순서 |
-| [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | 공통 토큰·컴포넌트, 참고본 기반 임시 마스코트, 검증 범위 |
+| [네 가지 디자인](docs/verification/HSF_DESIGN.md) · [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | HSF 1.3.0 적용, 참고본 기반 임시 마스코트, 검증 범위 |
 | [UI/UX 개편](docs/ui/README.md) | 전후 캡처, 전 화면 감사, 상호작용 검사 |
 | [기능 감사](docs/verification/FUNCTIONAL_AUDIT.md) · [수정](docs/verification/REMEDIATION_REPORT.md) · [회귀](docs/verification/REGRESSION_REPORT.md) | 실제 Engine 기능 102개 감사, 결함 36건 수정 기록 |
 | [Security & Trust](docs/SECURITY_AND_TRUST.md) · [보안 검증 상세 보고서](docs/SECURITY_ASSURANCE_REPORT.md) | 10개 분야 보안 검사, 수정·재검사, 받아들인 위험과 미검증 항목 |

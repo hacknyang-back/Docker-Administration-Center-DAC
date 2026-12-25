@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-갱신: 2026-12-23 · 버전 0.3.3 · 브랜치 `master` · 태그 `v0.3.3` (v0.3.0 이하는 로그인 우회가 있어 사용하지 않음)
+갱신: 2026-12-25 · 버전 0.3.3 · 브랜치 `master` · 태그 `v0.3.3` (v0.3.0 이하는 로그인 우회가 있어 사용하지 않음)
 
 ## 개발 진행도
 
@@ -16,11 +16,14 @@
 | 07-A+ | Security & Stability Update (v0.3.1) | Released — 실제 Engine 검증 전 |
 | 07-A+ | Security Update (v0.3.2) | Released |
 | 07-A+ | Security & Stability Update (v0.3.3) | Released — 클라우드의 실제 Engine에서 자동 검사 |
+| 07-A+ | 2026-12-25 보안 점검과 HSF 1.3.0 디자인 | 검토 대기 — 미발행 |
 | — | v0.3.1~v0.3.3 Ubuntu 22.04 VM 통합 검증 | **Next** — `NEXT.md`, `docs/TO_VERIFY.md` |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
+
+**2026-12-25 보안 점검과 새 디자인 (미발행).** 남이 쓴 파일·라벨·출력을 믿던 곳을 고치고, 공통 디자인을 HSF 1.3.0의 네 가지로 바꿨습니다. 버전 번호는 발행할 때 정합니다. [약점 기록](docs/SECURITY_LESSONS.md) · [개발 기록](docs/DEVELOPMENT_LOG.md) · [로드맵](docs/ROADMAP.md) · [`docs/TEST_REPORT.md` §19](docs/TEST_REPORT.md).
 
 **v0.3.3 보안·안정화 릴리스 (2026-12-23, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)).** 출력이 아주 많을 때 DAC가 메모리를 계속 쓰거나 멈출 수 있던 문제 등을 고쳤습니다. v0.3.1 이후의 변경을 실제 Docker Engine(클라우드, Ubuntu 24.04)에서 처음 실행했습니다: `e2e:functional` 253/254, `e2e:real` 44/45. Ubuntu 22.04 VM과 실제 sudo는 남아 있습니다 — [`docs/TEST_REPORT.md` §18](docs/TEST_REPORT.md), 직접 확인할 항목: [`docs/TO_VERIFY.md`](docs/TO_VERIFY.md).
 
@@ -80,7 +83,7 @@ UI/UX 고도화(기능 추가 없음) 완료: 변경 전후 캡처, 개선 노�
 
 ## 다음 작업
 
-0. **v0.3.1~v0.3.3 통합 검증**: 별도 Ubuntu 22.04 실습 VM에서 `NEXT.md` 순서대로 실행하고 `docs/TEST_REPORT.md` §19에 기록합니다.
+0. **v0.3.1~v0.3.3 통합 검증**: 별도 Ubuntu 22.04 실습 VM에서 `NEXT.md` 순서대로 실행하고 `docs/TEST_REPORT.md` §20에 기록합니다.
 1. 깨끗한 VM 스냅샷 + sudo: 설치 센터 → Docker 설치 → docker 그룹 → `sg docker`, 서비스 관리, daemon.json 적용·복원, 제거. root 관련 수정(DEF-13, 32, 35, SEC-01, 02, 15)도 이때 실측합니다. 절차: `docs/SECURITY_ASSURANCE_REPORT.md` §8.1.
 2. `docs/verification/REMEDIATION_REPORT.md`의 남은 제한(터미널에서 바꾼 원격 Context 표시, 파일 쓰기 TOCTOU, Engine 상태 시간 초과)을 검토합니다. 파일 쓰기 TOCTOU·빌드 컨텍스트·NOPASSWD helper는 사용자 판단이 필요한 위험으로 기록했습니다(`docs/SECURITY_ASSURANCE_REPORT.md` §8.2).
 3. 릴리스 서명: 신뢰할 수 있는 서명 키 체계가 생기면 태그와 릴리스 파일에 서명합니다. v0.2.0·v0.2.1은 서명하지 않았습니다.
