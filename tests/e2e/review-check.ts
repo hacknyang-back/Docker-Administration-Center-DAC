@@ -1,7 +1,7 @@
 // What the review of 2026-12-25 changed, on a real Engine (no browser): terminals that end, clean-up that spares the user's own containers, private
 // backups, secret build arguments, and DAC's own reading of .dockerignore and of Compose files compared with what Docker does.
 // Usage: node tests/e2e/review-check.ts [--base http://127.0.0.1:8002]     DAC_DATA_DIR / DAC_WORKSPACE: those of the running DAC
-// Everything it makes is called dacreview<pid> and removed at the end. Needs busybox:latest (pulled by Docker when missing).
+// Everything it makes is called dacreview<pid> and removed at the end. Needs busybox:latest and ubuntu:22.04 (pulled by Docker when missing).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,8 +21,8 @@ const api = async (method: string, path: string, body?: object, key = token) => 
 const act = async (id: string, args: object) => { const r = await api('POST', `/actions/${id}`, { args }); if (!r.j?.jobId || r.j.result) return r.j; let j: any; await until(async () => !['queued', 'running'].includes((j = (await api('GET', `/jobs/${r.j.jobId}`)).j).status), 120_000); return j; };
 const put = (path: string, text: string) => { const p = join(dir, path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
 const signIn = async () => { const c = /#login=(\w+)$/.exec((await fetch(`${base}/?token=${token}`, { redirect: 'manual' })).headers.get('location') ?? '')?.[1]; return ((await (await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: c }) })).json()) as any).key as string; };
-const terminal = (key: string) => new Promise<WebSocket>((r, no) => { const w = new WebSocket(`${base.replace('http', 'ws')}/ws/exec/${P}?shell=sh`, ['dac', key]); w.once('message', () => r(w)); w.on('error', no); });
-const inside = () => docker('top', P, '-eo', 'pid,args').split('\n').slice(1).map((l) => l.trim().replace(/^\d+\s+/, ''));
+const terminal = (key: string, c = P, shell = 'sh') => new Promise<WebSocket>((r, no) => { const w = new WebSocket(`${base.replace('http', 'ws')}/ws/exec/${c}?shell=${shell}`, ['dac', key]); w.once('message', () => r(w)); w.on('error', no); });
+const inside = (c = P) => docker('top', c, '-eo', 'pid,args').split('\n').slice(1).map((l) => l.trim().replace(/^\d+\s+/, ''));
 
 mkdirSync(dir, { recursive: true });
 try {
@@ -32,7 +32,12 @@ try {
   w.send('echo half'); await sleep(200); w.close(); check('closing the page ends the shell', await until(() => inside().length === idle), inside());
   w = await terminal(token); await sleep(300); w.send('sleep 777\n'); await until(() => inside().some((x) => /sleep 777/.test(x))); const key = await signIn(); w.close(); w = await terminal(key); await sleep(300); w.send('sleep 888\n');
   check('a program in a closed terminal goes on', await until(() => inside().some((x) => /sleep 888/.test(x))) && inside().some((x) => /sleep 777/.test(x)), inside());
-  await api('POST', '/logout', {}, key); check('a log-out stops the program and the shell of its terminal', await until(() => !inside().some((x) => /sleep 888/.test(x))) , inside());
+  await api('POST', '/logout', {}, key); check('a log-out stops the program of its terminal', await until(() => !inside().some((x) => /sleep 888/.test(x))) , inside());
+
+  // bash is what most images have, and it is stricter: what arrives together with an interrupt, or while a program runs, is lost to it
+  docker('run', '-d', '--init', '--name', `${P}-bash`, 'ubuntu:22.04', 'sleep', '3600'); const B = `${P}-bash`, rest = inside(B).length, alone = (ms: number) => until(() => inside(B).length === rest, ms);
+  for (const [what, typed] of [['idle', ''], ['with an open quote', 'echo "half\n'], ['behind a program that ends', 'sleep 4\n']]) { w = await terminal(token, B, 'bash'); await sleep(300); w.send(typed); await sleep(300); w.close(); check(`bash ${what}: closing the page ends it`, await alone(12_000), inside(B)); }
+  for (const [what, typed] of [['idle', ''], ['with a program', 'sleep 999\n']]) { const k = await signIn(); w = await terminal(k, B, 'bash'); await sleep(300); w.send(typed); await sleep(300); await api('POST', '/logout', {}, k); check(`bash ${what}: a log-out ends it`, await alone(5000), inside(B)); }
 
   // ── volumes and backups
   docker('volume', 'create', P); docker('run', '--rm', '-v', `${P}:/d`, 'busybox', 'sh', '-c', 'echo private > /d/f; chmod 600 /d/f');
@@ -55,13 +60,15 @@ try {
   put('old/Dockerfile', `FROM busybox\nLABEL com.hacknyang.dac.managed=true com.hacknyang.dac.lab=${P}\n`); docker('build', '-q', '-t', `${P}-v033`, join(dir, 'old')); docker('run', '-d', '--name', `${P}-mine2`, `${P}-v033`, 'sleep', '3600'); // an image as DAC v0.3.3 labelled it
   await act('container.run', { image: 'busybox', name: `${P}-lab`, cmd: ['sleep', '3600'], detach: true, lab: P }); await act('container.run', { image: `${P}-v033`, name: `${P}-lab2`, cmd: ['sleep', '3600'], detach: true, lab: P });
   const names = () => docker('ps', '-a', '--format', '{{.Names}}').split('\n').filter((x) => x.startsWith(P)).sort().join(); const before = names(); const c = await act('lab.cleanup', { lab: P });
-  check('cleaning up a lab removes its containers and spares those started from a terminal', before === [P, `${P}-lab`, `${P}-lab2`, `${P}-mine`, `${P}-mine2`].join() && names() === [P, `${P}-mine`, `${P}-mine2`].join(), [before, names(), c]);
+  check('cleaning up a lab removes its containers and spares those started from a terminal', before === [P, `${P}-bash`, `${P}-lab`, `${P}-lab2`, `${P}-mine`, `${P}-mine2`].join() && names() === [P, `${P}-bash`, `${P}-mine`, `${P}-mine2`].join(), [before, names(), c]);
 
   // ── Compose: DAC names the files; the result has to be what Docker finds by itself
   const compose = (d: string, text: string, env = '') => { put(`${d}/compose.yaml`, text); if (env) put(`${d}/.env`, env); };
   compose('c1', 'services: { a: { image: busybox } }\n'); put('c1/compose.override.yaml', 'services: { b: { image: busybox } }\n'); compose('C 2.x', 'services: { a: { image: busybox } }\n');
   compose('c3', 'services: { a: { image: "busybox:${T:-none}" } }\n', 'COMPOSE_FILE=compose.yaml:more.yaml\nCOMPOSE_PROFILES=p\nT=latest\n'); put('c3/more.yaml', 'name: named\nservices: { b: { image: busybox, profiles: [p] }, c: { image: busybox, profiles: [q] } }\n'); compose('c4', 'name: x\nservices: { a: { image: busybox } }\n', 'COMPOSE_PROJECT_NAME=fromenv\n');
-  for (const d of ['c1', 'C 2.x', 'c3', 'c4']) {
+  compose('c5', 'name: MyApp\nservices: { a: { image: busybox } }\n'); compose('c6', 'name: "${PRJ:-foo}-x"\nservices: { a: { image: busybox } }\n'); put('c7/.env', 'COMPOSE_FILE=docker/compose.yaml\n'); compose('c7/docker', 'services: { a: { image: busybox } }\n');
+  compose('c8', 'services: { a: { image: busybox } }\n', 'COMPOSE_PROJECT_NAME=${NOBODY:-zz}\n');
+  for (const d of ['c1', 'C 2.x', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']) {
     const own = JSON.parse(execFileSync('docker', ['compose', 'config', '--format', 'json'], { cwd: join(dir, d), encoding: 'utf8' })), got = await act('compose.config', { dir: `${P}/${d}` }), model = got?.result?.model, plan = (await api('GET', `/compose/plan?dir=${encodeURIComponent(`${P}/${d}`)}`)).j;
     check(`compose in "${d}": same services, project and name as in a terminal`, JSON.stringify(own) === JSON.stringify(model) && plan.project === own.name, { own, model, plan });
   }
@@ -69,7 +76,7 @@ try {
   check('a folder without a Compose file: Docker would take the one above, DAC says there is none', outer === 0 && inner.status === 400, [outer, inner]);
 } finally {
   const quiet = (...a: string[]) => { try { docker(...a); } catch { /* not there */ } };
-  for (const x of ['', '-mine', '-mine2', '-lab', '-lab2']) quiet('rm', '-f', P + x); quiet('volume', 'rm', '-f', P); for (const x of ['', '-old', '-v033']) quiet('rmi', '-f', P + x);
+  for (const x of ['', '-bash', '-mine', '-mine2', '-lab', '-lab2']) quiet('rm', '-f', P + x); quiet('volume', 'rm', '-f', P); for (const x of ['', '-old', '-v033']) quiet('rmi', '-f', P + x);
   rmSync(dir, { recursive: true, force: true });
 }
 console.log(JSON.stringify({ total: n, failed })); process.exit(failed ? 1 : 0);

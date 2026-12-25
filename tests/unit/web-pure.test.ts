@@ -8,7 +8,7 @@ import { diskOf, stampOf } from '../../apps/web/src/lib/disk.ts';
 import { keepTail } from '../../apps/web/src/lib/logTail.ts';
 import { CHECKS } from '../../apps/web/src/lib/securityChecks.ts';
 import { matching, searchable } from '../../apps/web/src/components/troubleMatch.ts';
-import { ACTIONS } from '../../packages/actions/registry.ts';
+import { ACTIONS, setWorkspace } from '../../packages/actions/registry.ts';
 
 describe('addresses', () => {
   it('a folder name stays one part and sets no parameters', () => {
@@ -55,20 +55,27 @@ describe('run settings as compose.yaml', () => {
     expect(model({ cmd: 'mkdir -p /d && sleep 1' }).services.app.command).toEqual(['sh', '-c', 'mkdir -p /d && sleep 1']); expect(model({ cmd: ['nginx', '-g', 'daemon off;'] }).services.app.command).toEqual(['nginx', '-g', 'daemon off;']);
     expect(model({ env: { P: 'a$b', Q: 'x"\ny: z' } }).services.app.environment).toEqual({ P: 'a$$b', Q: 'x"\ny: z' }); expect(model({ network: 'host' }).services.app).toMatchObject({ network_mode: 'host' });
   });
+  it('takes the folder of the command as the folder of the project, and limits in one place', () => {
+    expect(model({ volumes: ['$PWD/html:/a:ro', '${PWD}:/b', '$(pwd)/c:/c', '$HOME/x:/d', 'data:/e'] }).services.app.volumes).toEqual(['./html:/a:ro', '.:/b', './c:/c', '~/x:/d', 'data:/e']);
+    expect(model({ pidsLimit: '100', memory: '512m' }).services.app).toMatchObject({ deploy: { resources: { limits: { memory: '512m', pids: 100 } } } }); expect(model({ pidsLimit: '100', memory: '512m' }).services.app.pids_limit).toBeUndefined(); expect(model({ pidsLimit: '100' }).services.app.pids_limit).toBe(100);
+  });
+  it('the folder of the commands shown is the real one', () => {
+    try { setWorkspace('/srv/my work', '/home/u'); expect(ACTIONS['compose.up'].cli({ dir: 'shop' })).toMatch(/^cd '\/srv\/my work'\/shop && /); expect(setWorkspace('/home/u/dac-workspace', '/home/u')).toBe('~/dac-workspace'); } finally { setWorkspace('/h/dac-workspace', '/h'); }
+  });
   it('names what is left out, without values', () => { const s = toCompose({ ...empty, rm: true }, ['--gpus all', '-e TOKEN=abc', '--env-file=/x']); expect(s.split('\n')[0]).toMatch(/left out: --rm, --gpus, -e, --env-file$/); expect(s).not.toContain('abc'); });
 });
 
 describe('Compose plan', () => {
-  const plan: Plan = { files: ['/w/shop/compose.yaml', '/w/shop/compose.override.yaml'], from: 'default', project: 'shop', projectFrom: 'folder' };
+  const plan: Plan = { files: ['/w/shop/compose.yaml', '/w/shop/compose.override.yaml'], from: 'default', project: 'shop', nameFromEnv: false };
   it('every action names the files and the project that were shown', () => {
-    expect(planTarget('shop', plan, {})).toEqual({ dir: 'shop', file: plan.files, project: 'shop' }); expect(planTarget('shop', plan, { project: 'other' }).project).toBe('other');
-    expect(ACTIONS['compose.down'].cli(planTarget('shop', plan, {}))).toBe('cd ~/dac-workspace/shop && docker compose -p shop -f /w/shop/compose.yaml -f /w/shop/compose.override.yaml down');
+    expect(planTarget('shop', plan, {})).toEqual({ dir: 'shop', file: plan.files }); /* the name is for the page: `-p` takes no `${VAR}` and no capitals */ expect(planTarget('shop', plan, { project: 'other' }).project).toBe('other');
+    expect(ACTIONS['compose.down'].cli(planTarget('shop', plan, {}))).toBe('cd ~/dac-workspace/shop && docker compose -f /w/shop/compose.yaml -f /w/shop/compose.override.yaml down');
     expect(planTarget('/srv/x', null, { files: ['/srv/x/c.yaml'], project: 'x' })).toEqual({ dir: '/srv/x', file: ['/srv/x/c.yaml'], project: 'x' }); expect(planTarget('x', null, {})).toEqual({ dir: 'x' });
     expect(planUrl('a b', ['/x&y'])).toBe('/compose/plan?dir=a%20b&file=%2Fx%26y');
   });
   it('no plan, nothing starts', () => {
-    expect(planProblem(plan)).toBe(''); expect(planProblem(plan, { message: 'too large' })).toBe('too large'); expect(planProblem({ ...plan, error: 'bad' })).toBe('bad');
-    for (const p of [null, { ...plan, files: [] }, { ...plan, files: undefined }, { ...plan, project: '' }] as any[]) expect(planProblem(p)).not.toBe('');
+    expect(planProblem(plan)).toBe(''); expect(planProblem(plan, { message: 'too large' })).toBe('too large'); expect(planProblem({ ...plan, project: '' })).toBe('');
+    for (const p of [null, { ...plan, files: [] }, { ...plan, files: undefined }] as any[]) expect(planProblem(p)).not.toBe('');
   });
   it('started from another folder: also one of the same name elsewhere', () => {
     expect(otherFolders(['/w/shop', undefined, '/home/x/shop', '/home/x/shop'], 'shop', '/w')).toEqual(['/home/x/shop']); expect(otherFolders(['/real/w/shop', '/w/shop'], 'shop', '/home/me/w')).toEqual([]);

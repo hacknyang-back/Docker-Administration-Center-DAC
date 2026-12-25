@@ -1,5 +1,5 @@
 // Action handlers: Registry ID → real Engine API / CLI execution. Every call is recorded as a job.
-import { chmodSync, mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, relative, isAbsolute, dirname, basename } from 'node:path';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import { run, jobSignal } from './lib/exec.ts';
 import { startJob, getJob, redact, type JobCtx } from './lib/jobs.ts';
 import { clipRaw, growRaw, hideValues, secretName } from './lib/mask.ts';
 import { readRegular } from './lib/files.ts';
-import { composePlan, holdsCompose } from './lib/composePlan.ts';
+import { composePlan, holdsCompose, type Plan } from './lib/composePlan.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
 
@@ -50,7 +50,7 @@ export async function projectPath(p: string) {
   if (cs.some((c) => {
     const d = c.Labels?.['com.docker.compose.project.working_dir'];
     return d && isAbsolute(d) && relative(real(resolve(d)), real(os.homedir())).split('/')[0] === '..' && inside(d)
-      && holdsCompose(String(c.Labels['com.docker.compose.project.config_files'] ?? '').split(',').map((f) => resolve(d, f)).filter((f) => within(d, f)));
+      && holdsCompose(d, String(c.Labels['com.docker.compose.project.config_files'] ?? '').split(',').map((f) => resolve(d, f)).filter((f) => within(d, f)));
   })) return abs;
   throw bad('path is outside the workspace and every known Compose project');
 }
@@ -62,7 +62,7 @@ const inProject = (dir: string, p?: string) => { if (p && (p.startsWith('-') || 
 /** An existing project folder (a missing cwd would otherwise surface as a misleading "spawn docker ENOENT"). */
 async function projectDir(p: string) {
   const d = await projectPath(p);
-  if (!existsSync(d)) throw bad(`folder not found: ${p || '.'}`);
+  if (!existsSync(d)) throw Object.assign(bad(`folder not found: ${p || '.'}`), { code: 'no_folder' });
   return d;
 }
 
@@ -226,6 +226,12 @@ export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string;
 /** The files and the project of a compose action. Names may come from a container's labels or the folder's .env, which others wrote:
  *  Compose itself would also take an address (oci://…, https://….git) and run what is there, without asking. */
 export async function planOf(a: A) { const dir = await projectDir(a.dir); return { dir, plan: await composePlan(dir, [a.file ?? []].flat(), projectPath) }; }
+/** The name Compose gives the project, or '' when it cannot say (a mistake in the file, a variable that is missing). Never sent back as `-p`: only shown and
+ *  used to find the containers. Nothing is fetched for it: a file may include an address. */
+export async function projectName(dir: string, plan: Plan) {
+  const r = await dockerCli(['compose', ...plan.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution', '--no-consistency'], undefined, { cwd: dir, allowFail: true, timeoutMs: 8000, env: { COMPOSE_EXPERIMENTAL_OCI_REMOTE: 'false', COMPOSE_EXPERIMENTAL_GIT_REMOTE: 'false' } }).catch(() => null);
+  try { const n = r?.code === 0 && JSON.parse(r.stdout).name; return typeof n === 'string' ? n : ''; } catch { return ''; }
+}
 const composeBase = async (a: A, ctx?: JobCtx) => {
   const { dir, plan } = await planOf(a);
   if (plan.from !== 'given') ctx?.log(`[DAC] ${plan.files.map((f) => `-f ${f}`).join(' ')}\n`); // which files that was belongs in the record
@@ -325,7 +331,8 @@ export const handlers: Record<string, Handler> = {
       ...(a.platform ? ['--platform', a.platform] : []), ...(a.noCache ? ['--no-cache'] : []),
       ...Object.entries(a.buildArgs ?? {}).flatMap(([k, v]) => { if (hidden(k)) { env[k] = String(v); return ['--build-arg', k]; } return ['--build-arg', `${k}=${v}`]; }),
       '--label', `${LABEL}.built=true`, // not `managed`: containers inherit it, and "clean up the labs" would take the user's own ones
-      ...(a.lab ? ['--label', `${LABEL}.lab=${a.lab}`] : []), '--metadata-file', join(cwd, '.dac-build-meta.json'), a.context ?? '.'];
+      ...(a.lab ? ['--label', `${LABEL}.lab=${a.lab}`] : []), a.context ?? '.'];
+    try { rmSync(join(cwd, '.dac-build-meta.json'), { force: true }); } catch { /* not DAC's */ } // DAC up to v0.3.3 left it here, with every build argument: the next `COPY . .` took it along
     const t0 = Date.now();
     const hide = hideValues(Object.entries(a.buildArgs ?? {}).filter(([k]) => secretName(k)).map(([, v]) => String(v)), ctx.log);
     try { await dockerCli(args, { ...ctx, log: hide.log }, { cwd, env }); }
@@ -351,7 +358,8 @@ export const handlers: Record<string, Handler> = {
     return { ok: true, model: JSON.parse(r.stdout), warnings: r.stderr, hashes };
   },
   ...Object.fromEntries((['up', 'down', 'stop', 'start', 'restart', 'pull', 'build'] as const).map((v) => [`compose.${v}`, (async (a, ctx) => {
-    const { dir, args } = await composeBase(a, ctx);
+    // a running project is known by its name: it can be stopped and removed also when its files are gone, broken or too large (from `/`, where no other file is found)
+    const { dir, args } = await composeBase(a, ctx).catch((e) => { if (!a.project || ['up', 'pull', 'build'].includes(v)) throw e; ctx.log(`[DAC] ${e.message}\n[DAC] docker compose -p ${a.project} ${v}\n`); return { dir: '/', args: ['compose', '-p', String(a.project)] }; });
     const extra = v === 'up' ? ['-d', ...(a.build ? ['--build'] : []), ...(a.wait ? ['--wait'] : []), ...(a.forceRecreate ? ['--force-recreate'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])]
       : v === 'down' ? [...(a.volumes ? ['--volumes'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])] : [];
     return dockerCli([...args, v, ...extra], ctx, { cwd: dir });

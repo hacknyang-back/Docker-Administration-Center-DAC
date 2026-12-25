@@ -56,12 +56,14 @@ describe("DAC's own helper file (password mode)", () => {
     await expect(P.runHelper('check', undefined, 'pw')).rejects.toThrow(/다른 사용자/); expect(sudoLog()).toBe('');
   });
   it('nor one that a shared group could change, or whose folder is open', async () => {
-    rmSync(installed); stub('id', 'echo students'); // the primary group is one that others are in
+    rmSync(installed); stub('getent', 'echo "students:x:1:"'); // the primary group is one that others are in
     chmodSync(local, 0o775); expect(await P.changeable(local)).toBe(local);
-    stub('id', `echo ${userInfo().username}`); stub('getent', `echo "${userInfo().username}:x:1:"`); expect(await P.changeable(local)).toBe(null); // Ubuntu: a group of one's own, umask 002
+    stub('getent', `echo "${userInfo().username}:x:1:"`); expect(await P.changeable(local)).toBe(null); // Ubuntu: a group of one's own, umask 002
     stub('getent', `echo "${userInfo().username}:x:1:guest"`); expect(await P.changeable(local)).toBe(local);
+    // DAC runs through `sg docker`: the group of the process is then docker, the files are still the user's own
+    stub('getent', `echo "${userInfo().username}:x:1:"`); const g = process.getgid; process.getgid = () => 999_999; try { expect(await P.changeable(local)).toBe(null); } finally { process.getgid = g; }
     chmodSync(local, 0o755); expect(await P.changeable(local)).toBe(null);
-    chmodSync(tmp, 0o777); try { expect(await P.changeable(local)).toBe(tmp); } finally { chmodSync(tmp, 0o700); rmSync(join(bin, 'id')); rmSync(join(bin, 'getent')); }
+    chmodSync(tmp, 0o777); try { expect(await P.changeable(local)).toBe(tmp); } finally { chmodSync(tmp, 0o700); rmSync(join(bin, 'getent')); }
   });
 });
 

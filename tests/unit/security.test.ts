@@ -80,7 +80,8 @@ describe('input validation', () => {
       const file = join(tmp, 'secret/compose.yaml'); label(join(tmp, 'secret'), file); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 }); // the file is not there
       writeFileSync(file, 'hello: world\n'); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 });
       writeFileSync(file, 'services:\n  web: { image: nginx }\n'); expect(await m.projectPath(file)).toBe(file); // a real project elsewhere still opens
-      label(join(tmp, 'secret'), join(ws, 'shop/compose.yaml')); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 }); // a Compose file of somewhere else proves nothing
+      label(join(tmp, 'secret'), join(ws, 'shop/compose.yaml')); expect(await m.projectPath(file)).toBe(file); // the file it was started with is gone or elsewhere, but this is a project
+      rmSync(file); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 }); // a Compose file of somewhere else proves nothing
     } finally { LISTS['/containers/json'] = was; }
   });
 

@@ -2,13 +2,14 @@
 import { route } from './route.ts';
 
 /** GET /api/compose/plan */
-export interface Plan { files: string[]; from: 'given' | 'env' | 'default'; project: string; projectFrom: 'env' | 'name' | 'folder'; profiles?: string; error?: string }
+export interface Plan { files: string[]; from: 'given' | 'env' | 'default'; /** '' when Compose cannot say it (a mistake in the file) */ project: string; nameFromEnv: boolean; profiles?: string }
 export const planUrl = (dir: string, files?: string[]) => `/compose/plan?dir=${encodeURIComponent(dir)}${(files ?? []).map((f) => `&file=${encodeURIComponent(f)}`).join('')}`;
 /** Why nothing that reads the files may start, or '' when the plan stands. */
-export const planProblem = (p: Plan | null | undefined, error?: { message: string } | null) => (error ? error.message : p?.error ? p.error : !p ? '…' : !Array.isArray(p.files) || !p.files.length ? 'Compose 파일이 없습니다. 편집기의 내용을 저장하면 만들어집니다.' : !p.project ? '프로젝트 이름을 확인하지 못했습니다.' : '');
-/** Arguments that name exactly what runs. Without a plan only what the address of the page says (enough to stop or remove a project). */
+export const planProblem = (p: Plan | null | undefined, error?: { message: string } | null) => (error ? error.message : !p ? '…' : !Array.isArray(p.files) || !p.files.length ? 'Compose 파일이 없습니다. 편집기의 내용을 저장하면 만들어집니다.' : '');
+/** Arguments that name exactly what runs. The project is named only when the page was opened for one: Compose finds the name in the files by itself.
+ *  Without a plan the name alone is enough to stop or remove a project. */
 export const planTarget = (dir: string, p: Plan | null, given: { files?: string[]; project?: string }) => {
-  const file = p?.files?.length ? p.files : given.files, project = given.project || p?.project;
+  const file = p?.files?.length ? p.files : given.files, project = given.project;
   return { dir, ...(file?.length ? { file } : {}), ...(project ? { project } : {}) };
 };
 /** The other folders that containers of this project were started from. */

@@ -12,6 +12,7 @@ import { ActionHost, JobDrawer } from './components/actions';
 import { Boundary } from './components/Boundary';
 import { loadTrouble } from './components/trouble';
 import { signedOut } from './lib/session';
+import { setWorkspace } from '../../../packages/actions/registry';
 
 const P = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 export const PAGES: { id: string; group: string; icon: ComponentType<any>; C: ComponentType<any>; docker?: boolean }[] = [
@@ -56,7 +57,8 @@ export default function App() {
   }, []);
   const page = PAGES.find((p) => p.id === route.parts[0]) ?? PAGES[0];
   const { data: prog } = useApi<{ done: number; total: number }>('/progress/summary', 30000);
-  const { data: meta } = useApi<{ version: string }>('/meta');
+  const { data: meta } = useApi<{ version: string; workspace: string; home: string }>('/meta');
+  if (meta?.workspace) setWorkspace(meta.workspace, meta.home); // for the commands shown
   useEffect(() => { document.title = `${t(('nav.' + page.id) as any)} · DAC`; }, [page.id, lang]);
   const toggleCollapse = () => { const v = !collapsed; localStorage.setItem('dac.collapsed', v ? '1' : '0'); sidebarCollapsed.set(v); };
 

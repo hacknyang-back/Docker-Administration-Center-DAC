@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { chmodSync, lstatSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, dirname, relative, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { api, engineState, conn, refreshContext, apiPath, gone } from '../adapters/docker.ts';
 import { systemInfo, preflight, diagnostics, cpuPercent } from '../adapters/system.ts';
 import { run, sh } from '../lib/exec.ts';
-import { execute, wsPath, projectPath, planOf, dockerCli } from '../actions.ts';
+import { execute, wsPath, projectPath, planOf, projectName, dockerCli } from '../actions.ts';
 import { readRegular, textOf, writeInPlace } from '../lib/files.ts';
 import { createHash } from 'node:crypto';
 import { listJobs, getJob, cancelJob } from '../lib/jobs.ts';
@@ -15,8 +16,9 @@ import * as content from '../lib/content.ts';
 import { copies, copyTemplate, verifyTemplate } from '../lib/templates.ts';
 import { evalAll, httpCheck } from '../lib/verify.ts';
 import { exposure } from '../lib/exposure.ts';
-import { ACTIONS, cancelInfo } from '../../../packages/actions/registry.ts';
+import { ACTIONS, cancelInfo, setWorkspace } from '../../../packages/actions/registry.ts';
 
+setWorkspace(WORKSPACE, homedir());
 const PKGS = ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin', 'docker-ce-rootless-extras', 'docker.io'];
 
 let statusCache: { at: number; v: unknown } | null = null;
@@ -53,7 +55,7 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/status', async (req) => status((req.query as any).fresh === '1'));
   app.get('/system', async () => ({ ...(await systemInfo()), cpuPercent: cpuPercent() }));
   app.get('/system/cpu', async () => ({ cpu: cpuPercent(), load: (await import('node:os')).loadavg() }));
-  app.get('/meta', async () => ({ version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, dataDir: DATA_DIR, workspace: WORKSPACE, root: ROOT, node: process.version }));
+  app.get('/meta', async () => ({ version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, dataDir: DATA_DIR, workspace: WORKSPACE, home: homedir(), root: ROOT, node: process.version }));
 
   // ── Installation Center
   app.get('/install/preflight', async () => preflight());
@@ -94,7 +96,7 @@ export async function apiRoutes(app: FastifyInstance) {
     setTimeout(() => {
       const word = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`; // a folder name with $( ) or ` is a name here too
       const log = join(DATA_DIR, 'server.log'); try { chmodSync(log, 0o600); } catch { /* not there yet */ }
-      const cmd = `umask 077; sleep 1; cd ${word(ROOT)} && exec ${word(process.execPath)} apps/server/main.ts >> ${word(log)} 2>&1`;
+      const cmd = `(umask 077; : >> ${word(log)}); sleep 1; cd ${word(ROOT)} && exec ${word(process.execPath)} apps/server/main.ts >> ${word(log)} 2>&1`;
       spawn('sg', ['docker', '-c', cmd], { detached: true, stdio: 'ignore' }).unref();
       process.exit(0);
     }, 300);
@@ -209,9 +211,11 @@ export async function apiRoutes(app: FastifyInstance) {
     const port = +((req.query as any).port ?? 5000);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error('bad port'), { statusCode: 400 });
     // whatever answers on that port: only an answer with the shape of a registry's is one
-    const read = async (path: string) => { const r = await httpCheck(`http://127.0.0.1:${port}/v2/${path}`, 4000, 1_000_000); try { return JSON.parse(r.body) ?? {}; } catch { return {}; } };
+    const ask = (path: string) => httpCheck(`http://127.0.0.1:${port}/v2/${path}`, 4000, 1_000_000), first = await ask('_catalog?n=200');
+    if (first.status === 401) return { up: true, login: true, repos: [] };
+    const parse = (r: { body: string }) => { try { return JSON.parse(r.body) ?? {}; } catch { return {}; } }, read = async (path: string) => parse(await ask(path));
     const names = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string') : null);
-    const repos = names((await read('_catalog?n=200')).repositories)?.slice(0, 200);
+    const repos = names(parse(first).repositories)?.slice(0, 200);
     if (!repos) return { up: false };
     const tags = await Promise.all(repos.map(async (name) => ({ name, tags: names((await read(`${name.split('/').map(encodeURIComponent).join('/')}/tags/list`)).tags) ?? [] })));
     return { up: true, repos: tags };
@@ -275,7 +279,8 @@ export async function apiRoutes(app: FastifyInstance) {
   // What `docker compose` would read here and how the project is called: the Studio shows this and passes it on, so nothing else runs.
   app.get('/compose/plan', async (req) => {
     const q = req.query as { dir?: string; file?: string | string[] };
-    return (await planOf({ dir: q.dir ?? '', file: q.file })).plan;
+    const { dir, plan } = await planOf({ dir: q.dir ?? '', file: q.file });
+    return { ...plan, project: await projectName(dir, plan) };
   });
 
   // ── Templates

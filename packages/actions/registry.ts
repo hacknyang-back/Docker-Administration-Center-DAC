@@ -38,7 +38,10 @@ export const q = (s: unknown) => {
 /** A folder the shell must still expand: `~` only works outside the quotes. */
 const hostPath = (p: string) => (p.startsWith('~/') ? `~/${q(p.slice(2))}` : q(p));
 // Commands the pages show for copying whose folder, project or host name may come from a container's labels.
-export const projectFolder = (dir: string) => (dir.startsWith('/') ? q(dir) : `~/dac-workspace/${q(dir)}`);
+let workspace = '~/dac-workspace';
+/** Where relative folders are (DAC_WORKSPACE), as text for a command. The server and the page each set it once. */
+export const setWorkspace = (path: string, home = '') => { workspace = path === `${home}/dac-workspace` ? '~/dac-workspace' : q(path); return workspace; };
+export const projectFolder = (dir: string) => (dir.startsWith('/') ? q(dir) : `${workspace}/${q(dir)}`);
 export const composeLogs = (project: string) => `docker compose -p ${q(project)} logs -f --tail 100`;
 export const probeCmd = (from: string, host: string, port?: string) => `docker run --rm --network ${q(`container:${from}`)} busybox nc -z -w 3 ${q(host)} ${port ?? '<port>'}`;
 const flag = (on: unknown, f: string) => (on ? ` ${f}` : '');

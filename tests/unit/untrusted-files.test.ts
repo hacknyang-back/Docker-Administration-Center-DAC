@@ -15,13 +15,15 @@ const put = (path: string, text: string | Buffer) => { const p = join(ws, path);
 const fifo = (path: string) => { mkdirSync(join(ws, path, '..'), { recursive: true }); execFileSync('mkfifo', [join(ws, path)]); };
 const get = (url: string) => app.inject({ method: 'GET', url: `/api${url}` });
 const save = (payload: object) => app.inject({ method: 'PUT', url: '/api/files', payload });
+const dir = readdirSync(join(import.meta.dirname, '../../templates'))[0];
+const over = (name: string) => app.inject({ method: 'POST', url: `/api/templates/${dir}/copy`, payload: { name, overwrite: true } });
 const ran = () => (existsSync(log) ? readFileSync(log, 'utf8') : '');
 /** Whatever is wrong with a file, the answer has to come at once: a blocking read would hold the whole server. */
 const quick = async <T>(f: () => T | Promise<T>, ms = 1500) => { const t = performance.now(), r = await f(); expect(performance.now() - t).toBeLessThan(ms); return r; };
 
 beforeAll(async () => {
   mkdirSync(join(tmp, 'bin'), { recursive: true }); mkdirSync(outside); writeFileSync(join(outside, 'secret.txt'), 'API_TOKEN=hunter2 http://db:10\n');
-  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\necho "$* [$DB_PASSWORD]" >> ${log}\necho '{}'\n`, { mode: 0o755 });
+  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\ncase "$*" in *--no-consistency*) echo '{"name":"by-compose"}'; exit;; esac # DAC asks for the name of the project\necho "$* [$DB_PASSWORD]" >> ${log}\necho '{}'\n`, { mode: 0o755 });
   Object.assign(process.env, { DAC_DB: ':memory:', DAC_DATA_DIR: join(tmp, 'data'), DAC_WORKSPACE: ws, DAC_DOCKER_SOCK: sock, DOCKER_CONFIG: join(tmp, 'dockercfg'), PATH: `${join(tmp, 'bin')}:${process.env.PATH}` });
   for (const k of ['COMPOSE_FILE', 'COMPOSE_PROJECT_NAME', 'COMPOSE_PROFILES', 'COMPOSE_PATH_SEPARATOR']) delete process.env[k];
   engine = http.createServer((req, res) => {
@@ -77,7 +79,7 @@ describe('.dockerignore preview', () => {
     const T: [string, string, boolean][] = [
       ['**/.env', '.env', true], ['**/.env', 'a/b/.env', true], ['**/.env', 'a/my.env', false], ['*.pem', 'a/x.pem', false], ['*/*.pem', 'a/x.pem', true], ['/secret', 'secret', true],
       ['./secret', 'secret', true], ['secret', 'secret/key', true], ['secret', 'secrets', false], ['a?c', 'abc', true], ['a?c', 'a/c', false], ['[a-c]x', 'bx', true], ['[^a-c]x', 'bx', false],
-      ['\\*x', '*x', true], ['\\*x', 'ax', false], ['a/**', 'a/b/c', true], ['**', 'x/y', true], ['*.log\n!keep.log', 'keep.log', false], ['!keep.log\n*.log', 'keep.log', true], ['# .env', '.env', false], ['a.c', 'abc', false], ['docs/', 'docs/x', true]];
+      ['\\*x', '*x', true], ['\\*x', 'ax', false], ['a/**', 'a/b/c', true], ['**', 'x/y', true], ['*.log\n!keep.log', 'keep.log', false], ['!keep.log\n*.log', 'keep.log', true], ['# .env', '.env', false], ['a.c', 'abc', false], ['docs/', 'docs/x', true], ['x//y', 'x/y', true], ['x/../ab', 'ab', true], ['x/y/..', 'x/z', true], ['.', 'a', false]];
     for (const [text, path, want] of T) expect([text, path, makeMatcher(text)(path)]).toEqual([text, path, want]);
   });
   it('a file that `!` brings back out of an ignored folder is on the list of what is sent', async () => {
@@ -101,7 +103,7 @@ describe('Compose runs the files the screen names', () => {
   const main = () => put('p/compose.yaml', 'services: {}\n');
   it('the default file and its override are passed by name', async () => {
     const a = main(), b = put('p/compose.override.yml', 'services: {}\n'); put('compose.yaml', 'services: { above: {} }\n'); put('p/docker-compose.yml', 'services: {}\n');
-    expect(await plan()).toMatchObject({ files: [a, b], from: 'default', project: 'p' });
+    expect(await plan()).toMatchObject({ files: [a, b], from: 'default', project: 'by-compose', nameFromEnv: false });
     let said = ''; await m.handlers['compose.up']({ dir: 'p' }, ctx((s) => (said += s)));
     expect(ran()).toContain(`compose -f ${a} -f ${b} up -d`); expect(said).toContain(`-f ${a} -f ${b}`);
   });
@@ -112,13 +114,23 @@ describe('Compose runs the files the screen names', () => {
   });
   it('COMPOSE_FILE in .env: files of the project are used and shown, an address or a file elsewhere is refused', async () => {
     main(); const dev = put('p/dev.yaml', 'name: shop\nservices: {}\n');
-    put('p/.env', 'COMPOSE_FILE=compose.yaml:dev.yaml\nCOMPOSE_PROFILES=debug\n'); expect(await plan()).toMatchObject({ files: [join(ws, 'p/compose.yaml'), dev], from: 'env', project: 'shop', projectFrom: 'name', profiles: 'debug' });
-    put('p/.env', 'COMPOSE_PATH_SEPARATOR=,\nCOMPOSE_FILE=compose.yaml,dev.yaml\nCOMPOSE_PROJECT_NAME=mine\n'); expect(await plan()).toMatchObject({ files: [join(ws, 'p/compose.yaml'), dev], project: 'mine', projectFrom: 'env' });
+    put('p/.env', 'COMPOSE_FILE=compose.yaml:dev.yaml\nCOMPOSE_PROFILES=debug\n'); expect(await plan()).toMatchObject({ files: [join(ws, 'p/compose.yaml'), dev], from: 'env', profiles: 'debug' });
+    put('p/.env', 'COMPOSE_PATH_SEPARATOR=,\nCOMPOSE_FILE=compose.yaml,dev.yaml\nCOMPOSE_PROJECT_NAME=mine\n'); expect(await plan()).toMatchObject({ files: [join(ws, 'p/compose.yaml'), dev], nameFromEnv: true });
     for (const f of ['oci://registry.example/evil:1', 'https://example.com/x.git', '../../outside/secret.txt', '/etc/passwd', '-', '$HOME/x.yaml', 'compose.yaml:missing.yaml']) {
       put('p/.env', `COMPOSE_FILE=${f}\n`); expect((await plan()).status, f).toBe(400); await expect(m.handlers['compose.up']({ dir: 'p' }, ctx()), f).rejects.toMatchObject({ statusCode: 400 });
     }
     expect(ran()).toBe('');
   });
+  it('.env as Compose reads it: a byte order mark, `KEY: value`, and a Python environment of that name', async () => {
+    main(); const dev = put('p/dev.yaml', 'services: {}\n');
+    for (const t of ['\uFEFFCOMPOSE_FILE=dev.yaml\n', 'COMPOSE_FILE: dev.yaml\n']) { put('p/.env', t); expect([t, (await plan()).files]).toEqual([t, [dev]]); }
+    rmSync(join(ws, 'p/.env')); mkdirSync(join(ws, 'p/.env/bin'), { recursive: true }); expect((await plan()).status).toBe(200);
+  });
+  it('a running project can be stopped by its name when its files are gone; nothing else starts that way', async () => {
+    mkdirSync(join(ws, 'p')); await m.handlers['compose.down']({ dir: 'p', project: 'shop' }, ctx()); expect(ran()).toMatch(/^compose -p shop down/);
+    await expect(m.handlers['compose.up']({ dir: 'p', project: 'shop' }, ctx())).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it('a large file with many keys does not hold the server', async () => { put('p/compose.yaml', `services: {}\nx-a:\n${Array.from({ length: 60_000 }, (_, i) => `  k${i}: 1\n`).join('')}`); expect((await quick(() => plan())).status).toBe(200); expect((await quick(() => over('t2'), 5000)).statusCode).toBe(200); });
   it('a FIFO or a file too large to show is not run', async () => {
     fifo('p/compose.yaml'); expect((await quick(() => plan())).status).toBe(400); rmSync(join(ws, 'p/compose.yaml'));
     put('p/compose.yaml', `services: {}\n${'#'.repeat(1024 * 1024)}`); expect((await plan()).status).toBe(400);
@@ -131,6 +143,9 @@ describe('Compose runs the files the screen names', () => {
 });
 
 describe('build arguments', () => {
+  it('the record of an older build, with every argument in it, does not stay in the folder', async () => {
+    put('b/Dockerfile', 'FROM scratch\n'); const old = put('b/.dac-build-meta.json', '{}'); await m.handlers['build.run']({ dir: 'b' }, ctx()); expect(existsSync(old)).toBe(false); expect(ran()).not.toContain('metadata');
+  });
   it('a secret goes through the environment, not through the list of arguments every account can read', async () => {
     put('b/Dockerfile', 'FROM scratch\n'); await m.handlers['build.run']({ dir: 'b', tag: 't', buildArgs: { DB_PASSWORD: 'hunter2', MODE: 'dev', DOCKER_AUTH_TOKEN: 'x' } }, ctx());
     expect(ran()).toMatch(/--build-arg DB_PASSWORD --build-arg MODE=dev --build-arg DOCKER_AUTH_TOKEN=x .*\[hunter2\]/); expect(ran()).not.toContain('DB_PASSWORD=hunter2');
@@ -156,9 +171,14 @@ describe('the drawing of the containers', () => {
   });
 });
 
+describe('registry on this machine', () => {
+  it('one that asks for a login is there', async () => {
+    const s = http.createServer((_q, r) => { r.statusCode = 401; r.end('{"errors":[]}'); }); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    try { expect((await get(`/registry/local?port=${(s.address() as any).port}`)).json()).toMatchObject({ up: true, login: true, repos: [] }); } finally { s.close(); }
+  });
+});
+
 describe('templates', () => {
-  const dir = readdirSync(join(import.meta.dirname, '../../templates'))[0];
-  const over = (name: string) => app.inject({ method: 'POST', url: `/api/templates/${dir}/copy`, payload: { name, overwrite: true } });
   it('overwriting a copy does not follow a link somebody put there', async () => {
     mkdirSync(join(ws, 't')); writeFileSync(join(outside, 'mine.yaml'), 'mine\n'); symlinkSync(join(outside, 'mine.yaml'), join(ws, 't/compose.yaml'));
     expect((await over('t')).json().code).toBe('not_plain'); expect(readFileSync(join(outside, 'mine.yaml'), 'utf8')).toBe('mine\n');

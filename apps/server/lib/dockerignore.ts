@@ -1,6 +1,6 @@
 // Build-context preview: which files `docker build` would send. Follows the pattern rules of Docker (moby/patternmatcher); the real build is authoritative.
 import { lstatSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 
 // One pattern as a list of steps, matched by walking all possible positions at once. Not a regular expression: `*a*a*a*…` in somebody's
 // .dockerignore made the engine try every split and stopped DAC for minutes. Here the work is at most pattern × path.
@@ -48,9 +48,11 @@ function matches(steps: Step[], path: string[], work: { n: number }): boolean {
 }
 
 const WORK_MAX = 20_000_000; // steps for one preview: about a second
+/** As Docker cleans it: `a//b`, `a/../b`, `./a` are paths too. */
+const clean = (p: string) => { const c = posix.normalize(p); return c === '.' ? '' : c; };
 export function makeMatcher(text: string, work = { n: 0 }) {
   const rules = text.replace(/^\uFEFF/, '').split('\n').filter((l) => !l.startsWith('#')).map((l) => l.trim()).filter(Boolean)
-    .map((l) => { const neg = l.startsWith('!'); return { neg, steps: parsePattern((neg ? l.slice(1).trim() : l).replace(/^(\.\/)+/, '')) }; }).filter((r) => r.steps.length);
+    .map((l) => { const neg = l.startsWith('!'); return { neg, steps: parsePattern(clean(neg ? l.slice(1).trim() : l)) }; }).filter((r) => r.steps.length);
   const ignored = (path: string) => { const p = [...path]; let v = false; for (const r of rules) if (r.neg === v && matches(r.steps, p, work)) v = !r.neg; return v; };
   return Object.assign(ignored, { hasExceptions: rules.some((r) => r.neg) });
 }

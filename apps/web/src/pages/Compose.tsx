@@ -65,10 +65,10 @@ function Studio(p: StudioProps) {
   const main = useRef<string | null>(null); // chosen once: saving can change the plan, but not what is being edited
   if (!plan && !error) return <div className="muted">불러오는 중…</div>;
   main.current ??= p.edit ?? p.files?.[0] ?? plan?.files?.[0] ?? `${p.dir}/compose.yaml`;
-  return <StudioEdit {...p} main={main.current} plan={error ? null : plan} problem={planProblem(plan, error)} reloadPlan={reload} />;
+  return <StudioEdit {...p} main={main.current} plan={error ? null : plan} problem={planProblem(plan, error)} reloadPlan={reload} fresh={['no_compose_file', 'no_folder'].includes((error as { code?: string } | null)?.code ?? '')} />;
 }
 
-function StudioEdit({ dir, files, project: labelProject, main, plan, problem, reloadPlan }: StudioProps & { main: string; plan: Plan | null; problem: string; reloadPlan: () => void }) {
+function StudioEdit({ dir, files, project: labelProject, main, plan, problem, fresh, reloadPlan }: StudioProps & { main: string; plan: Plan | null; problem: string; /** There is no Compose file yet. */ fresh: boolean; reloadPlan: () => void }) {
   const s = useStatus();
   const ext = dir.startsWith('/');
   const f = useFile(main, STARTER);
@@ -85,9 +85,9 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, re
   const diags = useMemo(() => (text ? lintCompose(text) : []), [text]);
   const model = useMemo(() => { try { return modelView(YAML.parse(text ?? '', { uniqueKeys: false, merge: true })); } catch { return null; } }, [text]);
   const { data: meta } = useApi<{ workspace?: string }>('/meta');
-  const target = planTarget(dir, plan, { files, project: labelProject }), project = target.project;
+  const target = planTarget(dir, plan, { files, project: labelProject }), project = labelProject || plan?.project || undefined;
   const { data: running, reload: reloadRun } = useApi<any[]>(s && engineUp(s) && project ? `/docker/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: [`com.docker.compose.project=${project}`] }))}` : null, 4000);
-  const anyDirty = dirty || envF.dirty, stuck = !!(f.blocked || envF.blocked);
+  const anyDirty = dirty || envF.dirty, stuck = !!(f.blocked || (envF.blocked && envF.blocked.why !== 'binary')); // Compose reads a .env that is not UTF-8 (only this editor does not)
   const used = plan?.files ?? [], unused = used.length > 0 && !used.some((x) => sameFile(x, main));
   // the same project name started from another folder: this page's up/down would change those containers
   const elsewhere = otherFolders((running ?? []).map((c) => c.Labels?.['com.docker.compose.project.working_dir']), dir, meta?.workspace);
@@ -100,9 +100,9 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, re
   /** Save, then go on only if Compose would still use the files and the project shown on this page. */
   const ready = async () => {
     if (anyDirty) await save();
-    const now = planTarget(dir, await get<Plan>(planUrl(dir, files)), { files, project: labelProject });
-    if (JSON.stringify(now) === JSON.stringify(target)) return true;
-    reloadPlan(); toast('info', `실행 대상이 바뀌었습니다: 프로젝트 ${now.project ?? '—'}, 파일 ${now.file?.length ?? 0}개. 확인하고 다시 눌러 주세요.`); return false;
+    const next = await get<Plan>(planUrl(dir, files)), now = planTarget(dir, next, { files, project: labelProject });
+    if (JSON.stringify(now) === JSON.stringify(target) && (labelProject || next.project === plan?.project)) return true;
+    reloadPlan(); toast('info', `실행 대상이 바뀌었습니다: 프로젝트 ${labelProject || next.project || '—'}, 파일 ${now.file?.length ?? 0}개. 확인하고 다시 눌러 주세요.`); return false;
   };
   const act = async (id: string, extra: any = {}) => {
     if (['compose.up', 'compose.pull'].includes(id)) try { if (!(await ready())) return; } catch (e) { toast('err', (e as Error).message); return; } // stop and restart do not read the edited text
@@ -127,7 +127,7 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, re
         <button className="btn" disabled={no} onClick={() => act('compose.pull')}><ArrowDownToLine />pull</button>
         <span className="spacer" /><button className="btn danger" disabled={!engineUp(s)} onClick={() => setDown(true)}><Trash2 />down</button>
       </div>
-      <PlanInfo plan={plan} problem={f.exists || f.blocked ? problem : problem && `${fileName} 이(가) 아직 없습니다. 저장하면 만들어지고 실행할 수 있습니다. (${problem})`} main={main} unused={unused} given={{ project: labelProject, files }} dir={dir} dirty={anyDirty} />
+      <PlanInfo plan={plan} problem={f.exists || f.blocked || !fresh ? problem : problem && `${fileName} 이(가) 아직 없습니다. 저장하면 만들어지고 실행할 수 있습니다. (${problem})`} main={main} unused={unused} given={{ project: labelProject, files }} dir={dir} dirty={anyDirty} />
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="col" style={{ gap: 8, minWidth: 0 }}>
           {elsewhere.length > 0 && <Callout kind="warn" title={`프로젝트 ${project} 은(는) 다른 폴더에서 실행됐습니다`}><code>{elsewhere.join(', ')}</code><br />여기서 up·stop·down 하면 그 컨테이너와 볼륨이 바뀌거나 삭제됩니다. 따로 쓰려면 <code>name:</code> 을 다른 이름으로 바꾸세요.</Callout>}
@@ -169,11 +169,11 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, re
 
 /** What really runs: the project name, every file in the order Compose reads them, and what decided that. */
 function PlanInfo({ plan, problem, main, unused, given, dir, dirty }: { plan: Plan | null; problem: string; main: string; unused: boolean; given: { project?: string; files?: string[] }; dir: string; dirty: boolean }) {
-  const files = plan?.files ?? [], byEnv = plan?.from === 'env', nameByEnv = plan?.projectFrom === 'env' && !given.project;
+  const files = plan?.files ?? [], byEnv = plan?.from === 'env', nameByEnv = plan?.nameFromEnv && !given.project;
   return <div className="col mb" style={{ gap: 8 }}>
     {problem && <Callout kind="warn" title="지금은 실행할 수 없습니다"><span style={{ overflowWrap: 'anywhere' }}>{problem}</span></Callout>}
     {unused && <Callout kind="warn" title="편집기의 파일은 실행에 쓰이지 않습니다">Compose가 읽는 파일은 아래 목록입니다.</Callout>}
-    {!problem && (files.length > 1 || byEnv || nameByEnv || unused || !!plan?.profiles) && <Callout kind="info" title={`실행에 쓰는 파일 ${files.length}개, 프로젝트 ${given.project || plan?.project}`}>
+    {!problem && (files.length > 1 || byEnv || nameByEnv || unused || !!plan?.profiles) && <Callout kind="info" title={`실행에 쓰는 파일 ${files.length}개, 프로젝트 ${given.project || plan?.project || '— (이름을 확인하지 못함: config 검증을 눌러 보세요)'}`}>
       <ol className="small" style={{ margin: '4px 0', paddingLeft: 20 }}>{files.map((x) => <li key={x}><code style={{ overflowWrap: 'anywhere' }}>{x}</code>{' '}{sameFile(x, main) ? <Badge>편집기</Badge>
         : <button className="btn sm ghost" disabled={dirty} title={dirty ? '먼저 저장하세요' : ''} onClick={() => go(studioPath(dir, { ...given, edit: x }))}>편집기에서 열기</button>}</li>)}</ol>
       {files.length > 1 && <div className="small">위에서 아래로 합치며, 같은 설정은 뒤의 파일이 이깁니다. up·pull·down 은 이 파일 모두에 적용됩니다.</div>}

@@ -13,7 +13,7 @@ import { peek } from './files.ts';
 
 const fail = (statusCode: number, code: string, message: string) => Object.assign(new Error(message), { statusCode, code });
 const PROJECT = 'com.docker.compose.project';
-const yaml = (f: string) => { try { const t = peek(f); return t === null ? null : YAML.parse(t) ?? {}; } catch { return null; } }; // missing, broken or no ordinary file: no statement about it
+const yaml = (f: string) => { try { const t = peek(f); return t === null ? null : YAML.parse(t, { uniqueKeys: false }) ?? {}; } catch { return null; } }; // missing, broken or no ordinary file: no statement about it
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // valid as a Compose project and inside an image name
 /** The project `docker compose` uses in a folder: `name:`, else the folder name by Compose's rule. */
 const projectOf = (dir: string, compose: any) => String(compose?.name ?? basename(dir).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[_-]+/, ''));

@@ -33,11 +33,11 @@ export class PrivError extends Error { exitCode: number; constructor(m: string, 
 /** The file, or its folder, that another account can write to; null when only this user (or root) can. A folder of a group is one of them too, except the
  *  user's own group: Ubuntu gives everybody a group of their own name and makes new files group-writable. */
 export async function changeable(file: string): Promise<string | null> {
-  let own: boolean | undefined;
-  const mine = async () => (own ??= (await sh('id', ['-gn'])) === os.userInfo().username && !(await sh('getent', ['group', String(process.getgid!())])).split(':')[3]?.split(',').some((m) => m && m !== os.userInfo().username));
+  let own: boolean | undefined; const { gid } = os.userInfo(); // not process.getgid(): DAC is started through `sg docker`
+  const mine = async () => (own ??= ((g) => g[0] === os.userInfo().username && !(g[3] ?? '').split(',').some((m) => m && m !== g[0]))((await sh('getent', ['group', String(gid)])).trim().split(':')));
   for (const f of [file, dirname(file)]) {
     const s = statSync(f);
-    if (s.mode & 0o002 || (s.mode & 0o020 && !(s.gid === process.getgid!() && await mine()))) return f;
+    if (s.mode & 0o002 || (s.mode & 0o020 && !(s.gid === gid && await mine()))) return f;
   }
   return null;
 }

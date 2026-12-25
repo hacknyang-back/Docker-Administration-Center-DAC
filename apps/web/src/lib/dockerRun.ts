@@ -76,13 +76,14 @@ export function toCompose(a: any, skipped: string[] = []): string {
   const left = [...(a.rm ? ['--rm'] : []), ...(a.publishAll ? ['--publish-all'] : []), ...skipped.map((s) => /^-[\w-]*/.exec(s)?.[0] ?? '?')]; // names only: a value could be a password
   const mode = /^(host|none|bridge|container:.+)$/.test(a.network ?? ''), net = a.network && !mode ? String(a.network) : '';
   const cut = (o: any) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== false));
+  const limits = !!(a.memory || a.cpus); // Compose takes limits in one place only
   const svc = cut({
     image: String(a.image ?? ''), platform: a.platform, hostname: a.hostname, user: a.user && lit(a.user), working_dir: a.workdir, entrypoint: a.entrypoint && [lit(a.entrypoint)],
     command: Array.isArray(a.cmd) ? seq(a.cmd) : a.cmd ? ['sh', '-c', lit(a.cmd)] : undefined, // text runs through a shell, as DAC runs it
-    ports: seq(a.ports), environment: map(a.env), labels: map(a.labels, (k) => !/^com\.(docker|hacknyang\.dac)\./.test(k)), volumes: seq(a.volumes),
+    ports: seq(a.ports), environment: map(a.env), labels: map(a.labels, (k) => !/^com\.(docker|hacknyang\.dac)\./.test(k)), volumes: seq((a.volumes ?? []).map((v: string) => v.replace(/^(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)(?=[/:])/, '.').replace(/^(?:\$HOME|\$\{HOME\})(?=[/:])/, '~'))), // the folder the command was started in: here, the project's
     restart: a.restart && a.restart !== 'no' ? lit(a.restart) : undefined, stdin_open: a.it, tty: a.it, init: a.init, read_only: a.readOnly, privileged: a.privileged,
-    cap_add: seq(a.capAdd), cap_drop: seq(a.capDrop), security_opt: a.noNewPrivileges ? [lit('no-new-privileges:true')] : undefined, pids_limit: a.pidsLimit && +a.pidsLimit,
-    logging: a.logDriver && { driver: String(a.logDriver) }, deploy: a.memory || a.cpus ? { resources: { limits: cut({ cpus: a.cpus && lit(a.cpus), memory: a.memory && String(a.memory) }) } } : undefined,
+    cap_add: seq(a.capAdd), cap_drop: seq(a.capDrop), security_opt: a.noNewPrivileges ? [lit('no-new-privileges:true')] : undefined, pids_limit: a.pidsLimit && !limits ? +a.pidsLimit : undefined,
+    logging: a.logDriver && { driver: String(a.logDriver) }, deploy: limits ? { resources: { limits: cut({ cpus: a.cpus && lit(a.cpus), memory: a.memory && String(a.memory), pids: a.pidsLimit && +a.pidsLimit }) } } : undefined,
     healthcheck: a.healthCmd ? { test: ['CMD-SHELL', lit(a.healthCmd)], interval: a.healthInterval ?? '10s' } : undefined,
     network_mode: mode ? a.network : undefined, networks: net ? (a.aliases?.length ? { [net]: { aliases: a.aliases } } : [net]) : undefined,
   });
