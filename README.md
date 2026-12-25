@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/brand/dock.png" alt="HackNyang DAC의 고양이 독(Dock): 파란 고글을 쓰고 머리에 컨테이너 상자를 얹은 모습" width="128">
+<img src="assets/brand/dock.png" alt="HackNyang DAC의 고양이 독(Dock): 머리에 상자를 얹고 책상에서 컨테이너를 정리하는 모습" width="128">
 
 # HackNyang DAC Dock
 

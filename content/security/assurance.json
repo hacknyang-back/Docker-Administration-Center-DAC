@@ -810,8 +810,8 @@
     "tag": "v0.4.0",
     "date": "2026-12-26",
     "basedOn": "b7f5d88",
-    "sourceFiles": 267,
-    "sourceDigest": "sha256:45bd872b8b5abbf7a92e6d5aefb8d3202a707351d9185901d33e06fa7226b2a9",
+    "sourceFiles": 266,
+    "sourceDigest": "sha256:68f8726d4bb353f787219c755dcb18e9b32f3f2311cf3f7d5d56ea1369a817f4",
     "changes": "2026-12-25 코드 점검에서 찾은 약점을 고침: 남이 쓴 파일·이미지 라벨·프로젝트·출력을 믿던 곳(목록은 docs/SECURITY_LESSONS.md). HSF 1.3.0의 네 가지 디자인과 새 마스코트를 더함. 저장소에 빠져 있던 HSF 파일 13개를 더해 새로 받은 폴더에서도 빌드된다.",
     "checks": [
       {
