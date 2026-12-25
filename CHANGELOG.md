@@ -2,9 +2,9 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) · 버전: SemVer
 
-## [Unreleased]
+## [0.4.0] - 2026-12-26
 
-2026-12-25 보안 점검과 새 디자인입니다. 아직 발행하지 않았습니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19](docs/TEST_REPORT.md)에 있습니다.
+보안 점검, 네 가지 디자인, 새 마스코트입니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19·§20](docs/TEST_REPORT.md)에 있습니다. Ubuntu 22.04 VM, 실제 sudo, Firefox는 확인하지 않았습니다([남은 확인](docs/TO_VERIFY.md)).
 
 ### 업데이트할 때 알아 둘 것
 - **비밀번호 없는 helper를 설치했다면 `sudo ./privileged/setup-helper.sh`를 다시 실행하세요.** helper가 바뀌었고, 다시 설치하기 전에는 관리자 작업에 비밀번호를 묻습니다.
@@ -31,6 +31,7 @@
 - root helper: `~/.docker` 대신 놓인 링크를 따라가던 문제, 켜져 있는 Engine의 데이터를 지우던 문제, `daemon.json`의 권한이 풀리던 문제, 다른 계정이 바꿀 수 있는 helper를 sudo로 실행하던 문제.
 
 ### Changed
+- 마스코트 독을 홈페이지와 같은 새 고양이로 바꾸었습니다(메뉴, 안내, 접속 창, 정보, 브라우저 탭, 바탕 화면 아이콘). [출처](docs/verification/DOCK_DESIGN.md)
 - 확인 창과 작업 기록의 명령에 빠져 있던 `sh -c`, 프로젝트 폴더, 백업 위치를 적습니다. 보이지 않는 문자는 풀어 씁니다.
 - 보안 점검표는 읽지 못한 값을 안전으로 쓰지 않고 `모름`으로 표시합니다.
 - DAC가 만드는 이미지의 라벨은 `com.hacknyang.dac.managed` 대신 `com.hacknyang.dac.built`입니다. 실습 정리는 터미널에서 직접 만든 컨테이너를 남기고 이름을 알려 줍니다.

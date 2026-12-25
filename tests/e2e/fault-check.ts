@@ -3,7 +3,7 @@
 // Usage: npm run build && node tests/e2e/fault-check.ts [--only first,later,logs,slow,hang,gone] [--port 7491]   (parts are independent: run them side by side on different ports)
 import { chromium, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +42,8 @@ http.createServer((q, r) => {
 }).listen(sock);
 await until(() => existsSync(fakeSock), 5000);
 
+// a project with files: without a Compose file the Studio rightly refuses, and that would say nothing about the Engine
+mkdirSync(join(tmp, 'ws/lab'), { recursive: true }); writeFileSync(join(tmp, 'ws/lab/compose.yaml'), 'services:\n  web:\n    image: nginx:alpine\n'); writeFileSync(join(tmp, 'ws/lab/Dockerfile'), 'FROM nginx:alpine\n');
 const dac = spawn(process.execPath, ['apps/server/main.ts'], { cwd: root, stdio: 'ignore', env: { ...process.env, DAC_PORT: String(port), DAC_DOCKER_SOCK: sock, DAC_DATA_DIR: join(tmp, 'data'), DAC_DB: join(tmp, 'data/dac.db'), DAC_WORKSPACE: join(tmp, 'ws'), DOCKER_CONFIG: join(tmp, 'cfg') } });
 kids.push(dac);
 const base = `http://127.0.0.1:${port}`;
@@ -52,7 +54,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
 const login = await ctx.newPage(); await login.goto(`${base}/?token=${token}`); await login.waitForFunction(() => localStorage.getItem('dac.session')); await login.close();
 // ready = the shell knows the Engine state and the page chunk is drawn; only then do the waits below measure DAC and not the load time
 // "route>tab" opens a tab that has no address of its own
-const openPage = async (at: string) => { const [r, tab] = at.split('>'); const p = await ctx.newPage(); await p.goto(`${base}/#/${r}`); await p.waitForSelector('.hs-engine'); await p.waitForSelector('.main .page > *', { state: 'attached' }); if (tab) await p.locator('.tabs button', { hasText: tab }).first().click(); return p; };
+const openPage = async (at: string) => { const [r, tab] = at.split('>'); const p = await ctx.newPage(); await p.goto(`${base}/#/${r}`); await p.waitForSelector('.hs-engine'); await p.waitForSelector('.hn-main > *', { state: 'attached' }); if (tab) await p.locator('.tabs button', { hasText: tab }).first().click(); return p; };
 const text = (p: Page) => p.evaluate(() => document.body.innerText);
 const strip = (p: Page) => p.evaluate(() => (document.querySelector('.hoststrip') as HTMLElement | null)?.innerText ?? '');
 const NOTICE = /새로 읽지 못했습니다|불러오지 못했습니다/;

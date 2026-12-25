@@ -1,8 +1,8 @@
 # NEXT — 실제 Engine 검증 인수인계
 
-> **2026-12-23: 보안 릴리스 v0.3.3이 나왔습니다.** 자동 검사(`e2e:real`, `e2e:functional`, `security-check`)를 클라우드의 실제 Docker Engine에서 처음 실행했습니다([TEST_REPORT §18](docs/TEST_REPORT.md)). 남은 것은 Ubuntu 22.04 VM, 실제 sudo, Docker 중지, Firefox입니다. 아래 순서는 그대로이고, 검증은 v0.3.3으로 합니다. 새로 볼 항목은 [docs/TO_VERIFY.md](docs/TO_VERIFY.md)에 있습니다.
+> **2026-12-23: 보안 릴리스 v0.3.3이 나왔습니다.** 자동 검사(`e2e:real`, `e2e:functional`, `security-check`)를 클라우드의 실제 Docker Engine에서 처음 실행했습니다([TEST_REPORT §18](docs/TEST_REPORT.md)). 남은 것은 Ubuntu 22.04 VM, 실제 sudo, Docker 중지, Firefox입니다. 아래 순서는 그대로이고, 검증은 최신 릴리스로 합니다. 새로 볼 항목은 [docs/TO_VERIFY.md](docs/TO_VERIFY.md)에 있습니다.
 
-> **2026-12-25: 보안 점검과 새 디자인이 검토를 기다립니다(미발행).** 발행하기 전에 [docs/TO_VERIFY.md](docs/TO_VERIFY.md)의 "2026-12-25 변경"을 먼저 봅니다. 발행할 때는 버전을 정한 뒤 `node scripts/security-record.ts release <버전>`으로 파일 목록을 다시 만들어야 앱의 보안 검증 화면이 릴리스와 같다고 표시합니다. 전체 계획은 [로드맵](docs/ROADMAP.md)에 있습니다.
+> **2026-12-26: v0.4.0(보안 점검, 네 가지 디자인, 새 마스코트).** 클라우드의 실제 Docker Engine과 Chromium에서 자동 검사를 했습니다([TEST_REPORT §19·§20](docs/TEST_REPORT.md)). 코드(apps, packages, privileged, templates, content, scripts)를 바꾸면 발행하기 전에 `node scripts/security-record.ts release <버전>`과 `report`를 다시 실행해야 앱의 보안 검증 화면이 릴리스와 같다고 표시합니다. 전체 계획은 [로드맵](docs/ROADMAP.md)에 있습니다.
 
 작성 2026-12-20. 다음 할 일은 하나입니다: **실제 Docker Engine이 있는 Ubuntu 22.04 실습 VM에서 통합 검증을 실행하고 결과를 기록합니다.**
 기능 개발은 끝났습니다. 검증에서 나온 결함 수정 말고는 추가하지 않습니다.
@@ -17,6 +17,7 @@
 | 자동: 단위 165, 타입, 빌드, 레퍼런스 ID | 통과 | [TEST_REPORT §16.3](docs/TEST_REPORT.md) |
 | 모의(가짜 Engine): 세션 28, 보안 79, 장애 63, 배치 78, 화면 125 | 통과 | 같은 절 |
 | 실제 Engine(클라우드, Ubuntu 24.04): `e2e:real` 44/45, `e2e:functional` 253/254 | 실행함 (v0.3.3) | [TEST_REPORT §18](docs/TEST_REPORT.md) |
+| 실제 Engine과 Chromium(클라우드, Ubuntu 24.04): `e2e:real` 47/47(vim 제외), `e2e:functional` 253/254 | 실행함 (v0.4.0) | [TEST_REPORT §19·§20](docs/TEST_REPORT.md) |
 | 실제 Engine: Ubuntu 22.04 VM, 수동 C·D·E·G | **미검증** | [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) |
 
 ## 2. VM 준비
@@ -25,10 +26,10 @@
 2. 릴리스 파일을 받아 확인하고 풉니다.
    ```bash
    mkdir -p ~/dac-release && cd ~/dac-release
-   for f in dac-dock-v0.3.3-source.tar.gz dac-dock-v0.3.3-files.sha256 SHA256SUMS; do
-     curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.3.3/$f
+   for f in dac-dock-v0.4.0-source.tar.gz dac-dock-v0.4.0-files.sha256 SHA256SUMS; do
+     curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.4.0/$f
    done
-   sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.3.3-source.tar.gz && cd dac-dock-0.3.3
+   sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.4.0-source.tar.gz && cd dac-dock-0.4.0
    ```
 3. Docker Engine·Buildx·Compose 설치: [공식 Ubuntu 절차](https://docs.docker.com/engine/install/ubuntu/), [docker 그룹](https://docs.docker.com/engine/install/linux-postinstall/). 다시 로그인한 뒤 `docker version`이 sudo 없이 되어야 합니다. 설치 확인용 `hello-world`를 실행했다면 그 컨테이너와 이미지를 지웁니다.
 4. Node.js와 브라우저 라이브러리. `install.sh`는 sudo 없이 Node.js(`~/.nvm`)를 준비합니다.
@@ -42,14 +43,14 @@
 
 1. `scripts/vm-verify.sh` — 빈 Engine에서만 실행됩니다. 결과: `~/dac-verify-<시각>/summary.tsv`(REAL / FAKE / AUTO 구분). 종료 코드 0만 통과입니다.
 2. 수동 검증: [계획 §4](docs/verification/V031_INTEGRATION_PLAN.md)의 C → D → G → E 순서. C9~11과 E는 Docker를 멈추므로 실습 VM에서만 합니다.
-3. 결과를 `docs/TEST_REPORT.md`의 새 절 §20에 적습니다. §13~§19는 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
+3. 결과를 `docs/TEST_REPORT.md`의 새 절 §21에 적습니다. §13~§20은 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
 
 ## 4. 알아 둘 것
 
 - `e2e:functional`의 새 검사(12초 중지, 대기만 종료, 템플릿 복사본 2개)는 v0.3.3 때 클라우드의 실제 Engine에서 처음 통과했습니다. VM에서 실패하면 검사 오류인지 제품 결함인지 먼저 가립니다.
 - 이름을 바꾼 템플릿 복사본 15종을 실제 Compose가 해석하는지는 한 번도 확인하지 못했습니다(계획 D2·D3).
 - root helper의 무결성 확인은 가짜 sudo로만 시험했습니다(계획 E).
-- 보안 검증 화면은 "릴리스 v0.3.3 파일과 같음"이어야 합니다. 다르다고 나오면 내려받은 파일부터 다시 확인합니다.
+- 보안 검증 화면은 "릴리스 v0.4.0 파일과 같음"이어야 합니다. 다르다고 나오면 내려받은 파일부터 다시 확인합니다.
 - `vm-verify.sh`를 실행할 때 `DAC_DOCKER_SOCK`을 설정하지 않습니다. 가짜 소켓을 가리키면 모의 결과가 REAL로 기록됩니다.
 - 결과 폴더를 전달하기 전에 `environment.txt`와 로그에 남은 VM 이름·경로를 확인합니다.
 - 압축파일에는 Git 이력이 없습니다. VM에서 고친 내용은 패치로 가져와 커밋합니다. 이미 공개된 태그와 파일은 바꾸지 않고 다음 버전으로 냅니다.

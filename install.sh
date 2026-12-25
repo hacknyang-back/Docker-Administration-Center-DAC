@@ -48,7 +48,7 @@ Type=Application
 Name=Docker Administration Center
 Comment=HackNyang DAC — Docker 관리·교육
 Exec=$(pwd)/run.sh
-Icon=$(pwd)/assets/brand/dac-logo.svg
+Icon=$(pwd)/assets/brand/dock.png
 Terminal=true
 Categories=Development;Education;
 DESK

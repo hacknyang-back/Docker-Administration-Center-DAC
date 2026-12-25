@@ -15,7 +15,7 @@ sudo apt install -y git curl ca-certificates
 
 ```bash
 cd ~
-git clone --branch v0.3.3 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
+git clone --branch v0.4.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
 cd Docker-Administration-Center-DAC
 ./install.sh
 ```
@@ -70,7 +70,7 @@ fi
 
 ## 기존 설치 업데이트와 복구
 
-**v0.3.1 이하에는 접속 토큰이 노출되는 문제가, v0.3.0 이하에는 로그인 우회도 있으므로 반드시 v0.3.3으로 업데이트합니다.** v0.3.2에서 올리는 경우에도 같은 순서로 하면 됩니다. 업데이트하기 전에는 DAC를 종료해 둡니다.
+**v0.3.1 이하에는 접속 토큰이 노출되는 문제가, v0.3.0 이하에는 로그인 우회도 있으므로 반드시 v0.4.0으로 업데이트합니다.** v0.3.2나 v0.3.3에서 올리는 경우에도 같은 순서로 하면 됩니다. 비밀번호 없는 helper를 설치했다면 업데이트한 폴더에서 `sudo ./privileged/setup-helper.sh`를 다시 실행합니다. 업데이트하기 전에는 DAC를 종료해 둡니다.
 
 1. DAC의 작업이 끝날 때까지 기다립니다. DAC를 실행한 터미널에서 Ctrl+C를 누릅니다. Docker Engine과 컨테이너는 그대로 둡니다.
 2. 같은 사용자로 백업합니다. 아래는 기본 경로를 사용한 예입니다. 사용자 지정 설치에서는 실제 `DAC_DATA_DIR`, `DAC_DB`, `DAC_WORKSPACE`와 접속 토큰을 포함하세요.
@@ -85,10 +85,10 @@ fi
 3. 기존 소스·웹 빌드를 보관하고 별도 경로에 설치합니다.
 
    ```bash
-   git clone --branch v0.3.3 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git ~/dac-v0.3.3
-   cd ~/dac-v0.3.3
+   git clone --branch v0.4.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git ~/dac-v0.4.0
+   cd ~/dac-v0.4.0
    ./install.sh
-   rm -- "${XDG_DATA_HOME:-$HOME/.local/share}/dac/token"   # 노출됐을 수 있는 토큰을 버립니다. 다음 줄에서 새로 만듭니다. v0.3.2에서 이미 바꿨다면 이 줄은 빼세요
+   rm -- "${XDG_DATA_HOME:-$HOME/.local/share}/dac/token"   # 노출됐을 수 있는 토큰을 버립니다. 다음 줄에서 새로 만듭니다. v0.3.2나 v0.3.3에서 이미 바꿨다면 이 줄은 빼세요
    ./run.sh --no-browser --port 8002
    ```
 

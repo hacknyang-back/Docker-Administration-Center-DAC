@@ -1,6 +1,6 @@
 # 품질 검수와 알려진 제한
 
-2026-12-25 점검에서 고친 것은 [고친 약점으로 배우기](SECURITY_LESSONS.md)에 있습니다(미발행).
+2026-12-25 점검에서 고친 것은 [고친 약점으로 배우기](SECURITY_LESSONS.md)에 있습니다(v0.4.0).
 
 DAC는 학생마다 별도의 Ubuntu VM과 Docker 엔진을 갖는 구성을 대상으로 합니다. 공개 배포 작업은 설치와 실행 설정을 정리했습니다. 다음 제품 위험은 품질 검수 기록으로 유지합니다.
 
@@ -9,7 +9,7 @@ DAC는 학생마다 별도의 Ubuntu VM과 Docker 엔진을 갖는 구성을 대
 | ~~P0~~ 해결 (v0.3.1) | **v0.2.0~v0.3.0의 로그인 우회**: 주소 표기를 바꾸면 토큰 없이 API와 웹 터미널이 열립니다. 이전 버전을 쓰지 말고 최신 버전으로 업데이트하세요. | [인증](../apps/server/main.ts), [보안 업데이트](../README.md#v031-보안-업데이트) |
 | ~~P1~~ 해결 (v0.3.2) | **v0.2.0~v0.3.1의 접속 토큰 노출**: 데스크톱에서 켤 때 토큰이 프로세스 목록에 보였습니다. v0.3.2로 업데이트하고 토큰을 바꾸세요. | [시작](../apps/server/main.ts), [보안 업데이트](../README.md#v032-보안-업데이트) |
 | ~~P2~~ 해결 (v0.3.3) | **출력이 아주 많을 때의 메모리 사용**: 작업 로그와 명령 결과를 약 40만 자까지만 보관하고 뺀 글자 수를 표시합니다. **남은 제한**: 작업 기록의 개수에는 한도가 없어 오래 쓰면 기록 파일(`dac.db`)이 천천히 커집니다. | [작업 로그](../apps/server/lib/jobs.ts), [보안 업데이트](../README.md#v033-보안-업데이트) |
-| P1 | **v0.3.1 이후는 Ubuntu 22.04 VM에서 검증하지 않았습니다.** v0.3.3은 클라우드의 실제 Docker Engine(Ubuntu 24.04)에서 자동 검사를 실행했습니다([TEST_REPORT §18](TEST_REPORT.md)). | [검증 계획](verification/V031_INTEGRATION_PLAN.md) |
+| P1 | **v0.3.1 이후는 Ubuntu 22.04 VM에서 검증하지 않았습니다.** v0.3.3과 v0.4.0은 클라우드의 실제 Docker Engine(Ubuntu 24.04)에서 자동 검사를 실행했습니다([TEST_REPORT §18~§20](TEST_REPORT.md)). | [검증 계획](verification/V031_INTEGRATION_PLAN.md) |
 | P0 | 하나의 토큰이 DAC의 Docker 관리 권한을 부여합니다. 사용자별 역할과 자원 소유권은 없습니다. 호스트 bind mount, 특권 컨테이너, 관리자 helper를 다루는 VM에는 신뢰할 수 있는 사용자만 접속해야 합니다. | [인증](../apps/server/main.ts), [작업 API](../apps/server/routes/api.ts), [helper](../privileged/setup-helper.sh) |
 | P0 | Easy 초기화는 고정 리소스 이름을 사용합니다. 템플릿 복사본은 v0.3.1에서 다른 이름이면 독립 프로젝트가 되도록 고쳤습니다(v0.3.3에서 실제 Engine으로 확인). **남은 제한**: v0.3.0까지 만든 복사본은 같은 Compose 프로젝트와 볼륨을 함께 쓸 수 있으며, DAC는 고치지 않고 안내만 합니다. | [Easy 08](../content/easy/easy-08-volumes.yaml), [Easy 15](../content/easy/easy-15-compose.yaml), [복사](../apps/server/lib/templates.ts) |
 | ~~P1~~ 해결 | 정리 미리보기 조건을 Engine과 같게 맞췄습니다(paused·사용 중 이미지 제외). 실습 정리 카드는 네트워크와 익명 볼륨까지 표시하고, 지우지 못한 자원이 있으면 실패로 기록합니다(DEF-11, 17). 시스템 전체 정리는 여전히 Engine 전체 범위입니다. | [미리보기](../apps/web/src/pages/Engine.tsx), [정리 처리](../apps/server/actions.ts) |
