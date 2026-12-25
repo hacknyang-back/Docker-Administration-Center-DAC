@@ -22,17 +22,17 @@
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
 
-**v0.3.3 보안·안정화 릴리스 (2026-12-23, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)).** 출력이 아주 많을 때 DAC가 메모리를 계속 쓰거나 멈출 수 있던 문제 등을 고쳤습니다. v0.3.1 이후의 변경을 실제 Docker Engine(클라우드, Ubuntu 24.04)에서 처음 실행했습니다: `e2e:functional` 253/254, `e2e:real` 44/45. Ubuntu 22.04 VM과 실제 sudo는 남아 있습니다 — [`docs/TEST_REPORT.md` §18](docs/TEST_REPORT.md), 직접 확인할 항목: [`docs/TO_VERIFY.md`](docs/TO_VERIFY.md).
+**v0.3.3 보안·안정화 릴리스 (2026-12-23, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)).** 출력이 아주 많을 때 DAC가 메모리를 계속 쓰거나 멈출 수 있던 문제 등을 고쳤습니다. v0.3.1 이후의 변경을 실제 Docker Engine(클라우드, Ubuntu 24.04)에서 처음 실행했습니다: `e2e:functional` 253/254, `e2e:real` 44/45. Ubuntu 22.04 VM과 실제 sudo는 남아 있습니다 — [`docs/TEST_REPORT.md` §18](docs/TEST_REPORT.md), 직접 확인할 항목: [`docs/TO_VERIFY.md`](docs/TO_VERIFY.md).
 
-**v0.3.2 보안 릴리스 (2026-12-23, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)).** 접속 토큰이 프로세스 목록에 보이던 문제 등 6건을 고쳤습니다. **실제 Engine과 브라우저에서는 검증하지 않았습니다** — [`docs/TEST_REPORT.md` §17](docs/TEST_REPORT.md), 직접 확인할 항목: [`docs/TO_VERIFY.md`](docs/TO_VERIFY.md).
+**v0.3.2 보안 릴리스 (2026-12-23, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.2)).** 접속 토큰이 프로세스 목록에 보이던 문제 등 6건을 고쳤습니다. **실제 Engine과 브라우저에서는 검증하지 않았습니다** — [`docs/TEST_REPORT.md` §17](docs/TEST_REPORT.md), 직접 확인할 항목: [`docs/TO_VERIFY.md`](docs/TO_VERIFY.md).
 
-**v0.3.1 보안·안정화 릴리스 (2026-12-20, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.1)).** 로그인 우회(v0.2.0~v0.3.0)와 쿠키를 통한 토큰 유출을 고쳤고, 상태 정확성·취소 구분·템플릿 복사본·helper 무결성·토폴로지를 개선했습니다. **실제 Engine에서는 검증하지 않았습니다** — [`docs/TEST_REPORT.md` §13~§16](docs/TEST_REPORT.md). 다음: 실습 VM에서 [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) 실행([`NEXT.md`](NEXT.md)). [위험 검토](docs/verification/RISK_REVIEW_V031.md)(8건 수용 미확정).
+**v0.3.1 보안·안정화 릴리스 (2026-12-20, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.1)).** 로그인 우회(v0.2.0~v0.3.0)와 쿠키를 통한 토큰 유출을 고쳤고, 상태 정확성·취소 구분·템플릿 복사본·helper 무결성·토폴로지를 개선했습니다. **실제 Engine에서는 검증하지 않았습니다** — [`docs/TEST_REPORT.md` §13~§16](docs/TEST_REPORT.md). 다음: 실습 VM에서 [통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) 실행([`NEXT.md`](NEXT.md)). [위험 검토](docs/verification/RISK_REVIEW_V031.md)(8건 수용 미확정).
 
 **v0.3.0 디자인 통합 정식 릴리스.** [검증 기록](docs/verification/DOCK_DESIGN.md) · [실제 화면](README.md#화면-둘러보기) · [설치 및 업데이트](docs/STUDENT_INSTALL_KO.md).
 
-**v0.2.1 (2026-12-10, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1))**: STEP 07-A 교육 그림·애니메이션 정확성 수정(오류 16종 + 표현 보완 4건)과 보안 검증 화면의 릴리스 무결성 표시. 공통 보안 검사 기록은 검증 커밋 `b7f5d88` 기준 그대로 두고, v0.2.1의 변경 범위 검사와 파일 SHA-256 목록을 따로 기록했습니다(`docs/SECURITY_ASSURANCE_REPORT.md` §8.3, `docs/TEST_REPORT.md` §12).
+**v0.2.1 (2026-12-10, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.1))**: STEP 07-A 교육 그림·애니메이션 정확성 수정(오류 16종 + 표현 보완 4건)과 보안 검증 화면의 릴리스 무결성 표시. 공통 보안 검사 기록은 검증 커밋 `b7f5d88` 기준 그대로 두고, v0.2.1의 변경 범위 검사와 파일 SHA-256 목록을 따로 기록했습니다(`docs/SECURITY_ASSURANCE_REPORT.md` §8.3, `docs/TEST_REPORT.md` §12).
 
-**v0.2.0 (2026-12-10, [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0), 태그 커밋 `af3c2ca`)**: 보안 검증 커밋 `b7f5d88`과 실행 코드 범위의 차이는 version 값뿐입니다. 릴리스 트리에서 단위 테스트 35/35, 타입 검사, 빌드, 레퍼런스 ID, 실제 Engine에 연결된 주요 화면 18개(콘솔 오류·CSP 위반 0), 인증·보안 헤더, 실행 중 무결성(파일 222개 일치)을 다시 확인했습니다. 나머지 검사 결과는 각 단계의 커밋 기준입니다(`docs/TEST_REPORT.md` §10).
+**v0.2.0 (2026-12-10, [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.0), 태그 커밋 `af3c2ca`)**: 보안 검증 커밋 `b7f5d88`과 실행 코드 범위의 차이는 version 값뿐입니다. 릴리스 트리에서 단위 테스트 35/35, 타입 검사, 빌드, 레퍼런스 ID, 실제 Engine에 연결된 주요 화면 18개(콘솔 오류·CSP 위반 0), 인증·보안 헤더, 실행 중 무결성(파일 222개 일치)을 다시 확인했습니다. 나머지 검사 결과는 각 단계의 커밋 기준입니다(`docs/TEST_REPORT.md` §10).
 
 ## 현재 단계
 

@@ -29,7 +29,7 @@
 
 ```bash
 mkdir -p ~/dac-release && cd ~/dac-release
-for f in dac-dock-v0.3.1-source.tar.gz dac-dock-v0.3.1-files.sha256 SHA256SUMS; do curl -fLO https://github.com/hacknyang-back/docker-administration-center/releases/download/v0.3.1/$f; done
+for f in dac-dock-v0.3.1-source.tar.gz dac-dock-v0.3.1-files.sha256 SHA256SUMS; do curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.3.1/$f; done
 sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.3.1-source.tar.gz && cd dac-dock-0.3.1
 ```
 

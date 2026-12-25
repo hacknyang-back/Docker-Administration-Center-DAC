@@ -15,8 +15,8 @@ sudo apt install -y git curl ca-certificates
 
 ```bash
 cd ~
-git clone --branch v0.3.3 https://github.com/hacknyang-back/docker-administration-center.git
-cd docker-administration-center
+git clone --branch v0.3.3 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
+cd Docker-Administration-Center-DAC
 ./install.sh
 ```
 
@@ -85,7 +85,7 @@ fi
 3. 기존 소스·웹 빌드를 보관하고 별도 경로에 설치합니다.
 
    ```bash
-   git clone --branch v0.3.3 https://github.com/hacknyang-back/docker-administration-center.git ~/dac-v0.3.3
+   git clone --branch v0.3.3 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git ~/dac-v0.3.3
    cd ~/dac-v0.3.3
    ./install.sh
    rm -- "${XDG_DATA_HOME:-$HOME/.local/share}/dac/token"   # 노출됐을 수 있는 토큰을 버립니다. 다음 줄에서 새로 만듭니다. v0.3.2에서 이미 바꿨다면 이 줄은 빼세요

@@ -236,11 +236,11 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 03 | Enterprise UI/UX Redesign | Completed |
 | 04 | Deep Functional Audit & Remediation | Completed — limitations documented |
 | 05 | Security Assurance & Trust Center | Completed — limitations documented |
-| 01–06 | Stable Baseline Release ([v0.2.0](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0)) | Completed (v0.2.0) |
-| 07-A | Technical Accuracy & Visualization Assurance ([v0.2.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1)) | Completed (v0.2.1) — 미검증 항목은 [테스트 보고서](docs/TEST_REPORT.md) §11·§12 |
-| 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
-| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)) | Released |
-| 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
+| 01–06 | Stable Baseline Release ([v0.2.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.0)) | Completed (v0.2.0) |
+| 07-A | Technical Accuracy & Visualization Assurance ([v0.2.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.1)) | Completed (v0.2.1) — 미검증 항목은 [테스트 보고서](docs/TEST_REPORT.md) §11·§12 |
+| 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
+| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.2)) | Released |
+| 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
 | — | v0.3.1~v0.3.3 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
@@ -256,14 +256,14 @@ v0.3.3은 출력이 아주 많을 때의 메모리 문제를 고친 보안·안�
 ```bash
 sudo apt update
 sudo apt install -y git curl ca-certificates
-git clone --branch v0.3.3 https://github.com/hacknyang-back/docker-administration-center.git
-cd docker-administration-center
+git clone --branch v0.3.3 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
+cd Docker-Administration-Center-DAC
 ./install.sh
 ./run.sh
 ```
 
 - `--branch v0.3.3`은 현재 릴리스를 받습니다. 빼면 최신 `master`를 받습니다. **v0.3.0 이하는 로그인 우회가 있으므로 설치하지 마세요.**
-- [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
+- [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
 - `install.sh`는 Node.js 22.18 이상과 npm을 사용합니다. Node가 없거나 오래됐다면 사용자 홈에 nvm(설치 스크립트 SHA-256 확인)과 Node.js LTS를 설치하고, 의존성 설치와 웹 빌드를 진행합니다.
 - **Docker가 없어도** 웹과 학습 콘텐츠는 열립니다. Docker는 DAC의 **설치 센터**에서 공식 APT 저장소 방식으로 설치할 수 있습니다. 관리 기능에는 Docker Engine·CLI와 소켓 접근 권한이, Compose와 빌드 기능에는 해당 CLI 플러그인이 필요합니다.
 - 실행은 터미널의 전경 프로세스입니다. 종료는 실행 중인 터미널에서 `Ctrl+C`.

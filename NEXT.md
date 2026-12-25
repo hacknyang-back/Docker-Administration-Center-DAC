@@ -24,7 +24,7 @@
    ```bash
    mkdir -p ~/dac-release && cd ~/dac-release
    for f in dac-dock-v0.3.3-source.tar.gz dac-dock-v0.3.3-files.sha256 SHA256SUMS; do
-     curl -fLO https://github.com/hacknyang-back/docker-administration-center/releases/download/v0.3.3/$f
+     curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.3.3/$f
    done
    sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.3.3-source.tar.gz && cd dac-dock-0.3.3
    ```

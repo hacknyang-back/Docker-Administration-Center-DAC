@@ -217,6 +217,6 @@
 - 작업 로그 비밀 마스킹이 JSON 키 형태(`"token":"…"`)도 처리
 - 토큰 파일을 처음부터 0600으로 생성
 
-[0.3.1]: https://github.com/hacknyang-back/docker-administration-center/compare/v0.3.0...v0.3.1
-[0.2.1]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1
-[0.2.0]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0
+[0.3.1]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/compare/v0.3.0...v0.3.1
+[0.2.1]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.1
+[0.2.0]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.0
