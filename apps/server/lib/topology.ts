@@ -1,8 +1,10 @@
 // Real topology from the Engine: containers grouped by Compose project (com.docker.compose.* labels),
 // with networks, mounts, ports, and app-communication hints found in env vars / bind-mounted config files.
 // Hints are evidence only ("config"); they become "verified" only through the network.test tcp probe.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { peek } from './files.ts';
+import { mask } from './mask.ts';
 import { api, gone } from '../adapters/docker.ts';
 
 const P = 'com.docker.compose.';
@@ -12,16 +14,22 @@ export interface Hint { from: string; to: string; host: string; port?: string; v
 // `h` comes from labels and network aliases, which the author of an image chooses: every special character is escaped, or it would be a pattern of theirs.
 const hostRe = (h: string) => new RegExp(`(?:^|//|@|=|[\\s"'(,])${h.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')}(?::(\\d{2,5}))?(?=$|[/;,\\s"')?])`, 'm');
 
-/** Small text files under a bind-mount source (file or dir, depth ≤ 2, ≤ 40 files, ≤ 128 KB each). */
-function readTexts(src: string): [string, string][] {
+/** What one drawing may read in all: it is drawn again on every Docker event, and nothing else is answered meanwhile. */
+const budget = () => ({ bytes: 2_000_000 });
+/** Small text files under a bind-mount source (file or dir, depth ≤ 2, ≤ 40 files, ≤ 128 KB each). A link inside is not followed: a container can
+ *  make one that leads to any file of the user. */
+function readTexts(src: string, left = budget()): [string, string][] {
   const out: [string, string][] = [];
   if (src === '/' || /^\/(proc|sys|dev)(\/|$)/.test(src)) return out; // host-root or pseudo-fs mounts: nothing config-like, reads can block
   const walk = (p: string, depth: number) => {
-    if (out.length >= 40) return;
-    let st; try { st = statSync(p); } catch { return; }
-    if (st.isDirectory()) { if (depth < 2) for (const e of readdirSync(p).slice(0, 60)) if (!e.startsWith('.') && e !== 'node_modules') walk(join(p, e), depth + 1); return; }
-    if (!st.isFile() || st.size === 0 || st.size > 128 * 1024) return;
-    try { const t = readFileSync(p, 'utf8'); if (!t.includes('\0')) out.push([p, t]); } catch { /* unreadable */ }
+    if (out.length >= 40 || left.bytes <= 0) return;
+    try {
+      const st = depth ? lstatSync(p) : statSync(p);
+      if (st.isDirectory()) { if (depth < 2) for (const e of readdirSync(p).slice(0, 60)) if (!e.startsWith('.') && e !== 'node_modules') walk(join(p, e), depth + 1); return; }
+      if (!st.isFile() || st.size === 0 || st.size > 128 * 1024) return;
+      const t = peek(p, 128 * 1024); left.bytes -= st.size;
+      if (t && !t.includes('\0')) out.push([p, t]);
+    } catch { /* unreadable: a data folder of another account, or gone */ }
   };
   walk(src, 0);
   return out;
@@ -39,7 +47,7 @@ export function findHints(c: { name: string; env: string[]; cmd: string[]; binds
       // env: show only the key, never the value (may hold credentials)
       if (c.env.some((e) => { const i = e.indexOf('='); return i > 0 && hit('env', e.slice(0, i), e.slice(i + 1)); })) break;
       if (hit('cmd', 'command', c.cmd.join(' '))) break;
-      if (files.some(([f, t]) => { const lines = t.split('\n'); const n = lines.findIndex((l) => !/^\s*#/.test(l) && re.test(l)); return n >= 0 && hit('file', `${f}:${n + 1}`, lines[n], lines[n].trim().slice(0, 120)); })) break;
+      if (files.some(([f, t]) => { const lines = t.split('\n'); const n = lines.findIndex((l) => !/^\s*#/.test(l) && re.test(l)); return n >= 0 && hit('file', `${f}:${n + 1}`, lines[n], mask(lines[n]).trim().slice(0, 120)); })) break;
     }
   }
   return hints;
@@ -64,10 +72,13 @@ export async function topology() {
     };
   });
   // peers reachable by DNS = containers sharing a user-defined network (the default bridge has no embedded DNS)
+  // names come from labels and aliases, so from others: only what can be a host name counts, and not more than a real service has
+  const named = (d: string | undefined): d is string => !!d && d.length <= 253 && /^[\w.-]+$/.test(d) && !/^[0-9a-f]{12}$/.test(d);
+  const left = budget(), read = (src: string) => readTexts(src, left);
   const hints = containers.flatMap((c) => {
     const peers = containers.filter((p) => p.id !== c.id && p.networks.some((n) => n.name !== 'bridge' && c.networks.some((m) => m.name === n.name)))
-      .map((p) => ({ name: p.name, dns: [...new Set([p.service, ...p.networks.flatMap((n) => n.dns)].filter((d): d is string => !!d && !/^[0-9a-f]{12}$/.test(d)))], port: p.exposed.find((e) => e.endsWith('/tcp'))?.split('/')[0] }));
-    return findHints({ name: c.name, env: c.env, cmd: c.cmd, binds: c.mounts.filter((m: any) => m.type === 'bind').map((m: any) => m.source) }, peers);
+      .map((p) => ({ name: p.name, dns: [...new Set([p.service, ...p.networks.flatMap((n) => n.dns)].filter(named))].slice(0, 20), port: p.exposed.find((e) => e.endsWith('/tcp'))?.split('/')[0] }));
+    return findHints({ name: c.name, env: c.env, cmd: c.cmd, binds: c.mounts.filter((m: any) => m.type === 'bind').map((m: any) => m.source) }, peers, read);
   });
   return {
     at: Date.now(),

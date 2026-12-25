@@ -277,7 +277,7 @@ async function images() {
     check(`build.run v${v} → success·이미지 존재`, b?.status === 'success' && exists('image', `${R}-app:${v}`), b?.error);
   }
   const lbl = inspect(`${R}-app:1`, 'image')?.Config?.Labels ?? {};
-  check('빌드 이미지에 DAC 라벨', lbl['com.hacknyang.dac.managed'] === 'true' && lbl[LAB] === 'audit');
+  check('빌드 이미지에 DAC 라벨', lbl['com.hacknyang.dac.built'] === 'true' && lbl[LAB] === 'audit');
   for (const v of ['1', '2']) {
     await act('container.run', { image: `${R}-app:${v}`, name: `${R}-app${v}`, lab: 'audit' });
     await until(() => inspect(`${R}-app${v}`)?.State?.Status === 'exited');
@@ -825,7 +825,7 @@ function cleanup() {
   for (const v of [...ids(['volume', 'ls', '-q', '--filter', `label=${LAB}=audit`]), ...E(['volume', 'ls', '-q', '--filter', `label=${LAB}=easy`]), ...lines(dockerTry('volume', 'ls', '-q').out).filter((n) => n.startsWith(R))]) dockerTry('volume', 'rm', v);
   if (!process.argv.includes('--keep-images')) {
     for (const ref of lines(docker('images', '--format', '{{.Repository}}:{{.Tag}}'))) if (!imagesBefore.has(ref) && !ref.includes('<none>')) dockerTry('rmi', ref);
-    for (const id of lines(docker('images', '-q', '-f', 'dangling=true'))) if (inspect(id, 'image')?.Config?.Labels?.['com.hacknyang.dac.managed'] === 'true') dockerTry('rmi', id);
+    for (const id of lines(docker('images', '-q', '-f', 'dangling=true'))) if (inspect(id, 'image')?.Config?.Labels?.['com.hacknyang.dac.built'] === 'true') dockerTry('rmi', id);
   }
   if (workspace) for (const d of [...readdirSync(workspace).filter((d) => d.startsWith(R)), ...(easyRan ? easyDirs : [])]) rmSync(join(workspace, d), { recursive: true, force: true });
 }

@@ -1,7 +1,7 @@
 // Template copies. Every template pins `name: tpl-…`; two folders with one project name are ONE Compose project: up/down in one
 // changes or deletes the other's containers and volumes. The default copy keeps that name (course text and checks use it),
 // a copy under another name gets a project, image tags and (if asked) a host port of its own. Existing copies are never edited.
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
 import YAML from 'yaml';
@@ -9,15 +9,16 @@ import { api } from '../adapters/docker.ts';
 import { WORKSPACE } from './store.ts';
 import { TEMPLATES } from './content.ts';
 import { evalAll } from './verify.ts';
+import { peek } from './files.ts';
 
 const fail = (statusCode: number, code: string, message: string) => Object.assign(new Error(message), { statusCode, code });
 const PROJECT = 'com.docker.compose.project';
-const yaml = (f: string) => { try { return YAML.parse(readFileSync(f, 'utf8')) ?? {}; } catch { return null; } }; // missing or broken: no statement about it
+const yaml = (f: string) => { try { const t = peek(f); return t === null ? null : YAML.parse(t) ?? {}; } catch { return null; } }; // missing, broken or no ordinary file: no statement about it
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // valid as a Compose project and inside an image name
 /** The project `docker compose` uses in a folder: `name:`, else the folder name by Compose's rule. */
 const projectOf = (dir: string, compose: any) => String(compose?.name ?? basename(dir).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[_-]+/, ''));
 const hostPort = (compose: any): number | null => {
-  for (const s of Object.values<any>(compose?.services ?? {})) for (const p of s?.ports ?? []) { const m = /^(?:[\d.]+:)?(\d+):\d+/.exec(String(p)); if (m) return +m[1]; }
+  for (const s of Object.values<any>(compose?.services ?? {})) for (const p of Array.isArray(s?.ports) ? s.ports : []) { const m = /^(?:[\d.]+:)?(\d+):\d+/.exec(String(p)); if (m) return +m[1]; }
   return null;
 };
 const folders = () => (existsSync(WORKSPACE) ? readdirSync(WORKSPACE, { withFileTypes: true }) : []).filter((e) => e.isDirectory()).map((e) => e.name).sort()
@@ -48,6 +49,11 @@ export async function copyTemplate(t: any, target: string, o: { overwrite?: bool
   if (!was && taken.has(project)) throw fail(409, 'project_taken', `Compose 프로젝트 이름 "${project}"을(를) 다른 폴더나 실행 중인 프로젝트가 쓰고 있습니다. 다른 폴더 이름을 쓰세요.`);
   const leftVolumes = !was && engineChecked ? await ask('/volumes', { filters: { label: [`${PROJECT}=${project}`] } }).then((v) => (v.Volumes ?? []).filter((x: any) => x.Labels?.[PROJECT] === project).map((x: any) => x.Name) as string[], () => { engineChecked = false; return []; }) : [];
 
+  // every place that is about to be written, folders first: a link there (a container with this folder mounted can make one) would lead the copy outside
+  for (const f of ['', ...readdirSync(src, { recursive: true }).map(String), '.env']) {
+    const st = lstatSync(join(target, f), { throwIfNoEntry: false });
+    if (st && (f ? !(st.isFile() || st.isDirectory()) : !st.isDirectory())) throw fail(409, 'not_plain', `${join(name, f)} 은(는) 일반 파일이나 폴더가 아니라서 덮어쓰지 않습니다. 직접 확인한 뒤 지우거나 다른 폴더 이름을 쓰세요.`);
+  }
   cpSync(src, target, { recursive: true });
   // text edits, not a YAML round trip: the teaching comments stay
   const edit = (f: string, ...subs: [RegExp, string][]) => { const p = join(target, f), a = readFileSync(p, 'utf8'), b = subs.reduce((s, [re, to]) => s.replace(re, () => to), a); if (a !== b) writeFileSync(p, b); };

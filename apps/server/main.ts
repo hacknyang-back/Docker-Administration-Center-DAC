@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { ROOT, TOKEN, WORKSPACE, getSetting } from './lib/store.ts';
 import { credential, endSession, isToken, loginCode, redeem, sessionOf } from './lib/session.ts';
 import { apiRoutes } from './routes/api.ts';
-import { wsRoutes } from './routes/ws.ts';
+import { loggedOut, wsRoutes } from './routes/ws.ts';
 import { refreshContext } from './adapters/docker.ts';
 import { abortAll } from './lib/jobs.ts';
 
@@ -65,7 +65,7 @@ export async function build() {
 
   const open = new WeakMap<object, string | null>();
   app.websocketServer.on('connection', (ws, req) => open.set(ws, sessionOf(credential(req.headers))));
-  const end = (id: string | null) => { endSession(id); for (const ws of app.websocketServer.clients) if (open.get(ws) && (!id || open.get(ws) === id)) ws.close(1008, 'logged out'); }; // a terminal must not outlive its session
+  const end = (id: string | null) => { endSession(id); for (const ws of app.websocketServer.clients) if (open.get(ws) && (!id || open.get(ws) === id)) { loggedOut.add(ws); ws.close(1008, 'logged out'); setTimeout(() => ws.terminate(), 1000).unref(); } }; // a terminal must not outlive its session, also when the page does not answer the close
   app.post('/api/login', async (req, reply) => {
     const key = redeem((req.body as any)?.code);
     if (!key) return reply.code(401).send({ error: 'login_required', message: '이미 쓴 접속 주소입니다. run.sh가 출력한 주소로 다시 여세요.' });
