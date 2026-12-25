@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useApi, put, post } from '../lib/api';
 import { forget } from '../lib/session';
-import { setTheme, themeStore, toast } from '../lib/state';
-import { setLang, useLang } from '../lib/i18n';
+import { toast } from '../lib/state';
+import { HN, useLook } from '../lib/hn-react';
+import { setLang, tr, useT } from '../lib/i18n';
 import { PageHead, Card, Field, KV, Badge, Cmd, Callout } from '../components/ui';
 import { helperWarning } from '../components/actions';
 import { q } from '../../../../packages/actions/registry';
@@ -13,8 +14,8 @@ const logout = (all: boolean) => post('/logout', { all }).then(forget, (e) => to
 export default function SettingsPage() {
   const { data, reload } = useApi<any>('/settings');
   const { data: meta } = useApi<any>('/meta');
-  const lang = useLang();
-  const theme = themeStore.use();
+  const { t, lang } = useT();
+  const { design, choice, setDesign, setTheme } = useLook();
   const [port, setPort] = useState<string>('');
   return (
     <div className="page">
@@ -23,7 +24,8 @@ export default function SettingsPage() {
         <Card title="화면">
           <div className="form-grid">
             <Field label="언어"><select className="input" value={lang} onChange={(e) => { setLang(e.target.value as any); put('/settings', { lang: e.target.value }); }}><option value="ko">한국어</option><option value="en">English</option></select></Field>
-            <Field label="테마"><select className="input" value={theme} onChange={(e) => { setTheme(e.target.value as any); put('/settings', { theme: e.target.value }); }}><option value="system">시스템 설정 따름</option><option value="light">라이트</option><option value="dark">다크</option></select></Field>
+            <Field label={t('look.design')}><select className="input" value={design} onChange={async (e) => { if (!(await setDesign(e.target.value as HN.Design))) toast('err', tr('디자인 파일을 받지 못해 쓰던 디자인을 그대로 둡니다.', 'The file of this design could not be loaded, so the design stays as it was.')); }}>{HN.getDesigns().map((d) => <option key={d} value={d}>{t(`look.${d}`)}</option>)}</select></Field>
+            <Field label="밝기"><select className="input" value={choice} onChange={(e) => { setTheme(e.target.value as any); put('/settings', { theme: e.target.value }); }}><option value="system">시스템 설정 따름</option><option value="light">라이트</option><option value="dark">다크</option></select></Field>
           </div>
           <p className="small muted">애니메이션은 OS의 "동작 줄이기" 설정을 따릅니다 (prefers-reduced-motion).</p>
         </Card>

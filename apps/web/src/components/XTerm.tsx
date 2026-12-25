@@ -28,7 +28,7 @@ export function XTerm({ id, shell = 'auto' }: { id: string; shell?: 'auto' | 'ba
   return (
     <div className="col">
       <div className="row small"><span className={'dot ' + (state === 'open' ? 'ok' : state === 'connecting' ? 'run' : 'err')} />{{ connecting: '연결 중…', open: '연결됨 — bash가 있으면 bash, 없으면 sh', closed: '종료됨' }[state]}<span className="spacer" />{state === 'closed' && <button className="btn sm" onClick={() => setNonce(nonce + 1)}>다시 연결</button>}</div>
-      <div className="xterm-box"><div ref={box} style={{ height: '100%' }} /></div>
+      <div className="xterm-box" data-hn-keys="own">{/* Ctrl+K belongs to the shell here */}<div ref={box} style={{ height: '100%' }} /></div>
       <Cmd cmd={`docker container exec -it ${q(id)} sh`} />
       <p className="small muted">exit 를 입력하면 셸만 종료되고 컨테이너는 계속 실행됩니다. (attach와 달리 exec는 새 프로세스를 띄웁니다.)</p>
     </div>

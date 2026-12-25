@@ -63,10 +63,10 @@ if (only.includes('topology')) for (const w of [1024, 1280]) {
 if (only.includes('buttons')) await Promise.all([1024, 1280, 1440].map(async (w) => {
   const p = await context(w);
   for (const route of ['containers', 'images', 'networks>목록', 'volumes', 'install/manage']) {
-    const [r, tab] = route.split('>'); await open(p, r, '.main'); if (tab) await p.locator('.tabs button', { hasText: tab }).click();
-    await p.waitForSelector('.main table.t td.actions button', { timeout: 8000 }).catch(() => {}); await sleep(300);
-    const n = await p.locator('.main table.t td.actions button').count();
-    const bad = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('.main table.t td.actions')].slice(0, 12).flatMap((td) => [...td.querySelectorAll('button')].flatMap((b) => {
+    const [r, tab] = route.split('>'); await open(p, r, '.hn-main'); if (tab) await p.locator('.tabs button', { hasText: tab }).click();
+    await p.waitForSelector('.hn-main table.t td.actions button', { timeout: 8000 }).catch(() => {}); await sleep(300);
+    const n = await p.locator('.hn-main table.t td.actions button').count();
+    const bad = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>('.hn-main table.t td.actions')].slice(0, 12).flatMap((td) => [...td.querySelectorAll('button')].flatMap((b) => {
       b.scrollIntoView({ block: 'center', inline: 'nearest' }); const t = b.closest('table')!.parentElement!; t.scrollLeft = 0;
       const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return at && (b === at || b.contains(at)) ? [] : [b.getAttribute('aria-label') || b.innerText];
@@ -80,13 +80,13 @@ if (only.includes('buttons')) await Promise.all([1024, 1280, 1440].map(async (w)
 if (only.includes('contrast')) await Promise.all(['light', 'dark'].map(async (theme) => {
   const p = await context(1280, theme);
   for (const route of ['templates/three-tier', 'architecture', 'architecture/real', 'compose/lab', 'containers/dac-web', 'containers/shop-db-1', 'networks', 'monitoring', 'learn']) {
-    await open(p, route, '.main svg text');
+    await open(p, route, '.hn-main svg text');
     const bad = await p.evaluate(() => {
       const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!; cv.canvas.width = cv.canvas.height = 1;
       const rgba = (c: string) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
       const over = (a: number[], b: number[]) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
       const lum = (c: number[]) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
-      return [...document.querySelectorAll<SVGTextElement>('.main svg text')].flatMap((t) => {
+      return [...document.querySelectorAll<SVGTextElement>('.hn-main svg text')].flatMap((t) => {
         if (!t.textContent!.trim()) return [];
         t.scrollIntoView({ block: 'center', inline: 'center' }); const r = t.getBoundingClientRect(); if (!r.width) return [];
         const s = getComputedStyle(t); let o = 1; for (let e: Element | null = t; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; if (o < 0.95) return []; // dimmed on purpose (animation step)

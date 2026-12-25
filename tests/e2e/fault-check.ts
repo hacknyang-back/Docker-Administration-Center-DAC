@@ -72,7 +72,7 @@ const FALSE_CLAIMS: Record<string, RegExp> = {
   'build>빌드 캐시': /항목\s*0/, 'containers/shop-db-1/fs': /변경 없음/, 'architecture/real': /0 running/,
 };
 await each(Object.keys(FALSE_CLAIMS), async (r, p) => {
-  const said = await noticed(p, 10_000); check(`first read fails → ${r} says so`, said, (await p.evaluate(() => (document.querySelector('.main') as HTMLElement).innerText)).slice(0, 400));
+  const said = await noticed(p, 10_000); check(`first read fails → ${r} says so`, said, (await p.evaluate(() => (document.querySelector('.hn-main') as HTMLElement).innerText)).slice(0, 400));
   const t = await text(p); const m = FALSE_CLAIMS[r].exec(t);
   check(`first read fails → ${r} makes no false claim`, !m, `shown: ${m?.[0]}`);
   if (['containers', 'images', 'volumes'].includes(r)) check(`first read fails → ${r} filter counts are not 0`, !(await p.locator('.chip .pill').allInnerTexts()).some((x) => x === '0'));
@@ -125,7 +125,7 @@ check('slow Engine → the container list is still there', (await text(live)).in
 // one rule on every screen: slow is not "no Docker"
 await each(['registry', 'dockerfile/lab', 'templates/three-tier', 'compose/lab'], async (r, p) => {
   await until(async () => /응답 지연/.test(await strip(p)), 8000); await sleep(800);
-  const t = await text(p); const off = await p.locator('.main button:disabled').evaluateAll((bs) => bs.filter((b) => /필요/.test((b as HTMLElement).title) || /^(up|config 검증|docker build --check)$/.test((b as HTMLElement).innerText.trim())).map((b) => (b as HTMLElement).innerText));
+  const t = await text(p); const off = await p.locator('.hn-main button:disabled').evaluateAll((bs) => bs.filter((b) => /필요/.test((b as HTMLElement).title) || /^(up|config 검증|docker build --check)$/.test((b as HTMLElement).innerText.trim())).map((b) => (b as HTMLElement).innerText));
   check(`slow Engine → ${r} does not say Docker is missing`, !/Docker(가| Engine이) 필요합니다/.test(t) && !off.length, off.join());
 });
 slowVersion = false;

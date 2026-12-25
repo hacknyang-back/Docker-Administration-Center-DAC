@@ -84,7 +84,7 @@ export async function build() {
 
   const dist = join(ROOT, 'dist/web');
   if (existsSync(dist)) {
-    await app.register(fastifyStatic, { root: dist });
+    await app.register(fastifyStatic, { root: dist, setHeaders: (reply, path) => { if (/\/hn\/(LICENSE|NOTICE)$/.test(path)) reply.header('Content-Type', 'text/plain; charset=utf-8'); } }); // shown, not downloaded
     app.setNotFoundHandler((req, reply) => (req.url.startsWith('/api') ? reply.code(404).send({ error: 'not_found' }) : reply.sendFile('index.html')));
   }
   return app;

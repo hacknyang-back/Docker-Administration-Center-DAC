@@ -1,5 +1,0 @@
-HackNyang Admin Design System 1.0.0
-Source: HackNyang (LAC), hacknyang-design-system-1.0.0.tar.gz
-Archive SHA-256: ae1fc4e7db0a53fef42f78642652bbd4db848f858fa8c45f689fedc81d120d93
-DAC uses css/hn-tokens.css and selected rules adapted from css/hn-components.css
-under the Apache License, Version 2.0. DAC supplies its own brand palette.

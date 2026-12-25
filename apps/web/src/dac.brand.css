@@ -1,0 +1,9 @@
+/* DAC's own colours for HSF 1.3.0: the dock cyan and its darker steps that DAC has used since v0.3.0. State colours are HSF's. */
+:root, [data-theme="light"] {
+  --hn-brand: #006B78; --hn-brand-strong: #006B78; --hn-brand-soft: #DDF3F6; --hn-brand-text: #005F6B; --hn-brand-ring: rgba(12, 187, 206, .38);
+  --hn-primary: #006B78; --hn-primary-hover: #005661; --hn-on-primary: #ffffff;
+}
+[data-theme="dark"] {
+  --hn-brand: #0CBBCE; --hn-brand-strong: #79E0EB; --hn-brand-soft: #0D2C36; --hn-brand-text: #79E0EB; --hn-brand-ring: rgba(12, 187, 206, .42);
+  --hn-primary: #0CBBCE; --hn-primary-hover: #50D4E2; --hn-on-primary: #04121F;
+}
