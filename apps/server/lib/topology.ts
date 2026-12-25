@@ -27,7 +27,7 @@ function readTexts(src: string, left = budget()): [string, string][] {
       const st = depth ? lstatSync(p) : statSync(p);
       if (st.isDirectory()) { if (depth < 2) for (const e of readdirSync(p).slice(0, 60)) if (!e.startsWith('.') && e !== 'node_modules') walk(join(p, e), depth + 1); return; }
       if (!st.isFile() || st.size === 0 || st.size > 128 * 1024) return;
-      const t = peek(p, 128 * 1024); left.bytes -= st.size;
+      const t = peek(p, 128 * 1024, depth > 0); left.bytes -= st.size;
       if (t && !t.includes('\0')) out.push([p, t]);
     } catch { /* unreadable: a data folder of another account, or gone */ }
   };

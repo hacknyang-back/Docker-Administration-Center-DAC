@@ -19,7 +19,10 @@ describe('shared foundation', () => {
   it.each(LOOKS)('$name: every pair of colours can be read', (look) => { const get = tokens(look); expect(PAIRS.filter(([, fg, bg, min]) => ratio(get(fg), get(bg)) < min).map(([name]) => name)).toEqual([]); });
   it('no style uses a colour or size that is not defined', () => {
     const css = read('src/styles.css'), all = css + read('src/dac.brand.css') + read('public/hn/dist/hn-foundation.css'), pages = readdirSync(join(web, 'src'), { recursive: true }).map(String).filter((f) => f.endsWith('.tsx')).map((f) => read(`src/${f}`)).join('\n');
-    const known = new Set([...all.matchAll(/(--[\w-]+)\s*:/g), ...pages.matchAll(/\['(--[\w-]+)'/g)].map((m) => m[1])); expect([...new Set([...(css + pages).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((x) => !known.has(x))).toEqual([]);
+    const known = new Set([...all.matchAll(/(--[\w-]+)\s*:/g), ...pages.matchAll(/\['(--[\w-]+)'/g)].map((m) => m[1])); const used = (text: string) => [...new Set([...text.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((x) => !known.has(x));
+    // a skin brings names of its own: only rules for that skin may use them
+    const rules = css.split('}').map((r) => ({ r, skin: /\[data-skin='(\w+)'\]/.exec(r)?.[1] })), brings = (skin: string) => read(`public/hn/dist/skins/${skin}.css`);
+    expect([...used(pages), ...rules.flatMap(({ r, skin }) => used(r).filter((x) => !skin || !brings(skin).includes(`${x}:`)))]).toEqual([]);
   });
 });
 

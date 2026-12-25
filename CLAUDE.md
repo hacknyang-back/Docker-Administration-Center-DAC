@@ -81,7 +81,7 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 
 - Studio·편집기 저장은 `GET /files`의 `hash`를 `PUT /files`의 `base`로 돌려보냄. 새 파일은 `base` 없이(있으면 409). 덮어쓰기는 사용자가 고른 경우에만 `overwrite: true`.
 - 경로는 `projectPath()`: 워크스페이스 또는 Engine이 아는 Compose 프로젝트의 working_dir 안만.
-- 파일은 제자리 쓰기(`writeFileSync`) — rename 방식은 단일 파일 bind mount를 끊음.
+- 파일은 제자리 쓰기(`lib/files.ts`의 `writeInPlace`) — rename 방식은 단일 파일 bind mount를 끊음.
 
 ## 남이 쓴 것을 다룰 때
 

@@ -1,7 +1,7 @@
 // Privileged Helper bridge. Default: password from the browser → `sudo -S` for one batch, then dropped.
 // Optional: privileged/setup-helper.sh installs a root-owned copy + sudoers rule → `sudo -n` works without a password.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { run, sh, type RunOpts } from './exec.ts';
@@ -30,16 +30,18 @@ export const helperMode = async () => (await helperState()).mode;
 
 export class PrivError extends Error { exitCode: number; constructor(m: string, c: number) { super(m); this.exitCode = c; } }
 
-/** The file, or its folder, that another account can write to; null when only this user (or root) can. A folder of a group is one of them too, except the
- *  user's own group: Ubuntu gives everybody a group of their own name and makes new files group-writable. */
+/** The file, or a folder it is in, that another account can change; null when only this user (or root) can. A folder of a group is one of them too, except
+ *  the user's own group: Ubuntu gives everybody a group of their own name and makes new files group-writable. Up to `/`: whoever may write to a folder
+ *  above can put another one in its place, unless the folder is sticky as /tmp is. */
 export async function changeable(file: string): Promise<string | null> {
-  let own: boolean | undefined; const { gid } = os.userInfo(); // not process.getgid(): DAC is started through `sg docker`
+  let own: boolean | undefined; const { gid, uid } = os.userInfo(); // not process.getgid(): DAC is started through `sg docker`
   const mine = async () => (own ??= ((g) => g[0] === os.userInfo().username && !(g[3] ?? '').split(',').some((m) => m && m !== g[0]))((await sh('getent', ['group', String(gid)])).trim().split(':')));
-  for (const f of [file, dirname(file)]) {
+  for (let f = realpathSync(file), below = false; ; f = dirname(f), below = true) {
     const s = statSync(f);
-    if (s.mode & 0o002 || (s.mode & 0o020 && !(s.gid === gid && await mine()))) return f;
+    if (s.uid !== uid && s.uid !== 0) return f;
+    if (!(below && s.mode & 0o1000) && (s.mode & 0o002 || (s.mode & 0o020 && s.gid !== 0 && !(s.gid === gid && await mine())))) return f;
+    if (f === '/') return null;
   }
-  return null;
 }
 
 /** Run one helper action. `password` is used once per call and never logged. */
@@ -50,7 +52,7 @@ export async function runHelper(action: string, arg: string | undefined, passwor
     : ['-S', '-p', '', '-k', '/bin/bash', HELPER.local, action, ...(arg ? [arg] : [])];
   if (mode === 'password' && !password) throw new PrivError('관리자 비밀번호가 필요합니다 (sudo)', 401);
   const open = mode === 'password' && (await changeable(HELPER.local));
-  if (open) throw new PrivError(`${open} 을(를) 다른 사용자가 바꿀 수 있어 root로 실행하지 않습니다. chmod go-w 로 권한을 고친 뒤 다시 시도하세요`, 403);
+  if (open) throw new PrivError(`${open} 을(를) 다른 사용자가 바꿀 수 있어 root로 실행하지 않습니다. 소유자가 나인지 확인하고 chmod go-w 로 권한을 고친 뒤 다시 시도하세요`, 403);
   const r = await run('sudo', args, { input: mode === 'password' ? password + '\n' : undefined, onData }); // no cancel: an ordinary user may not signal a root process
   if (/incorrect password|암호가 틀|Sorry, try again|잘못된 암호/i.test(r.stderr)) throw new PrivError('sudo 비밀번호가 올바르지 않습니다', 401);
   if (r.code !== 0) throw new PrivError(`${action} 실패 (exit ${r.code})`, r.code);

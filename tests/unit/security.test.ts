@@ -2,7 +2,7 @@
 // failure paths that were only code-reviewed before (DEF-13/26/27/29/32/33/35), run against a fake Engine and a fake sudo.
 // Real-Engine / real-root evidence: tests/e2e/security-check.ts, tests/e2e/helper-root-check.sh.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -24,6 +24,7 @@ beforeAll(async () => {
   mkdirSync(join(tmp, 'bin'), { recursive: true });
   mkdirSync(join(ws, 'proj'), { recursive: true });
   Object.assign(process.env, { DAC_DB: ':memory:', DAC_DATA_DIR: join(tmp, 'data'), DAC_WORKSPACE: ws, DAC_DOCKER_SOCK: sock, DOCKER_CONFIG: join(tmp, 'dockercfg'), PATH: `${join(tmp, 'bin')}:${process.env.PATH}` });
+  const { HELPER } = await import('../../apps/server/lib/privileged.ts'); copyFileSync(HELPER.local, join(tmp, 'helper.sh')); HELPER.local = join(tmp, 'helper.sh'); // the folder this checkout is in may belong to anyone: DAC refuses that
   server = http.createServer((req, res) => {
     let b = '';
     req.on('data', (d) => (b += d));

@@ -156,13 +156,18 @@ export async function pull(image: string, ctx?: JobCtx, platform?: string) {
   ctx?.step({ id: 'layers', status: 'success', title: JSON.stringify(layers) });
 }
 
-/** Written on a container that DAC itself starts for a lab, with a value no image can know: labels of an image are inherited by its containers. */
+/** Written on a container that DAC itself starts for a lab from an image that has DAC's lab label already, with a value no image can know: labels of an image
+ *  are inherited by its containers. Any other lab container is told by its own label, and is exactly what the command shown makes. */
 const RUN = `${LABEL}.run`;
 
 export async function runContainer(a: A, ctx?: JobCtx) {
   need(a, 'image');
   const body = createBody(a);
-  if (a.lab) body.Labels = { ...body.Labels, [RUN]: randomUUID() };
+  const mark = async () => {
+    if (!a.lab || (await api('GET', `/images/${enc(a.image)}/json`).catch(gone))?.Config?.Labels?.[`${LABEL}.managed`] !== 'true') return;
+    body.Labels = { ...body.Labels, [RUN]: randomUUID() }; ctx?.log(`[DAC] --label ${RUN}=${body.Labels[RUN]}\n`);
+  };
+  await mark();
   const fg = a.detach === false; // `docker run` without -d: wait, show the output, return its exit code
   if (fg) body.HostConfig.AutoRemove = false; // --rm is done below, after the output is read (it would vanish with the container)
   let c;
@@ -170,7 +175,7 @@ export async function runContainer(a: A, ctx?: JobCtx) {
   catch (e) {
     if ((e as DockerError).status !== 404 || !/No such image/i.test((e as Error).message)) throw e;
     ctx?.log(`Unable to find image '${a.image}' locally → pull\n`);
-    await pull(a.image, ctx, a.platform);
+    await pull(a.image, ctx, a.platform); await mark();
     c = await api('POST', '/containers/create', { query: { name: a.name }, body });
   }
   (c.Warnings as string[] | undefined)?.forEach((w) => ctx?.log(`WARNING: ${w}\n`)); // e.g. ports ignored with --network host, as the CLI prints

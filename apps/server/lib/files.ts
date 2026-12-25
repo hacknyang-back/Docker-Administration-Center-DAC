@@ -7,11 +7,11 @@ export const SHOW_MAX = 1024 * 1024;
 
 export type Read = { kind: 'missing' } | { kind: 'special' } | { kind: 'large'; size: number } | { kind: 'file'; data: Buffer; mtime: number };
 /** An ordinary file of at most `max` bytes. Never waits, never reads anything else. (Whether the path may be read at all is the caller's question.) */
-export function readRegular(path: string, max = SHOW_MAX): Read {
+export function readRegular(path: string, max = SHOW_MAX, noFollow = false): Read {
   const st = statSync(path, { throwIfNoEntry: false });
   if (!st) return { kind: 'missing' };
   if (!st.isFile()) return { kind: 'special' };
-  const fd = openSync(path, C.O_RDONLY | C.O_NONBLOCK); // the path may have become a FIFO since: opening that does not wait either
+  const fd = openSync(path, C.O_RDONLY | C.O_NONBLOCK | (noFollow ? C.O_NOFOLLOW : 0)); // the path may have become a FIFO since: opening that does not wait either
   try {
     const f = fstatSync(fd);
     if (!f.isFile()) return { kind: 'special' };
@@ -27,7 +27,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); // igno
 export const textOf = (data: Buffer): string | null => { try { return utf8.decode(data); } catch { return null; } };
 
 /** Text of a small ordinary file, else null: for files that are only looked at. */
-export const peek = (path: string, max = SHOW_MAX): string | null => { try { const r = readRegular(path, max); return r.kind === 'file' ? textOf(r.data) : null; } catch { return null; } };
+export const peek = (path: string, max = SHOW_MAX, noFollow = false): string | null => { try { const r = readRegular(path, max, noFollow); return r.kind === 'file' ? textOf(r.data) : null; } catch { return null; } };
 
 /** Same inode (a rename would cut a single-file bind mount off from the new content), ordinary files only. */
 export function writeInPlace(path: string, text: string) {

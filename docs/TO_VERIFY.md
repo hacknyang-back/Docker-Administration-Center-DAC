@@ -1,13 +1,32 @@
-# 직접 확인할 항목 — v0.3.3
+# 직접 확인할 항목
 
-작성 2026-12-23. 확인 예정: 2027년 2~3월, 한 번에.
+작성 2026-12-23, 고침 2026-12-25. 확인 예정: 2027년 2~3월, 한 번에. 단, "2026-12-25 변경"의 1~8은 발행하기 전에 보는 편이 좋습니다.
 
-v0.3.3의 자동 검사는 클라우드의 실제 Docker Engine(Ubuntu 24.04)에서 실행했습니다([TEST_REPORT §18](TEST_REPORT.md)). 아래에서 **NOT RUN**은 수업에서 쓰는 환경에서 실행하지 않았다는 뜻이고, 결과를 적기 전에는 통과로 보지 않습니다.
+아래에서 **NOT RUN**은 수업에서 쓰는 환경에서 실행하지 않았다는 뜻이고, 결과를 적기 전에는 통과로 보지 않습니다. 자동 검사의 결과는 [TEST_REPORT §18·§19](TEST_REPORT.md)에 있습니다.
 
 ## 준비
 
 - 운영 자원이 없는 Ubuntu 22.04 **데스크톱** VM. 스냅샷을 먼저 찍습니다.
 - Docker Engine·Compose와 릴리스 파일 준비: [NEXT.md](../NEXT.md) §2
+
+## 2026-12-25 변경 (미발행)
+
+새 디자인은 가상 브라우저(jsdom)로만 열어 보았습니다. 배치와 모양은 실제 브라우저로 처음 보는 것입니다.
+
+| # | 할 일 | 나와야 하는 것 | 관련 | 결과 |
+|---|---|---|---|---|
+| 1 | v0.3.3을 쓰던 브라우저로 새 버전 열기 | 클래식으로 열리고 밝기, 언어, 접은 메뉴가 그대로 | [디자인](verification/HSF_DESIGN.md) | NOT RUN |
+| 2 | 네 디자인 × 라이트·다크로 대시보드, 컨테이너, Compose Studio, 터미널 보기 | 겹치거나 잘린 글자가 없음 | 디자인 | NOT RUN |
+| 3 | 창을 420px로 좁혀 2번 반복 | 메뉴가 서랍으로 열리고 옆으로 넘치지 않음 | 디자인 | NOT RUN |
+| 4 | Ctrl+K, Tab, 화살표로 메뉴 쓰기. 터미널 안에서 vim 쓰기 | 키보드로 모두 되고, 터미널 안의 키는 DAC가 가로채지 않음 | 디자인 | NOT RUN |
+| 5 | Firefox에서 2번 반복 | 같음 | 디자인 | NOT RUN |
+| 6 | 평소 쓰는 Compose 프로젝트에서 up, stop, down | 예전과 같은 프로젝트 이름과 파일. 새 프로젝트가 따로 생기지 않음 | [약점](SECURITY_LESSONS.md) 8, 9 | NOT RUN |
+| 7 | 터미널에서 `sleep 300`을 켜고 탭 닫기, 이어서 다시 켜고 로그아웃 | `docker top`에서 앞의 것은 남고 뒤의 것은 사라짐 | 약점 18 | 클라우드의 실제 Engine에서 통과. 브라우저로는 NOT RUN |
+| 8 | 비밀번호 없는 helper를 쓰던 VM에서 업데이트 | 설정 화면이 설치된 helper가 이 DAC의 helper와 다르다고 알리고, `setup-helper.sh`를 다시 실행하면 사라짐 | 약점 22~25 | NOT RUN |
+| 9 | 설치 센터 → 설치 후 작업 → `~/.docker` 권한 정리 (실제 sudo) | 내 계정의 폴더만 바뀜. 링크로 바꿔 두면 거절 | 약점 22 | 컨테이너 안의 실제 root에서 통과. VM은 NOT RUN |
+| 10 | Docker가 켜진 채로 데이터 삭제 누르기 (스냅샷 뒤) | 실행 중이라고 알리고 아무것도 지우지 않음 | 약점 23 | 위와 같음 |
+| 11 | 프로젝트를 백업하고 `ls -l ~/dac-workspace/backups` | 파일은 `-rw-------`, 복원하면 내용이 같음 | 약점 6 | 클라우드의 실제 Engine에서 통과. 22.04는 NOT RUN |
+| 12 | 로그인이 필요한 레지스트리에 로그인, push, 로그아웃 | 예전과 같음 | 레지스트리 | NOT RUN |
 
 ## v0.3.3에서 바뀐 것
 
@@ -23,7 +42,7 @@ v0.3.3의 자동 검사는 클라우드의 실제 Docker Engine(Ubuntu 24.04)에
 
 | # | 할 일 | 나와야 하는 것 | 관련 수정 | 결과 |
 |---|---|---|---|---|
-| 1 | `npm ci && npm run build && npm test && npm run typecheck` | 229개 통과, 오류 0 | 전체 | NOT RUN (22.04) |
+| 1 | `npm ci && npm run build && npm test && npm run typecheck` | 모두 통과, 오류 0 | 전체 | NOT RUN (22.04) |
 | 2 | 데스크톱 터미널에서 `./run.sh` | 브라우저가 열리고 바로 로그인됨 | SEC-18 | NOT RUN |
 | 3 | 기본 브라우저를 snap판 Firefox로 두고 2번 반복 | 같음 | SEC-18 | NOT RUN |
 | 4 | 켜자마자 다른 터미널에서 `pgrep -af 'token='` | 아무것도 나오지 않음 | SEC-18 | NOT RUN |
@@ -53,7 +72,7 @@ v0.3.3의 자동 검사는 클라우드의 실제 Docker Engine(Ubuntu 24.04)에
 |---|---|---|
 | `./run.sh --no-browser`로 켜고 `npm run e2e:real` | 모든 줄이 ✓ | 클라우드: 44/45. 22.04는 NOT RUN |
 | `scripts/vm-verify.sh` (빈 Engine에서만) | 종료 코드 0 | NOT RUN |
-| `tests/e2e/helper-root-check.sh` | 실패 없음 | 클라우드: 27/27 통과 (컨테이너 안의 실제 root) |
+| `tests/e2e/helper-root-check.sh` | 실패 없음 | 클라우드: 36/36 통과 (컨테이너 안의 실제 root) |
 | `tests/e2e/security-check.ts` (사용법은 파일 첫머리) | 79/79 | 클라우드: 79/79 |
 
 v0.3.1에서 넘어온 실제 Engine 검증은 [통합 검증 계획](verification/V031_INTEGRATION_PLAN.md)과 [NEXT.md](../NEXT.md)를 따릅니다.

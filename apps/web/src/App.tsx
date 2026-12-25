@@ -1,3 +1,4 @@
+import { closeMenu, foldForWidth } from './lib/look';
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { BookOpen, Info, Search, Languages, RefreshCw, X, CheckCircle2, XCircle, AlertTriangle, CornerDownLeft, ArrowUpDown } from 'lucide-react';
 import { useRoute, go, useStatus, refreshStatus, toastStore, paletteOpen, learnPanel, statusLost, engineUp, type Status } from './lib/state';
@@ -53,10 +54,14 @@ export default function App() {
   useEffect(() => { document.title = `${t(`nav.${id}` as any)} · DAC`; }, [id, lang]);
   useEffect(() => { document.getElementById('hn-main')?.scrollTo(0, 0); }, [id]);
 
+  // also after Back, the logo or the palette: the frame closes its phone menu itself only for a menu entry
+  useEffect(closeMenu, [route]);
+  useEffect(() => foldForWidth(document.querySelector('.hn-shell')), [lang]);
+
   const words = t as (key: string) => string;
   const nav = useMemo(() => navOf(words), [lang]);
   const badges = useMemo(() => badgesOf(words, prog, status?.engine), [lang, prog?.done, prog?.total, status?.engine]);
-  const search = useMemo(() => ({ label: t('c.search'), shortcut: 'k', onOpen: () => paletteOpen.set(!paletteOpen.get()) }), [lang]);
+  const search = useMemo(() => ({ label: t('c.search'), shortcut: 'k', onOpen: () => { closeMenu(); paletteOpen.set(!paletteOpen.get()); } }), [lang]);
 
   const out = signedOut.use();
   return (<>

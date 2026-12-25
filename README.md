@@ -330,7 +330,7 @@ VM IP 확인부터 브라우저 접속까지의 과정은 [학생용 설치 가�
 | [고친 약점으로 배우기](docs/SECURITY_LESSONS.md) | 2026-12-25 점검에서 찾은 약점을 어떻게 찾고 고쳤는지 |
 | [아키텍처](docs/ARCHITECTURE.md) | 서버·웹·Action Registry·helper 구조 |
 | [테스트 보고서](docs/TEST_REPORT.md) · [알려진 제한](docs/KNOWN_ISSUES.md) | 실측·가짜 Engine·미검증 구분, 남은 과제 |
-| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3에서 실제 VM과 브라우저로 볼 것 |
+| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3과 2026-12-25 변경에서 실제 VM과 브라우저로 볼 것 |
 | [v0.3.1 통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) · [인수인계](NEXT.md) · [위험 8건](docs/verification/RISK_REVIEW_V031.md) | 실제 Engine에서 남은 검증과 순서 |
 | [네 가지 디자인](docs/verification/HSF_DESIGN.md) · [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | HSF 1.3.0 적용, 참고본 기반 임시 마스코트, 검증 범위 |
 | [UI/UX 개편](docs/ui/README.md) | 전후 캡처, 전 화면 감사, 상호작용 검사 |

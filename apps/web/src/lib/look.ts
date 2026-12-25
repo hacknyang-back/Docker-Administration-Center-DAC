@@ -10,3 +10,19 @@ export function keepFolded(store: Pick<Storage, 'getItem' | 'setItem'>) {
   try { if (store.getItem('dac.nav') === null && store.getItem('dac.collapsed') === '1') store.setItem('dac.nav', JSON.stringify('rail')); } catch { /* storage blocked: nothing was saved either */ }
 }
 export function startLook() { try { keepFolded(localStorage); } catch { /* blocked */ } HN.initLook(LOOK); }
+
+/** The frame's menu on a phone lies over the page and keeps it out of reach until it is closed. */
+export const closeMenu = () => document.querySelector<HTMLElement>('.hn-shell.nav-open .hn-backdrop')?.click();
+
+/** Up to 1024 px DAC has always shown the menu as icons, unless its user chose otherwise. Not saved: on a wider window it is unfolded again. */
+export function foldForWidth(shell: Element | null) {
+  const narrow = matchMedia('(min-width: 861px) and (max-width: 1024px)');
+  const apply = () => {
+    let saved: string | null = null; try { saved = localStorage.getItem('dac.nav'); } catch { /* blocked */ }
+    if (saved !== null || !shell) return;
+    shell.classList.toggle('folded', narrow.matches);
+    if (matchMedia('(min-width: 861px)').matches) shell.querySelector('.hn-menu-btn')?.setAttribute('aria-expanded', String(!narrow.matches));
+  };
+  apply(); narrow.addEventListener('change', apply);
+  return () => narrow.removeEventListener('change', apply);
+}

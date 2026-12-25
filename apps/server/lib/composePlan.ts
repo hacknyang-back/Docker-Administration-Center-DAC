@@ -47,4 +47,4 @@ export async function composePlan(dir: string, given: unknown[], allowed: (p: st
 
 /** Does a folder outside the workspace look like the Compose project a container's label says it is? The label alone may name any folder: the author
  *  of an image can write `/etc` there. */
-export const holdsCompose = (dir: string, files: string[]) => [...files, ...DEFAULT.map((n) => join(dir, n))].some((f) => /\.(ya?ml|json)$/i.test(f) && /^\s*["']?(services|include)["']?\s*:/m.test(peek(f) ?? '')); // the default names too: the file may have been renamed since
+export const holdsCompose = (dir: string, files: string[]) => [...files, ...DEFAULT.map((n) => join(dir, n))].some((f) => /\.(ya?ml|json)$/i.test(f) && /^(?:["']?(?:services|include)["']?|[\s{]*"(?:services|include)")\s*:/m.test(peek(f) ?? '')); // the default names too: the file may have been renamed since
