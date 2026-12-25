@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { lintCompose } from '../../packages/lint/compose';
 
 describe('lintCompose', () => {
-  it('accepts a normal file', () => { expect(lintCompose('name: a\nservices:\n  web:\n    image: nginx\n    ports:\n      - "8080:80"\n')).toEqual([]); });
+  it('accepts a normal file', () => { expect(lintCompose('name: a\nservices:\n  web:\n    image: nginx\n    ports:\n      - "127.0.0.1:8080:80"\n')).toEqual([]); });
   it('flags version, unknown keys, numeric ports, tabs, syntax errors', () => {
     const d = lintCompose('version: "3"\nservices:\n  web:\n    image: nginx\n    port:\n      - 8080\n    ports:\n      - 80:80\n');
     expect(d.find((x) => x.msg.includes('legacy'))?.line).toBe(1);

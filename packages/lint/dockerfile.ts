@@ -3,12 +3,13 @@
 export interface Finding { rule: string; line: number; msg?: string }
 export interface Instr { cmd: string; raw: string; args: string; line: number; stage: number }
 
+const goesOn = (l: string) => l.trimEnd().endsWith('\\');
 export function parseDockerfile(text: string): Instr[] {
-  const out: Instr[] = []; const lines = text.split('\n'); let stage = -1;
+  const out: Instr[] = []; const lines = text.split(/\r?\n/); let stage = -1;
   for (let i = 0; i < lines.length; i++) {
     const start = i; let l = lines[i];
     if (/^\s*(#|$)/.test(l)) continue;
-    while (/\\\s*$/.test(l) && i + 1 < lines.length) l = l.replace(/\\\s*$/, ' ') + lines[++i];
+    if (goesOn(l)) { const part: string[] = []; for (; goesOn(lines[i]) && i + 1 < lines.length; i++) part.push(lines[i].trimEnd().slice(0, -1)); l = [...part, lines[i]].join(' '); }
     const m = /^\s*([A-Za-z]+)\s*(.*)$/.exec(l); if (!m) continue;
     if (m[1].toUpperCase() === 'FROM') stage++;
     out.push({ cmd: m[1], raw: l, args: m[2].trim(), line: start + 1, stage });
@@ -16,9 +17,11 @@ export function parseDockerfile(text: string): Instr[] {
   return out;
 }
 
+/** More would only slow the editor down; the rest shows up as the first ones are fixed. */
+export const MAX_FINDINGS = 200;
 const SECRET = /(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)/i;
 export function lintDockerfile(text: string): Finding[] {
-  const f: Finding[] = []; const ins = parseDockerfile(text); const lines = text.split('\n');
+  const f: Finding[] = []; const ins = parseDockerfile(text); const lines = text.split(/\r?\n/);
   const upper = ins.filter((i) => i.cmd === i.cmd.toUpperCase()).length;
   if (upper && upper !== ins.length) for (const i of ins) if (i.cmd !== i.cmd.toUpperCase()) f.push({ rule: 'ConsistentInstructionCasing', line: i.line });
   const stages = new Map<string, number>(); const args = new Set<string>(); let absWorkdir = false;
@@ -53,6 +56,7 @@ export function lintDockerfile(text: string): Finding[] {
     }
   }
   // NoEmptyContinuation: a `\` line followed by an empty line
-  lines.forEach((l, k) => { if (/\\\s*$/.test(l) && k + 1 < lines.length && lines[k + 1].trim() === '') f.push({ rule: 'NoEmptyContinuation', line: k + 2 }); });
-  return f.sort((a, b) => a.line - b.line);
+  lines.forEach((l, k) => { if (goesOn(l) && k + 1 < lines.length && lines[k + 1].trim() === '') f.push({ rule: 'NoEmptyContinuation', line: k + 2 }); });
+  f.sort((a, b) => a.line - b.line);
+  return f.length > MAX_FINDINGS ? [...f.slice(0, MAX_FINDINGS), { rule: 'TooManyFindings', line: f[MAX_FINDINGS - 1].line, msg: `+${f.length - MAX_FINDINGS}` }] : f;
 }
