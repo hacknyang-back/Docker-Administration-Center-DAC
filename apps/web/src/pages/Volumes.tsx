@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Plus, Trash2, FolderOpen, Archive, RotateCcw, FlaskConical, Play } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi, get, fmtBytes, fmtAgo } from '../lib/api';
+import { useApi, get, fmtBytes, fmtAgo, cname } from '../lib/api';
 import { PageHead, Card, NeedDocker, Cmd, Badge, Dialog, Field, Callout, RealBadge, KV, CatTip, SearchBox, FilterChips, usePaged, Empty, ErrorState } from '../components/ui';
 import { t, tr, useT } from '../lib/i18n';
 import { runAction, LogBox } from '../components/actions';
 import { ScenePlayer } from '../components/ScenePlayer';
+import { ACTIONS, q as quote } from '../../../../packages/actions/registry';
 
 type VFilter = 'all' | 'used' | 'unused' | 'anon';
 export default function Volumes() {
@@ -14,6 +15,8 @@ export default function Volumes() {
   const { data: df, reload: rdf } = useApi<any>('/docker/system/df', 15000);
   const { data: cs } = useApi<any[]>('/docker/containers/json?all=1', 8000);
   const { data: backups, reload: rb } = useApi<any[]>('/backups');
+  const { data: meta } = useApi<{ workspace?: string }>('/meta');
+  const dir = `${meta?.workspace ?? '~/dac-workspace'}/backups`; // only for the command shown: the server always uses this folder
   const [name, setName] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [browse, setBrowse] = useState<any>(null);
@@ -47,12 +50,12 @@ export default function Volumes() {
               <tr key={v.Name} className={sel === v.Name ? 'sel' : ''} onClick={() => setSel(v.Name)}>
                 <td className="cell-name"><button type="button" className="linkish mono" aria-pressed={sel === v.Name} title={tr(`${v.Name} 상세 보기`, `Show ${v.Name} details`)} onClick={(e) => { e.stopPropagation(); setSel(v.Name); }}><b>{anon ? v.Name.slice(0, 12) + '…' : v.Name}</b></button> {anon && <Badge>{tr('익명', 'anonymous')}</Badge>} {v.Labels?.['com.docker.compose.project'] && <Badge>compose</Badge>} {v.Labels?.['com.hacknyang.dac.managed'] && <Badge>DAC</Badge>}</td>
                 <td className="small" data-label={tr('드라이버', 'Driver')}>{v.Driver}</td><td className="nowrap small num" data-label={tr('크기', 'Size')}>{usage[v.Name]?.Size >= 0 ? fmtBytes(usage[v.Name].Size) : '—'}</td>
-                <td className="small" data-label={tr('사용', 'Used by')}>{u.length ? u.map((c) => c.Names[0].slice(1)).join(', ') : <span className="muted">{cs ? tr('사용 안 함', 'none') : '—'}</span>}</td>
+                <td className="small" data-label={tr('사용', 'Used by')}>{u.length ? u.map((c) => cname(c)).join(', ') : <span className="muted">{cs ? tr('사용 안 함', 'none') : '—'}</span>}</td>
                 <td className="small muted nowrap" data-label={tr('생성', 'Created')}>{v.CreatedAt ? fmtAgo(Date.parse(v.CreatedAt)) : ''}</td>
                 <td className="actions">
                   <button className="btn sm icon" aria-label="내용 보기" title="내용 보기" onClick={async (e) => { e.stopPropagation(); setBrowse({ name: v.Name, loading: true }); setBrowse({ name: v.Name, ...(await get(`/volumes/${encodeURIComponent(v.Name)}/browse`).catch((x) => ({ out: tr(`읽지 못했습니다: ${x.message}`, `Could not read: ${x.message}`) }))) }); }}><FolderOpen /></button>{' '}
-                  <button className="btn sm icon" aria-label="백업" title="백업" onClick={(e) => { e.stopPropagation(); runAction('volume.backup', { name: v.Name }).then(rb).catch(() => {}); }}><Archive /></button>{' '}
-                  <button className="btn sm icon danger" aria-label="삭제" title="삭제" onClick={(e) => { e.stopPropagation(); runAction('volume.remove', { name: v.Name }, { warning: u.length ? `사용 중: ${u.map((c) => c.Names[0].slice(1)).join(', ')}` : undefined }).then(refresh).catch(() => {}); }}><Trash2 /></button>
+                  <button className="btn sm icon" aria-label="백업" title="백업" onClick={(e) => { e.stopPropagation(); runAction('volume.backup', { name: v.Name, dir }).then(rb).catch(() => {}); }}><Archive /></button>{' '}
+                  <button className="btn sm icon danger" aria-label="삭제" title="삭제" onClick={(e) => { e.stopPropagation(); runAction('volume.remove', { name: v.Name }, { warning: u.length ? `사용 중: ${u.map((c) => cname(c)).join(', ')}` : undefined }).then(refresh).catch(() => {}); }}><Trash2 /></button>
                 </td></tr>); })}
           </tbody></table>
           {data && !vols.length && <Empty title={tr('볼륨이 없습니다', 'No volumes')}><p>{tr('위에서 이름을 넣고 생성하거나, 아래 영속성 실습으로 만들어 보세요.', 'Create one above, or with the persistence lab below.')}</p></Empty>}
@@ -62,11 +65,11 @@ export default function Volumes() {
         </Card>
         <div className="col" style={{ gap: 16 }}>
           {sel && <VolDetail name={sel} />}
-          <Card title="백업 파일" icon={<Archive size={16} />} extra={<code className="small muted">~/dac-workspace/backups</code>}>
+          <Card title="백업 파일" icon={<Archive size={16} />} extra={<code className="small muted ellipsis" title={dir}>{dir}</code>}>
             {backups?.length === 0 && <p className="small muted">아직 백업이 없습니다. 표의 백업 버튼(보관함 아이콘)으로 만드세요.</p>}
             {(backups ?? []).map((b) => <div key={b.file} className="row small" style={{ flexWrap: 'nowrap' }}><code className="ellipsis">{b.file}</code><span className="muted nowrap">{fmtBytes(b.size)}</span>
-              <button className="btn sm" disabled={!sel} title={sel ? `${sel}에 복원` : '복원할 볼륨을 먼저 선택'} onClick={() => runAction('volume.restore', { name: sel, file: b.file, dir: '~/dac-workspace/backups' }).catch(() => {})}><RotateCcw />복원</button></div>)}
-            <Cmd cmd={'docker run --rm -v dac-data:/data:ro -v ~/dac-workspace/backups:/backup busybox \\\n  tar czf /backup/dac-data.tar.gz -C /data .'} wrap={false} />
+              <button className="btn sm" disabled={!sel} title={sel ? `${sel}에 복원` : '복원할 볼륨을 먼저 선택'} onClick={() => runAction('volume.restore', { name: sel, file: b.file, dir }).catch(() => {})}><RotateCcw />복원</button></div>)}
+            <Cmd cmd={ACTIONS['volume.backup'].cli({ name: sel ?? 'dac-data', dir })} />
           </Card>
         </div>
       </div>
@@ -74,7 +77,7 @@ export default function Volumes() {
       <div className="grid g2 mt"><ScenePlayer scene={SCENES['scene-volumes']} /><Card title="-v 와 --mount 문법 비교"><Cmd cmd={'# 짧은 문법\ndocker run -v dac-data:/data nginx\ndocker run -v $HOME/site:/usr/share/nginx/html:ro nginx\n# 긴 문법 (명시적, 권장)\ndocker run --mount type=volume,src=dac-data,dst=/data nginx\ndocker run --mount type=bind,src=$HOME/site,dst=/usr/share/nginx/html,readonly nginx\ndocker run --mount type=tmpfs,dst=/tmp,tmpfs-size=64m nginx'} wrap={false} />
         <p className="small mt">차이: <code>-v</code>는 호스트 경로가 없으면 <b>디렉터리를 새로 만들고</b>, <code>--mount</code>는 <b>오류</b>를 냅니다. 이미지 안의 내용이 있는 경로에 빈 볼륨을 연결하면 내용이 볼륨으로 복사되지만, bind mount는 그 경로를 가립니다.</p>
         <p className="small muted">Engine 29 신규 설치의 이미지 데이터는 containerd snapshotter(overlayfs)가, 볼륨 데이터는 <code>/var/lib/docker/volumes</code>가 관리합니다.</p></Card></div>
-      {browse && <Dialog title={`볼륨 내용: ${browse.name}`} onClose={() => setBrowse(null)}><LogBox text={browse.loading ? '임시 busybox 컨테이너로 읽는 중…' : browse.out} max={420} /><Cmd cmd={`docker run --rm -v ${browse.name}:/data:ro busybox find /data -maxdepth 3`} /></Dialog>}
+      {browse && <Dialog title={`볼륨 내용: ${browse.name}`} onClose={() => setBrowse(null)}><LogBox text={browse.loading ? '임시 busybox 컨테이너로 읽는 중…' : browse.out} max={420} /><Cmd cmd={`docker run --rm -v ${quote(browse.name)}:/data:ro busybox find /data -maxdepth 3`} /></Dialog>}
       {prune && <Dialog title="볼륨 정리 미리보기" onClose={() => setPrune(false)} footer={<><button className="btn" onClick={() => setPrune(false)}>닫기</button><button className="btn danger solid" disabled={!data || !cs} onClick={() => runAction('volume.prune', { all: false }).then(() => { setPrune(false); refresh(); }).catch(() => {})}>익명 볼륨 정리</button><button className="btn danger" disabled={!data || !cs} onClick={() => runAction('volume.prune', { all: true }).then(() => { setPrune(false); refresh(); }).catch(() => {})}>--all (이름 있는 것도)</button></>}>
         <p className="small">사용하지 않는 볼륨: 기본은 <b>익명 볼륨</b>만, <code>--all</code>은 이름 있는 볼륨까지 삭제합니다. 데이터는 되돌릴 수 없습니다.</p>
         <div className="log">{!data || !cs ? tr('볼륨이나 컨테이너 목록을 읽지 못해 미리보기를 만들 수 없습니다.', 'No preview: the volume or container list could not be read.') : vols.filter((v: any) => !usedBy(v.Name).length).map((v: any) => `${/^[0-9a-f]{64}$/.test(v.Name) ? '[익명] ' : '[이름] '}${v.Name}  ${fmtBytes(usage[v.Name]?.Size)}`).join('\n') || '없음'}</div>
@@ -98,12 +101,15 @@ function PersistenceLab({ onChange }: { onChange: () => void }) {
   const c = 'dac-persist';
   const vol = mode === 'volume' ? ['dac-persist-data:/data'] : [];
   const add = (s: string) => setLog((l) => [...l, s]);
+  const show = (id: string, args: any, out = '') => add(`$ ${ACTIONS[id].cli(args)}${out && '\n' + out}`);
+  const box = { image: 'busybox', name: c, volumes: vol, cmd: 'mkdir -p /data && sleep 3600', lab: 'storage', step: 'persist' };
+  const put = { name: c, cmd: `echo "저장 시각 $(date +%T)" > /data/hello.txt && cat /data/hello.txt` }, look = { name: c, cmd: 'cat /data/hello.txt 2>&1 || true' };
   const steps = [
-    { t: '1. 컨테이너 생성', run: async () => { await runAction('container.remove', { name: c, force: true }, { quiet: true }).catch(() => {}); await runAction('container.run', { image: 'busybox', name: c, volumes: vol, cmd: 'mkdir -p /data && sleep 3600', lab: 'storage', step: 'persist' }, { quiet: true }); add(`$ docker run -d --name ${c}${vol.length ? ' -v ' + vol[0] : ''} busybox sleep 3600`); } },
-    { t: '2. 데이터 저장', run: async () => { const r = await runAction('container.exec', { name: c, cmd: `echo "저장 시각 $(date +%T)" > /data/hello.txt && cat /data/hello.txt` }, { quiet: true }); add(`$ docker exec ${c} sh -c 'echo ... > /data/hello.txt'\n${r.out}`); } },
-    { t: '3. 컨테이너 삭제', run: async () => { await runAction('container.remove', { name: c, force: true }, { quiet: true, confirm: false }).catch(async () => {}); add(`$ docker rm -f ${c}`); } },
-    { t: '4. 컨테이너 재생성', run: async () => { await runAction('container.run', { image: 'busybox', name: c, volumes: vol, cmd: 'mkdir -p /data && sleep 3600', lab: 'storage', step: 'persist' }, { quiet: true }); add(`$ docker run -d --name ${c}${vol.length ? ' -v ' + vol[0] : ''} busybox sleep 3600`); } },
-    { t: '5. 데이터 확인', run: async () => { const r = await runAction('container.exec', { name: c, cmd: 'cat /data/hello.txt 2>&1 || true' }, { quiet: true }); add(`$ docker exec ${c} cat /data/hello.txt\n${r.out}`); add(/저장 시각/.test(r.out) ? '✅ 데이터가 살아 있습니다! (볼륨에 저장됨)' : '❌ 데이터가 사라졌습니다 (쓰기 레이어와 함께 삭제됨)'); } },
+    { t: '1. 컨테이너 생성', run: async () => { await runAction('container.remove', { name: c, force: true }, { quiet: true }).catch(() => {}); await runAction('container.run', box, { quiet: true }); show('container.run', box); } },
+    { t: '2. 데이터 저장', run: async () => { const r = await runAction('container.exec', put, { quiet: true }); show('container.exec', put, r.out); } },
+    { t: '3. 컨테이너 삭제', run: async () => { await runAction('container.remove', { name: c, force: true }, { quiet: true, confirm: false }).catch(async () => {}); show('container.remove', { name: c, force: true }); } },
+    { t: '4. 컨테이너 재생성', run: async () => { await runAction('container.run', box, { quiet: true }); show('container.run', box); } },
+    { t: '5. 데이터 확인', run: async () => { const r = await runAction('container.exec', look, { quiet: true }); show('container.exec', look, r.out); add(/저장 시각/.test(r.out) ? '✅ 데이터가 살아 있습니다! (볼륨에 저장됨)' : '❌ 데이터가 사라졌습니다 (쓰기 레이어와 함께 삭제됨)'); } },
   ];
   const next = async () => { try { await steps[step].run(); setStep(step + 1); onChange(); } catch (e) { add('오류: ' + (e as Error).message); } };
   return (

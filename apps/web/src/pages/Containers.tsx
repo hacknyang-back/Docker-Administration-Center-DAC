@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Plus, Play, Square, RotateCw, Pause, Trash2, TerminalSquare, ScrollText, Search, ExternalLink, Zap, Copy, FileCode2, ArrowLeft, Globe } from 'lucide-react';
-import { runCli } from '../../../../packages/actions/registry';
+import { q as quote, runCli } from '../../../../packages/actions/registry';
+import { publishedWide } from '../../../../packages/lint/exposure';
+import { setImport } from '../lib/composeImport';
+import { cmdText, empty, parseDockerRun, toCompose } from '../lib/dockerRun';
+import { route as path_ } from '../lib/route';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi, get, post, shortId, fmtBytes, fmtAgo } from '../lib/api';
+import { useApi, get, post, shortId, fmtBytes, fmtAgo, cname } from '../lib/api';
 import { go, toast } from '../lib/state';
 import { PageHead, Card, NeedDocker, StateBadge, Cmd, Dialog, Field, Tabs, KV, JsonView, Badge, Callout, Empty, RealBadge, SearchBox, FilterChips, usePaged, ErrorState } from '../components/ui';
 import { t, tr, useT } from '../lib/i18n';
@@ -26,10 +30,12 @@ function List() {
   const [create, setCreate] = useState(false);
   const all = data ?? [];
   const is = (c: any, k: CFilter) => k === 'all' || (k === 'running' ? c.State === 'running' : k === 'stopped' ? c.State !== 'running' : k === 'compose' ? !!c.Labels?.['com.docker.compose.project'] : !!c.Labels?.['com.hacknyang.dac.managed']);
-  const rows = useMemo(() => all.filter((c) => is(c, f) && (c.Names[0] + c.Image + c.State + (c.Labels?.['com.docker.compose.project'] ?? '')).toLowerCase().includes(q.toLowerCase())), [data, q, f]);
+  const rows = useMemo(() => all.filter((c) => is(c, f) && (cname(c) + c.Image + c.State + (c.Labels?.['com.docker.compose.project'] ?? '')).toLowerCase().includes(q.toLowerCase())), [data, q, f]);
   const { view, pager } = usePaged(rows, 25);
   const act = async (id: string, a: string, args: any = {}) => { await runAction('container.' + a, { id, name: id, ...args }).catch(() => {}); reload(); };
-  const bulk = async (a: string) => { for (const id of sel) await runAction('container.' + a, { id, name: id, force: true }).catch(() => {}); setSel(new Set()); reload(); };
+  // only what the search and filter show: a row ticked earlier and hidden since is not in view when the button is pressed
+  const targets = rows.map(cname).filter((n) => sel.has(n)), hidden = all.filter((c) => sel.has(cname(c))).length - targets.length, allOn = rows.length > 0 && targets.length === rows.length;
+  const bulk = async (a: string) => { for (const id of targets) await runAction('container.' + a, { id, name: id, force: true }).catch(() => {}); setSel(new Set([...sel].filter((n) => !targets.includes(n)))); reload(); };
   const count = (k: CFilter) => (data ? all.filter((c) => is(c, k)).length : undefined); // unknown is not 0
   return (
     <>
@@ -43,27 +49,28 @@ function List() {
             { k: 'compose', label: 'Compose', n: count('compose') }, { k: 'dac', label: t('f.dac'), n: count('dac') }]} />
         </div>
         <div className="toolbar" style={{ paddingTop: 0 }}>
-          {sel.size > 0 ? <><b className="small">{tr(`${sel.size}개 선택됨`, `${sel.size} selected`)}</b><button className="btn sm" onClick={() => bulk('start')}><Play />{tr('시작', 'Start')}</button><button className="btn sm" onClick={() => bulk('stop')}><Square />{tr('중지', 'Stop')}</button><button className="btn sm danger" onClick={() => bulk('remove')}><Trash2 />{tr('삭제', 'Remove')}</button><button className="btn sm ghost" onClick={() => setSel(new Set())}>{tr('선택 해제', 'Clear')}</button></>
+          {sel.size > 0 ? <><b className="small">{tr(`${targets.length}개 선택됨`, `${targets.length} selected`)}</b><button className="btn sm" disabled={!targets.length} onClick={() => bulk('start')}><Play />{tr('시작', 'Start')}</button><button className="btn sm" disabled={!targets.length} onClick={() => bulk('stop')}><Square />{tr('중지', 'Stop')}</button><button className="btn sm danger" disabled={!targets.length} onClick={() => bulk('remove')}><Trash2 />{tr('삭제', 'Remove')}</button><button className="btn sm ghost" onClick={() => setSel(new Set())}>{tr('선택 해제', 'Clear')}</button>
+            <span className="small mono" style={{ flexBasis: '100%', order: 9, maxHeight: 66, overflowY: 'auto', overflowWrap: 'anywhere' }}>{targets.join(', ')}{hidden > 0 && <span className="muted"> {tr(`(검색·필터로 가려진 ${hidden}개는 제외)`, `(${hidden} hidden by the search or filter are left out)`)}</span>}</span></>
             : <span className="small muted hide-sm">{tr('행을 선택하면 일괄 시작·중지·삭제할 수 있습니다.', 'Select rows to start, stop or remove them together.')}</span>}
-          <label className="check show-sm"><input type="checkbox" checked={rows.length > 0 && rows.every((r) => sel.has(r.Names[0].slice(1)))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.Names[0].slice(1))) : new Set())} />{tr('검색·필터 결과 전체 선택', 'Select all filtered')}</label>
+          <label className="check show-sm"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(cname)) : new Set())} />{tr('검색·필터 결과 전체 선택', 'Select all filtered')}</label>
           <span className="spacer" />
           <button className="btn sm" onClick={() => runAction('container.prune').then(reload).catch(() => {})}><Trash2 />{tr('중지된 컨테이너 정리', 'Prune stopped')}</button>
           <RealBadge />
         </div>
         {error && !data ? <ErrorState error={error} onRetry={reload} /> : <div className="table-wrap flush">
           <table className="t stack">
-            <thead><tr><th style={{ width: 30 }}><input type="checkbox" aria-label={tr('검색·필터 결과 전체 선택', 'Select all filtered')} checked={rows.length > 0 && rows.every((r) => sel.has(r.Names[0].slice(1)))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.Names[0].slice(1))) : new Set())} /></th>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" aria-label={tr('검색·필터 결과 전체 선택', 'Select all filtered')} checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(cname)) : new Set())} /></th>
               <th>{tr('이름', 'Name')}</th><th>{tr('상태', 'State')}</th><th>{tr('이미지', 'Image')}</th><th>{tr('포트', 'Ports')}</th><th className="hide-sm">{tr('생성', 'Created')}</th><th><span className="sr-only">{tr('작업', 'Actions')}</span></th></tr></thead>
             <tbody>
               {!data && [0, 1, 2].map((i) => <tr key={i}><td colSpan={7}><span className="skel" style={{ height: 16, width: `${70 - i * 12}%` }} /></td></tr>)}
               {view.map((c) => {
-                const name = c.Names[0].slice(1); const running = c.State === 'running';
+                const name = cname(c); const running = c.State === 'running';
                 const health = /\((healthy|unhealthy|health: starting)\)/.exec(c.Status)?.[1];
                 const proj = c.Labels?.['com.docker.compose.project'];
                 return (
                   <tr key={c.Id} className={sel.has(name) ? 'sel' : ''}>
                     <td className="cell-check"><input type="checkbox" aria-label={name} checked={sel.has(name)} onChange={(e) => { const s = new Set(sel); e.target.checked ? s.add(name) : s.delete(name); setSel(s); }} /></td>
-                    <td className="cell-name"><a href={'#/containers/' + name}><b>{name}</b></a>
+                    <td className="cell-name"><a href={`#/${path_('containers', name)}`}><b>{name}</b></a>
                       <div className="row small muted" style={{ gap: 6, marginTop: 2 }}><code>{shortId(c.Id)}</code>{proj && <span title="com.docker.compose.project">compose: {proj}</span>}{c.Labels?.['com.hacknyang.dac.managed'] && <Badge>{tr('DAC 실습', 'DAC lab')}</Badge>}</div></td>
                     <td data-label={tr('상태', 'State')}><StateBadge state={c.State} health={health} /><div className="small muted nowrap">{c.Status}</div></td>
                     <td data-label={tr('이미지', 'Image')}><span className="ellipsis mono small" title={c.Image}>{c.Image}</span></td>
@@ -93,56 +100,6 @@ function List() {
 }
 
 // ── docker run builder: form ↔ live CLI, paste-to-parse, → compose
-const empty = { image: 'nginx:alpine', name: '', ports: ['127.0.0.1:8080:80'], env: {} as Record<string, string>, volumes: [] as string[], network: '', restart: 'no', memory: '', cpus: '', cmd: '', rm: false, init: false, readOnly: false, noNewPrivileges: false, healthCmd: '', user: '', workdir: '', labels: {} as Record<string, string>, detach: true };
-export function parseDockerRun(cmd: string) {
-  const toks = cmd.replace(/\\\n/g, ' ').match(/(?:'[^']*'|"[^"]*"|\S)+/g)?.map((t) => t.replace(/^['"]|['"]$/g, '')) ?? [];
-  const a: any = { ...empty, ports: [], env: {}, volumes: [], labels: {}, image: '' };
-  let i = toks.findIndex((t) => t === 'run'); if (i < 0) i = 0; i++;
-  const val = () => toks[++i];
-  for (; i < toks.length; i++) {
-    const t = toks[i];
-    const [flag, inline] = t.includes('=') && t.startsWith('--') ? [t.slice(0, t.indexOf('=')), t.slice(t.indexOf('=') + 1)] : [t, undefined];
-    const v = () => inline ?? val();
-    if (flag === '-d' || flag === '--detach') a.detach = true;
-    else if (flag === '-it' || flag === '-ti') a.it = true;
-    else if (flag === '--rm') a.rm = true;
-    else if (flag === '--name') a.name = v();
-    else if (flag === '-p' || flag === '--publish') a.ports.push(v());
-    else if (flag === '-e' || flag === '--env') { const [k, ...r] = v().split('='); a.env[k] = r.join('='); }
-    else if (flag === '-v' || flag === '--volume') a.volumes.push(v());
-    else if (flag === '--network' || flag === '--net') a.network = v();
-    else if (flag === '--restart') a.restart = v();
-    else if (flag === '-m' || flag === '--memory') a.memory = v();
-    else if (flag === '--cpus') a.cpus = v();
-    else if (flag === '-u' || flag === '--user') a.user = v();
-    else if (flag === '-w' || flag === '--workdir') a.workdir = v();
-    else if (flag === '--init') a.init = true;
-    else if (flag === '--read-only') a.readOnly = true;
-    else if (flag === '-l' || flag === '--label') { const [k, ...r] = v().split('='); a.labels[k] = r.join('='); }
-    else if (flag === '--health-cmd') a.healthCmd = v();
-    else if (t.startsWith('-')) { /* unsupported flag: keep going */ }
-    else { a.image = t; a.cmd = toks.slice(i + 1).join(' '); break; }
-  }
-  return a;
-}
-export function toCompose(a: any) {
-  const svc = a.name || 'app';
-  const lines = ['services:', `  ${svc}:`, `    image: ${a.image}`];
-  if (a.cmd) lines.push(`    command: ${JSON.stringify(a.cmd)}`);
-  if (a.ports?.length) lines.push('    ports:', ...a.ports.map((p: string) => `      - "${p}"`));
-  const env = Object.entries(a.env ?? {}).filter(([k]) => k);
-  if (env.length) lines.push('    environment:', ...env.map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`));
-  if (a.volumes?.length) lines.push('    volumes:', ...a.volumes.map((v: string) => `      - ${v}`));
-  if (a.restart && a.restart !== 'no') lines.push(`    restart: ${a.restart}`);
-  if (a.memory || a.cpus) lines.push('    deploy:', '      resources:', '        limits:', ...(a.cpus ? [`          cpus: "${a.cpus}"`] : []), ...(a.memory ? [`          memory: ${a.memory}`] : []));
-  if (a.healthCmd) lines.push('    healthcheck:', `      test: ["CMD-SHELL", ${JSON.stringify(a.healthCmd)}]`, '      interval: 10s');
-  if (a.init) lines.push('    init: true'); if (a.readOnly) lines.push('    read_only: true');
-  if (a.network) lines.push('    networks: [' + a.network + ']', 'networks:', `  ${a.network}:`, '    external: true');
-  const named = (a.volumes ?? []).map((v: string) => v.split(':')[0]).filter((v: string) => v && !v.startsWith('/') && !v.startsWith('.') && !v.startsWith('~'));
-  if (named.length) lines.push('volumes:', ...named.map((v: string) => `  ${v}:`));
-  return lines.join('\n') + '\n';
-}
-
 export function RunDialog({ onClose, init }: { onClose: () => void; init?: Partial<typeof empty> }) {
   const [a, setA] = useState<any>({ ...empty, ...init });
   const [tab, setTab] = useState<'basic' | 'net' | 'storage' | 'res' | 'sec'>('basic');
@@ -159,17 +116,18 @@ export function RunDialog({ onClose, init }: { onClose: () => void; init?: Parti
     try { await runAction('container.run', { ...a, name: a.name || undefined, env: a.env, cmd: a.cmd || undefined }); onClose(); }
     catch { setBusy(false); }
   };
+  const [left, setLeft] = useState<Omit<ReturnType<typeof parseDockerRun>, 'a'> | null>(null); // what a pasted command had that is not in the form
   const cli = runCli({ ...a, cmd: a.cmd || undefined, name: a.name || undefined });
-  const publicPort = (a.ports ?? []).some((p: string) => p.split(':').length === 2);
+  const wide = (a.ports ?? []).filter(publishedWide);
   return (
     <Dialog title="컨테이너 실행 (docker run)" wide onClose={onClose} footer={<>
-      <button className="btn" onClick={() => { localStorage.setItem('dac.composeImport', toCompose(a)); go('compose'); onClose(); toast('info', 'Compose Studio로 보냈습니다: 이 설정이 compose.yaml 서비스가 됩니다'); }}><FileCode2 />Compose로 변환</button>
+      <button className="btn" onClick={() => { setImport(toCompose(a, left?.skipped)); go('compose'); onClose(); toast('info', 'Compose Studio로 보냈습니다: 이 설정이 compose.yaml 서비스가 됩니다'); }}><FileCode2 />Compose로 변환</button>
       <span className="spacer" /><button className="btn" onClick={onClose}>취소</button><button className="btn primary" disabled={!a.image || busy} onClick={run}><Play />실행</button></>}>
       <Tabs tabs={[['basic', '기본'], ['net', '네트워크'], ['storage', '저장소'], ['res', '자원·재시작'], ['sec', '보안·상태']]} value={tab} onChange={setTab} />
       {tab === 'basic' && <div className="form-grid">
         <Field label="이미지" hint="예: nginx:alpine, redis:7, busybox"><input className="input mono" value={a.image} onChange={(e) => set('image', e.target.value)} /></Field>
         <Field label="이름" hint="생략하면 Docker가 임의 이름 생성"><input className="input mono" value={a.name} onChange={(e) => set('name', e.target.value)} /></Field>
-        <Field label="명령 (CMD 덮어쓰기)"><input className="input mono" value={a.cmd} onChange={(e) => set('cmd', e.target.value)} /></Field>
+        <Field label="명령 (CMD 덮어쓰기)"><input className="input mono" value={cmdText(a.cmd)} onChange={(e) => set('cmd', e.target.value)} /></Field>
         <Field label="환경 변수" hint="KEY=VALUE 한 줄에 하나"><textarea className="input" rows={3} value={Object.entries(a.env).map(([k, v]) => `${k}=${v}`).join('\n')} onChange={(e) => set('env', Object.fromEntries(e.target.value.split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])))} /></Field>
         <label className="check"><input type="checkbox" checked={a.rm} onChange={(e) => set('rm', e.target.checked)} />--rm (종료 시 자동 삭제)</label>
         <label className="check"><input type="checkbox" checked={a.init} onChange={(e) => set('init', e.target.checked)} />--init (PID 1 신호 처리)</label>
@@ -177,7 +135,6 @@ export function RunDialog({ onClose, init }: { onClose: () => void; init?: Parti
       {tab === 'net' && <div className="form-grid">
         <Field label="포트 게시 -p" hint="127.0.0.1:8080:80 = 이 VM에서만 접속 (권장)">{listEdit('ports', '127.0.0.1:8080:80')}</Field>
         <Field label="네트워크"><select className="input" value={a.network} onChange={(e) => set('network', e.target.value)}><option value="">기본 bridge</option>{nets?.map((n) => <option key={n.Id} value={n.Name}>{n.Name} ({n.Driver})</option>)}</select></Field>
-        {publicPort && <div style={{ gridColumn: '1/-1' }}><Callout kind="warn">호스트 IP 없이 게시하면 0.0.0.0(모든 인터페이스)에 열리고 ufw 규칙을 우회합니다.</Callout></div>}
       </div>}
       {tab === 'storage' && <div className="form-grid">
         <Field label="볼륨 / 바인드 -v" hint="dac-data:/data (볼륨) · /home/me/site:/usr/share/nginx/html:ro (바인드)">{listEdit('volumes', 'dac-data:/data')}</Field>
@@ -194,9 +151,15 @@ export function RunDialog({ onClose, init }: { onClose: () => void; init?: Parti
         <label className="check"><input type="checkbox" checked={a.readOnly} onChange={(e) => set('readOnly', e.target.checked)} />--read-only 루트 파일시스템</label>
         <label className="check"><input type="checkbox" checked={a.noNewPrivileges} onChange={(e) => set('noNewPrivileges', e.target.checked)} />no-new-privileges</label>
       </div>}
+      {(wide.length > 0 || a.publishAll) && <Callout kind="warn" title="다른 컴퓨터에서도 접속할 수 있는 포트"><code>{[...wide, ...(a.publishAll ? ['--publish-all'] : [])].join(', ')}</code> — 127.0.0.1 로 묶지 않은 포트는 모든 인터페이스(0.0.0.0)에 열리고 ufw 규칙을 우회합니다. 이 VM에서만 쓸 때는 <code>127.0.0.1:8080:80</code> 처럼 쓰세요.</Callout>}
+      {left && (left.skipped.length > 0 || left.expands || left.rest) && <Callout kind="warn" title="붙여 넣은 명령에서 가져오지 않은 것">
+        {left.skipped.length > 0 && <div className="mono small" style={{ overflowWrap: 'anywhere' }}>{left.skipped.join(' · ')}</div>}
+        {left.expands && <div className="small">셸 변수나 <code>~</code>, <code>$(…)</code> 는 글자 그대로 들어왔습니다. 실제 값으로 바꿔 주세요.</div>}
+        {left.rest && <div className="small">docker run 뒤에 이어진 부분: <code>{left.rest.slice(0, 120)}</code></div>}
+        <div className="small">이대로 실행하면 이 설정 없이 만들어집니다.</div></Callout>}
       <div><div className="row small muted" style={{ marginBottom: 4 }}>실시간으로 만들어지는 명령 <span className="spacer" /><Badge>GUI = CLI</Badge></div><Cmd cmd={cli} /></div>
       <details><summary className="small">docker run 명령 붙여 넣어 폼으로 불러오기</summary>
-        <div className="row mt"><input className="input mono" style={{ flex: 1 }} placeholder="docker run -d --name web -p 8080:80 nginx" value={paste} onChange={(e) => setPaste(e.target.value)} /><button className="btn" onClick={() => { setA({ ...empty, ...parseDockerRun(paste) }); setTab('basic'); }}><Copy />불러오기</button></div>
+        <div className="row mt"><input className="input mono" style={{ flex: 1 }} placeholder="docker run -d --name web -p 8080:80 nginx" value={paste} onChange={(e) => setPaste(e.target.value)} /><button className="btn" onClick={() => { const { a: x, ...rest } = parseDockerRun(paste); setA(x); setLeft(rest); setTab('basic'); }}><Copy />불러오기</button></div>
       </details>
     </Dialog>
   );
@@ -268,10 +231,10 @@ function Overview({ c, reload }: { c: any; reload: () => void }) {
           <div key={p.k + p.HostPort} className="row mb"><code>{p.HostIp || '0.0.0.0'}:{p.HostPort} → {p.k}</code>
             <button className="btn sm" onClick={async () => setCheck(await post('/http-check', { url: `http://127.0.0.1:${p.HostPort}` }))}><Globe />HTTP 확인</button>
             <a className="btn sm" href={`http://127.0.0.1:${p.HostPort}`} target="_blank" rel="noreferrer"><ExternalLink />열기</a></div>)) : <p className="small muted">게시된 포트가 없습니다. EXPOSE만으로는 호스트에서 접속할 수 없어요.</p>}
-        {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{check.body.slice(0, 120)}</code></Callout>}
+        {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{String(check.body ?? '').slice(0, 120)}</code></Callout>}
       </Card>
       <Card title="설정 변경 (rename · update)">
-        <div className="row"><input className="input mono" style={{ maxWidth: 240 }} value={rename} onChange={(e) => setRename(e.target.value)} /><button className="btn" disabled={rename === name} onClick={() => runAction('container.rename', { name, newName: rename }).then(() => go('containers/' + rename)).catch(() => {})}>이름 변경</button></div>
+        <div className="row"><input className="input mono" style={{ maxWidth: 240 }} value={rename} onChange={(e) => setRename(e.target.value)} /><button className="btn" disabled={rename === name} onClick={() => runAction('container.rename', { name, newName: rename }).then(() => go(path_('containers', rename))).catch(() => {})}>이름 변경</button></div>
         <div className="row mt"><select className="input" style={{ maxWidth: 240 }} value={restart} onChange={(e) => setRestart(e.target.value)}>{['no', 'on-failure', 'always', 'unless-stopped'].map((r) => <option key={r}>{r}</option>)}</select><button className="btn" onClick={() => runAction('container.update', { name, restart }).then(reload).catch(() => {})}>재시작 정책 적용</button></div>
         <KV rows={[['이미지', <code>{c.Config.Image}</code>], ['명령', <code>{[...(c.Config.Entrypoint ?? []), ...(c.Config.Cmd ?? [])].join(' ')}</code>], ['메모리 제한', c.HostConfig.Memory ? fmtBytes(c.HostConfig.Memory) : '무제한'], ['CPU', c.HostConfig.NanoCpus ? c.HostConfig.NanoCpus / 1e9 + ' cores' : '무제한'], ['로그 드라이버', c.HostConfig.LogConfig?.Type]]} />
       </Card>
@@ -289,7 +252,7 @@ function Relation({ c }: { c: any }) {
   const rowY = (i: number, n: number) => cy - (n * 62 - 10) / 2 + i * 62;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W * 1.25 }} role="img" aria-label="컨테이너 관계도">
-      <rect x={195} y={8} width={170} height={48} rx={8} fill="var(--dg-blue-bg)" stroke="var(--dg-blue)" /><text x={280} y={30} textAnchor="middle" style={{ fontSize: 13, fill: 'var(--text)', fontFamily: 'var(--mono)' }}>{c.Config.Image.slice(0, 20)}</text><text x={280} y={47} textAnchor="middle" style={{ fontSize: 11, fill: 'var(--dg-blue-tx)' }}>image</text>
+      <rect x={195} y={8} width={170} height={48} rx={8} fill="var(--dg-blue-bg)" stroke="var(--dg-blue)" /><text x={280} y={30} textAnchor="middle" style={{ fontSize: 13, fill: 'var(--text)', fontFamily: 'var(--mono)' }}>{(c.Config.Image ?? '').slice(0, 20)}</text><text x={280} y={47} textAnchor="middle" style={{ fontSize: 11, fill: 'var(--dg-blue-tx)' }}>image</text>
       <line x1={280} y1={56} x2={280} y2={cy - 36} stroke="var(--dg-line)" strokeDasharray="4 3" />
       <rect x={195} y={cy - 36} width={170} height={72} rx={12} fill="var(--dg-green-bg)" stroke="var(--dg-green)" strokeWidth={2} />
       <text x={280} y={cy - 4} textAnchor="middle" style={{ fontSize: 15, fontWeight: 700, fill: 'var(--text)' }}>{c.Name.slice(1).slice(0, 18)}</text>
@@ -314,7 +277,7 @@ function FsTab({ name, running }: { name: string; running: boolean }) {
       </Card>
       <Card title="파일 탐색 (ls -la)">
         {running ? <><div className="row"><input className="input mono" value={path} onChange={(e) => setPath(e.target.value)} /></div><LogBox text={ls?.out ?? (lsErr ? `읽지 못했습니다: ${lsErr.message}` : '읽는 중…')} max={380} /></> : <p className="muted small">실행 중일 때만 탐색할 수 있습니다.</p>}
-        <Cmd cmd={`docker container cp ${name}:/etc/hostname ./hostname\ndocker container cp ./index.html ${name}:/usr/share/nginx/html/`} />
+        <Cmd cmd={`docker container cp ${quote(name)}:/etc/hostname ./hostname\ndocker container cp ./index.html ${quote(name)}:/usr/share/nginx/html/`} />
       </Card>
     </div>
   );

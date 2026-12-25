@@ -54,6 +54,7 @@ export default function Trust() {
             {tr(`변경 ${c.changedCount}개 · 없음 ${c.missingCount}개 · 버전 ${r.version} → ${c.version}. 다시 검증하기 전에는 이 결과를 현재 버전의 보증으로 보지 마세요.`,
               `${c.changedCount} changed, ${c.missingCount} missing, version ${r.version} → ${c.version}. Do not read these results as covering the current version until it is re-verified.`)}
             {c.changed.length > 0 && <div className="small mono mt">{c.changed.join(', ')}</div>}</Callout>}
+      <p className="small muted">{tr('비교하는 것은 목록에 있는 소스 파일입니다. 브라우저에 열리는 빌드된 화면(dist/web)과 node_modules는 비교하지 않습니다.', 'Only the listed source files are compared, not the built page in your browser (dist/web) nor node_modules.')}</p>
       {age > 90 && <Callout kind="warn" title={tr(`마지막 검증 후 ${age}일이 지났습니다`, `${age} days since the last verification`)}>{tr('의존성 취약점 DB와 악성코드 서명은 매일 바뀝니다. 다시 검사하세요.', 'Vulnerability and malware databases change daily. Re-run the checks.')}</Callout>}
 
       <Section title={tr('검증 현황 요약', 'Summary')} />
