@@ -1,6 +1,7 @@
 // What "cancel" may claim (v0.3.1, stage 2): a job is only called ended when its process really ended, and the text says what stays behind.
 // Fake Engine socket, fake `docker` and fake `sudo`; nothing here touches a real Docker or root.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { ChildProcess } from 'node:child_process';
 import { copyFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
@@ -55,6 +56,13 @@ describe('a cancelled command is over only when its process is', () => {
     const ac = new AbortController(); setTimeout(() => ac.abort(), 100);
     const r = await exec.run('bash', ['-c', 'trap "" TERM; while :; do sleep 0.05; done'], { signal: ac.signal, killAfterMs: 400 });
     expect(r.code).not.toBe(0);
+  });
+  it('a program that is not installed, cancelled in the same moment: no signal goes out (Node would send it to a pid it never got, here 0: DAC itself)', async () => {
+    const kill = vi.spyOn(ChildProcess.prototype, 'kill').mockReturnValue(false);
+    try {
+      const ac = new AbortController(); const r = exec.run('dac-no-such-program', [], { signal: ac.signal }); ac.abort();
+      expect((await r).code).toBe(127); expect(kill).not.toHaveBeenCalled();
+    } finally { kill.mockRestore(); }
   });
   it('a command cancelled before it started never runs', async () => {
     const r = await exec.run('touch', [join(tmp, 'ran')], { signal: AbortSignal.abort() });
