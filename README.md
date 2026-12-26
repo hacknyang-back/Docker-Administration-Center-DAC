@@ -281,7 +281,7 @@ v0.4.0은 남이 쓴 파일·라벨·출력을 믿던 곳을 고치고 네 가�
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates
+sudo apt install -y git curl ca-certificates libatomic1
 git clone --branch v0.4.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
 cd Docker-Administration-Center-DAC
 ./install.sh

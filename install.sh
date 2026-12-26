@@ -31,6 +31,11 @@ if ! node_supported; then
   nvm install --lts
   nvm alias default 'lts/*'
 fi
+# Node.js 26 needs a library that Ubuntu Server does not have: say so, instead of blaming the version below
+if ! ERR=$(node -v 2>&1 >/dev/null); then
+  case "$ERR" in *libatomic*) die "Node.js를 시작할 수 없습니다. 라이브러리 libatomic1이 필요합니다: sudo apt install -y libatomic1 을 실행한 뒤 ./install.sh 를 다시 실행하세요." ;; esac
+  die "Node.js를 시작할 수 없습니다: $ERR"
+fi
 say "Node.js $(node -v), npm $(npm -v)"
 node -e 'require("node:sqlite")' 2>/dev/null || die "이 Node.js에는 node:sqlite가 없습니다. Node 22.18 이상(권장: LTS)으로 업데이트하세요."
 

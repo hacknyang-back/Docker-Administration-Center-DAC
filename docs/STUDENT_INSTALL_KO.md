@@ -8,8 +8,10 @@ Ubuntu VM 터미널에서 실행합니다.
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates
+sudo apt install -y git curl ca-certificates libatomic1
 ```
+
+`libatomic1`은 Node.js 26이 쓰는 라이브러리입니다. Ubuntu 데스크톱에는 처음부터 있고 서버에는 없습니다.
 
 ## 2. 소스 받기와 설치
 
