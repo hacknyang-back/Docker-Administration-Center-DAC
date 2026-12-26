@@ -4,7 +4,7 @@
 
 ## [0.4.0] - 2026-12-26
 
-보안 점검, 네 가지 디자인, 새 마스코트입니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19·§20](docs/TEST_REPORT.md)에 있습니다. Ubuntu 22.04 VM, 실제 sudo, Firefox는 확인하지 않았습니다([남은 확인](docs/TO_VERIFY.md)).
+보안 점검, 네 가지 디자인, 새 마스코트입니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19~§21](docs/TEST_REPORT.md)에 있습니다. Ubuntu 22.04 가상 머신과 실제 sudo로도 확인했습니다. Firefox와 레지스트리 로그인은 확인하지 않았습니다([남은 확인](docs/TO_VERIFY.md)).
 
 ### 업데이트할 때 알아 둘 것
 - **비밀번호 없는 helper를 설치했다면 `sudo ./privileged/setup-helper.sh`를 다시 실행하세요.** helper가 바뀌었고, 다시 설치하기 전에는 관리자 작업에 비밀번호를 묻습니다.

@@ -160,12 +160,13 @@ v0.4.0을 실제 Docker Engine 29.10.2에 연결해 Chromium에서 촬영했습�
 | | 가짜 Engine(Chromium): 장애 화면 · 배치·대비 · 로그인과 편집기 · 화면 감사 | 63/63 · 78/78 · 14/14 · 1440폭 화면 100개 문제 0 |
 | | 실제 Docker Engine 29.10.1(클라우드, Ubuntu 24.04): 기능 감사 · `e2e:real` · `security-check` | 253/254 · 44/45 · 79/79. [통과하지 못한 항목의 이유](docs/TEST_REPORT.md) |
 | | Ubuntu 22.04 VM · Firefox · 실제 sudo | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
-| **v0.4.0 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit · 글자 대비 | 442/442 · 통과 · 통과 · 취약점 0 · 408쌍 통과 |
+| **v0.4.0 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit · 글자 대비 | 445/445 (Node 22·26) · 통과 · 통과 · 취약점 0 · 408쌍 통과 |
 | | 가짜 Engine(Chromium): 장애 화면 · 배치·대비 · 로그인과 편집기 · 화면 감사 | 63/63 · 78/78 · 14/14 · 1440·420폭 화면 100개 문제 0 |
 | | 실제 Docker Engine 29.10.2(클라우드, Ubuntu 24.04): 기능 감사 · `e2e:real` · `security-check` | 253/254(12-25에 245/246, 12-26에 화면 구역 8/8) · 47/47(vim 제외) · 79/79. [자세히](docs/TEST_REPORT.md) |
-| | Ubuntu 22.04 VM · Firefox · 실제 sudo | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
+| | **Ubuntu 22.04 VM**, 실제 sudo, Engine 29.10.2: 새 설치(Docker 포함) · v0.3.3에서 업데이트 · 네 디자인과 웹 터미널 · `e2e:real` · `security-check` · 기능 감사 | 통과 · 통과 · 104/104 · 46/46 · 79/79 · 208/210(남은 2개는 다시 돌려 통과). [자세히](docs/TEST_REPORT.md) |
+| | Firefox · 레지스트리 로그인 · `daemon.json` 적용 · Docker 중지와 복구 | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
 
-- **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로(Docker 설치·제거, `daemon.json` 적용, 서비스 제어)와 실제 dockerd 중지는 운영 환경을 바꾸므로 실행하지 않았습니다(BLOCKED). 대신 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
+- **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로 가운데 Docker 설치·제거·데이터 삭제와 권한 정리는 v0.4.0에서 버리는 Ubuntu 22.04 VM으로 확인했습니다. `daemon.json` 적용, 서비스 제어, 실제 dockerd 중지는 아직 실행하지 않았습니다. 대신 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
 - 재현 방법: `npm test`, `npm run typecheck`, `npm run e2e:real`, `npm run e2e:functional`, `node tests/e2e/security-check.ts`, `bash tests/e2e/helper-root-check.sh`, `scripts/security-scan.sh`
 
 자세한 결과: [테스트 보고서](docs/TEST_REPORT.md) · [UI/UX](docs/ui/README.md) · [기능 감사](docs/verification/FUNCTIONAL_AUDIT.md) · [결함 수정](docs/verification/REMEDIATION_REPORT.md) · [회귀](docs/verification/REGRESSION_REPORT.md)
@@ -250,7 +251,7 @@ v0.3.3의 코드를 다시 읽어 찾은 약점을 고쳤습니다. 대부분은
 - **빌드 API의 프로젝트 밖 컨텍스트**: v0.3.1에서 막았습니다.
 - 로그인 링크의 토큰(1년짜리 쿠키는 v0.3.1에서 없앰), `DAC_HOST`로 127.0.0.1 밖 노출(평문 HTTP), CSP 인라인 스타일, java-tomcat 템플릿의 root 실행.
 
-**검증하지 못한 항목**: v0.3.1 이후의 변경은 클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서만 확인했고, **Ubuntu 22.04 VM에서는 확인하지 않았습니다.** 그 밖에 실제 sudo로 실행하는 root helper, 실제 dockerd 중지·복구, 깨끗한 VM에서의 Docker 신규 설치·제거·재설치, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
+**검증하지 못한 항목**: 실제 dockerd 중지·복구, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
 
 ## 개발 진행도
 
@@ -266,8 +267,8 @@ v0.3.3의 코드를 다시 읽어 찾은 약점을 고쳤습니다. 대부분은
 | 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
 | 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.2)) | Released |
 | 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
-| 07-A+ | 보안 점검, 네 가지 디자인, 새 마스코트 ([v0.4.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.0), [약점 기록](docs/SECURITY_LESSONS.md)) | Released — 클라우드의 실제 Engine과 Chromium에서 자동 검사 |
-| — | v0.3.1~v0.4.0 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
+| 07-A+ | 보안 점검, 네 가지 디자인, 새 마스코트 ([v0.4.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.0), [약점 기록](docs/SECURITY_LESSONS.md)) | Released — 클라우드의 실제 Engine과 Ubuntu 22.04 VM에서 검사 |
+| — | v0.3.1~v0.4.0 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | 새 설치, 업데이트, 자동 검사 끝(v0.4.0). 수동 항목은 **Next** |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
@@ -277,7 +278,7 @@ v0.4.0은 남이 쓴 파일·라벨·출력을 믿던 곳을 고치고 네 가�
 
 ## 빠른 시작
 
-**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.3과 v0.4.0은 Ubuntu 24.04 · Docker Engine 29.10 · Chromium에서 확인했습니다.
+**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.3은 Ubuntu 24.04, v0.4.0은 Ubuntu 24.04와 22.04.5에서 Docker Engine 29.10 · Chromium으로 확인했습니다.
 
 ```bash
 sudo apt update

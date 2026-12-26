@@ -701,14 +701,14 @@
   ],
   "residual": [
     {
-      "title": "v0.3.1 이후 변경의 Ubuntu 22.04 VM 검증",
+      "title": "Ubuntu 22.04 VM의 수동 검증: Docker 중지·복구, daemon.json 적용",
       "status": "NOT TESTED",
-      "why": "클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서 자동 검사를 실행했습니다(docs/TEST_REPORT.md §18). 수업에서 쓰는 Ubuntu 22.04 VM에서는 실행하지 않았습니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md)"
+      "why": "설치, 업데이트, 자동 검사는 v0.4.0에서 Ubuntu 22.04 VM으로 확인했습니다(docs/TEST_REPORT.md §21). 이 두 가지는 실행하지 않았습니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md)"
     },
     {
-      "title": "root helper를 실제 sudo로 실행하는 경로(설치·Engine 설정·DEF-32·DEF-35)",
+      "title": "root helper를 실제 sudo로 실행하는 경로(Engine 설정·서비스·DEF-32·DEF-35)",
       "status": "BLOCKED",
-      "why": "실제 sudo와 되돌릴 수 있는 VM이 필요. 컨테이너 root와 가짜 sudo로 대신 검증"
+      "why": "설치·제거·권한 정리는 v0.4.0에서 실제 sudo로 확인(docs/TEST_REPORT.md §21). 나머지는 컨테이너 root와 가짜 sudo로 대신 검증"
     },
     {
       "title": "실제 dockerd 중지·재시작 중 동작(DEF-13)",
@@ -816,11 +816,15 @@
     "checks": [
       {
         "name": "자동 검사 (Engine 없음)",
-        "result": "단위 테스트 442/442, 타입 검사, 프로덕션 빌드, 레퍼런스 ID, 글자 대비 408쌍 통과. npm audit 취약점 0"
+        "result": "단위 테스트 445/445, 타입 검사, 프로덕션 빌드, 레퍼런스 ID, 글자 대비 408쌍 통과. npm audit 취약점 0"
       },
       {
         "name": "실제 Docker Engine 29.10.2 (클라우드, Ubuntu 24.04)",
         "result": "e2e:functional 253/254(12-25에 245/246, 12-26에 화면 구역 8/8), e2e:real 47/47(vim 제외), security-check 79/79. 통과하지 못한 항목은 이 환경의 제한이며 이유는 docs/TEST_REPORT.md §19"
+      },
+      {
+        "name": "Ubuntu 22.04.5 가상 머신 (실제 sudo, Docker Engine 29.10.2, 2026-12-26)",
+        "result": "새 설치와 Docker 설치, v0.3.3에서 업데이트, 네 디자인과 웹 터미널 104/104, security-check 79/79, e2e:real 46/46, helper-root-check 36/36, 실제 sudo 작업 10/10, e2e:functional 208/210(화면·템플릿 구역 제외, 남은 2개는 다시 돌려 통과). 자세히: docs/TEST_REPORT.md §21"
       },
       {
         "name": "root helper (Ubuntu 22.04 컨테이너 안의 실제 root)",
@@ -831,6 +835,6 @@
         "result": "장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 14/14, 1440·420폭 화면 100개 중 문제 0"
       }
     ],
-    "notRerun": "Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 레지스트리 로그인, 웹 터미널 안의 vim, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
+    "notRerun": "Firefox, Docker 서비스 중지와 복구, 실제 daemon.json 적용, 레지스트리 로그인, 창이 있는 데스크톱에서 브라우저 열기, 22.04 VM에서의 모든 템플릿, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다."
   }
 }

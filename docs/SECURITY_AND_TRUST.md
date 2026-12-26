@@ -35,12 +35,13 @@
 | 기준 검증 커밋 | `b7f5d88` |
 | 검증 커밋 이후 바뀐 범위 | 2026-12-25 코드 점검에서 찾은 약점을 고침: 남이 쓴 파일·이미지 라벨·프로젝트·출력을 믿던 곳(목록은 docs/SECURITY_LESSONS.md). HSF 1.3.0의 네 가지 디자인과 새 마스코트를 더함. 저장소에 빠져 있던 HSF 파일 13개를 더해 새로 받은 폴더에서도 빌드된다. |
 | 릴리스 소스 SHA-256 (파일 266개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:e687fc6a880359238a6b05b6743be5dbf59837b5473661422f67f1d7a895a7b1` |
-| 다시 실행하지 않은 검사 | Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 레지스트리 로그인, 웹 터미널 안의 vim, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
+| 다시 실행하지 않은 검사 | Firefox, Docker 서비스 중지와 복구, 실제 daemon.json 적용, 레지스트리 로그인, 창이 있는 데스크톱에서 브라우저 열기, 22.04 VM에서의 모든 템플릿, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:
 
-- **자동 검사 (Engine 없음)** — 단위 테스트 442/442, 타입 검사, 프로덕션 빌드, 레퍼런스 ID, 글자 대비 408쌍 통과. npm audit 취약점 0
+- **자동 검사 (Engine 없음)** — 단위 테스트 445/445, 타입 검사, 프로덕션 빌드, 레퍼런스 ID, 글자 대비 408쌍 통과. npm audit 취약점 0
 - **실제 Docker Engine 29.10.2 (클라우드, Ubuntu 24.04)** — e2e:functional 253/254(12-25에 245/246, 12-26에 화면 구역 8/8), e2e:real 47/47(vim 제외), security-check 79/79. 통과하지 못한 항목은 이 환경의 제한이며 이유는 docs/TEST_REPORT.md §19
+- **Ubuntu 22.04.5 가상 머신 (실제 sudo, Docker Engine 29.10.2, 2026-12-26)** — 새 설치와 Docker 설치, v0.3.3에서 업데이트, 네 디자인과 웹 터미널 104/104, security-check 79/79, e2e:real 46/46, helper-root-check 36/36, 실제 sudo 작업 10/10, e2e:functional 208/210(화면·템플릿 구역 제외, 남은 2개는 다시 돌려 통과). 자세히: docs/TEST_REPORT.md §21
 - **root helper (Ubuntu 22.04 컨테이너 안의 실제 root)** — helper-root-check 36/36 (2026-12-25)
 - **브라우저 검사 (가짜 Engine, Chromium)** — 장애 화면 63/63, 배치·대비 78/78, 로그인·편집기 14/14, 1440·420폭 화면 100개 중 문제 0
 
@@ -200,8 +201,8 @@ SHA-256은 파일이 손상·변경되지 않았는지 확인하는 값이며 �
 
 | 상태 | 항목 | 이유 |
 |---|---|---|
-| **NOT TESTED** | v0.3.1 이후 변경의 Ubuntu 22.04 VM 검증 | 클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서 자동 검사를 실행했습니다(docs/TEST_REPORT.md §18). 수업에서 쓰는 Ubuntu 22.04 VM에서는 실행하지 않았습니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md) |
-| **BLOCKED** | root helper를 실제 sudo로 실행하는 경로(설치·Engine 설정·DEF-32·DEF-35) | 실제 sudo와 되돌릴 수 있는 VM이 필요. 컨테이너 root와 가짜 sudo로 대신 검증 |
+| **NOT TESTED** | Ubuntu 22.04 VM의 수동 검증: Docker 중지·복구, daemon.json 적용 | 설치, 업데이트, 자동 검사는 v0.4.0에서 Ubuntu 22.04 VM으로 확인했습니다(docs/TEST_REPORT.md §21). 이 두 가지는 실행하지 않았습니다(docs/verification/V031_INTEGRATION_PLAN.md, docs/TO_VERIFY.md) |
+| **BLOCKED** | root helper를 실제 sudo로 실행하는 경로(Engine 설정·서비스·DEF-32·DEF-35) | 설치·제거·권한 정리는 v0.4.0에서 실제 sudo로 확인(docs/TEST_REPORT.md §21). 나머지는 컨테이너 root와 가짜 sudo로 대신 검증 |
 | **BLOCKED** | 실제 dockerd 중지·재시작 중 동작(DEF-13) | 호스트 Docker 서비스를 멈춰야 함. 가짜 Engine으로 소켓 사라짐·권한 거부를 대신 검증 |
 | **ACCEPTED RISK** | NOPASSWD helper는 root와 같은 권한 | 선택 설치입니다(setup-helper.sh를 sudo로 직접 실행해야 켜짐). 켜면 그 사용자로 실행되는 어떤 프로세스든 비밀번호 없이 helper의 고정 작업(Docker 설치·제거, Docker 데이터 삭제, daemon.json 적용, docker 그룹 추가 등)을 root로 실행할 수 있어 결국 root가 될 수 있습니다. 이미 docker 그룹에 속한 사용자라면 더 잃는 권한은 없지만, 비밀번호 확인이라는 장벽은 사라집니다. 고정 작업·인자 검사를 강화했습니다(SEC-01·02·15). 사용자 판단 필요: 여러 사람이 쓰거나 신뢰하지 않는 프로그램을 실행하는 호스트에서는 설치하지 마세요. |
 | **ACCEPTED RISK** | 비밀번호 방식에서 사용자 소유 helper 파일을 root로 실행 | 그 파일을 바꿀 수 있는 프로세스는 이미 그 사용자 권한. 고정 설치(setup-helper)는 root 소유 사본 사용 |
