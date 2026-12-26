@@ -531,7 +531,7 @@ http.server.ThreadingHTTPServer(('', 8000), H).serve_forever()
   check('compose restart → StartedAt 갱신', started('web') > w0);
   const webName = ps().find((c: any) => c.Service === 'web')?.Name;
   const hp2 = dockerTry('compose', '-p', P, 'port', 'web', '80').out; // an ephemeral host port changes on restart
-  const logged = await wsWait(`/logs/${webName}?tail=20`, (m) => /GET \/probe-aud/.test(m.d ?? ''), 10000, () => setTimeout(() => fetch(`http://${hp2}/probe-aud`).catch(() => {}), 500));
+  const logged = await wsWait(`/logs/${webName}?tail=20`, (m) => /GET \/probe-aud/.test(m.d ?? ''), 40000, () => void until(() => fetch(`http://${hp2}/probe-aud`), 30000)); // again until the restarted server listens
   check('서비스 로그(logs WS)에 방금 보낸 요청이 보임', !!logged);
   const psql = (q: string) => dockerTry('compose', '-p', P, 'exec', '-T', 'db', 'psql', '-U', 'postgres', '-tAc', q);
   await until(() => psql('select 1').code === 0, 30000);
