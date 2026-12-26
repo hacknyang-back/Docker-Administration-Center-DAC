@@ -26,7 +26,8 @@ export function run(cmd: string, args: string[], o: RunOpts = {}): Promise<RunRe
     let t: NodeJS.Timeout | undefined, k: NodeJS.Timeout | undefined;
     const settle = (r: RunResult) => { clearTimeout(t); clearTimeout(k); o.signal?.removeEventListener('abort', stop); resolveP({ ...r, stdout: o.onData ? clipRaw(r.stdout) : r.stdout, stderr: o.onData ? clipRaw(r.stderr) : r.stderr }); };
     // after SIGKILL do not wait for 'close': a grandchild may keep the pipes open
-    const stop = () => { p.kill('SIGTERM'); k ??= setTimeout(() => { p.kill('SIGKILL'); settle({ code: 137, stdout, stderr: `${stderr}\n${cmd} did not end and was killed` }); }, o.killAfterMs ?? 30_000); };
+    // no pid: the program never started ('error' follows). Node would still signal, to whatever its unset pid happens to be, 0 (DAC's own group) included
+    const stop = () => { if (!p.pid) return; p.kill('SIGTERM'); k ??= setTimeout(() => { p.kill('SIGKILL'); settle({ code: 137, stdout, stderr: `${stderr}\n${cmd} did not end and was killed` }); }, o.killAfterMs ?? 30_000); };
     if (o.timeoutMs) t = setTimeout(() => { stderr += `${cmd} did not finish within ${o.timeoutMs! / 1000} s`; stop(); }, o.timeoutMs);
     o.signal?.addEventListener('abort', stop, { once: true });
     const add = (old: string, s: string) => {

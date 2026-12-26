@@ -2,9 +2,9 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) · 버전: SemVer
 
-## [Unreleased]
+## [0.4.0] - 2026-12-26
 
-2026-12-25 보안 점검과 새 디자인입니다. 아직 발행하지 않았습니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19](docs/TEST_REPORT.md)에 있습니다.
+보안 점검, 네 가지 디자인, 새 마스코트입니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19~§21](docs/TEST_REPORT.md)에 있습니다. Ubuntu 22.04 가상 머신과 실제 sudo로도 확인했습니다. Firefox와 레지스트리 로그인은 확인하지 않았습니다([남은 확인](docs/TO_VERIFY.md)).
 
 ### 업데이트할 때 알아 둘 것
 - **비밀번호 없는 helper를 설치했다면 `sudo ./privileged/setup-helper.sh`를 다시 실행하세요.** helper가 바뀌었고, 다시 설치하기 전에는 관리자 작업에 비밀번호를 묻습니다.
@@ -19,6 +19,8 @@
 - **HackNyang Shared Foundation 1.3.0의 네 가지 디자인**: 클래식, Ember, 아레나, 한 화면. 각각 라이트·다크가 있고 상단의 디자인 버튼이나 설정에서 고릅니다. 메뉴 22개와 주소, Ctrl+K는 그대로입니다. [적용 기록](docs/verification/HSF_DESIGN.md)
 - Compose 검사가 모든 네트워크에 열리는 포트, 호스트 시스템 폴더와 `docker.sock` 마운트, 호스트 네임스페이스, 강한 capability, 인터넷 주소의 `include`·`extends`를 경고합니다.
 - `npm run contrast`: 여덟 화면(디자인 넷 × 밝기 둘)의 글자 대비를 잽니다.
+- 라이선스를 정했습니다: [Apache License 2.0](LICENSE). 함께 든 부품의 라이선스는 [NOTICE](NOTICE)에 있습니다.
+- 개발용: 버전 태그를 올리기 전에 기록, 시험, 보안 점검이 있는지 묻는 발행 문(`memory/`, [HackNyang Dev Kit](https://github.com/hacknyang-back/HackNyang-Dev-Kit)). DAC가 실행하는 코드가 아닙니다.
 
 ### Security
 - 작업 폴더의 FIFO·장치·큰 파일, `.dockerignore`의 별표, 긴 로그가 DAC를 멈출 수 있던 문제.
@@ -31,6 +33,7 @@
 - root helper: `~/.docker` 대신 놓인 링크를 따라가던 문제, 켜져 있는 Engine의 데이터를 지우던 문제, `daemon.json`의 권한이 풀리던 문제, 다른 계정이 바꿀 수 있는 helper를 sudo로 실행하던 문제.
 
 ### Changed
+- 마스코트 독을 홈페이지 카드의 그림으로 바꾸었습니다(메뉴, 안내, 접속 창, 정보, 브라우저 탭, 바탕 화면 아이콘). 책상에 앉은 모습과 하늘색 테두리까지 같습니다. [출처](docs/verification/DOCK_DESIGN.md)
 - 확인 창과 작업 기록의 명령에 빠져 있던 `sh -c`, 프로젝트 폴더, 백업 위치를 적습니다. 보이지 않는 문자는 풀어 씁니다.
 - 보안 점검표는 읽지 못한 값을 안전으로 쓰지 않고 `모름`으로 표시합니다.
 - DAC가 만드는 이미지의 라벨은 `com.hacknyang.dac.managed` 대신 `com.hacknyang.dac.built`입니다. 실습 정리는 터미널에서 직접 만든 컨테이너를 남기고 이름을 알려 줍니다.
@@ -42,7 +45,9 @@
 - 이상한 값 하나로 화면 전체가 하얗게 되던 문제. 그 화면만 오류를 보여 주고 메뉴는 남습니다.
 - 붙여 넣은 `docker run`에서 모르는 옵션이 조용히 빠지던 문제. 옮기지 못한 옵션을 모두 보여 줍니다.
 - 잘못된 포트를 저장하면 DAC를 다시 켤 수 없던 문제.
+- `docker` 명령이 없는 PC에서 작업이 실패하는 바로 그 순간에 취소하면 멈춤 신호가 엉뚱한 곳(DAC 자신)으로 갈 수 있던 문제.
 - 문서의 내려받기·복제 주소가 옛 저장소 이름이던 것.
+- 새 Ubuntu 22.04 **서버**에서 설치가 멈추고 "node:sqlite가 없습니다"라고 잘못 알리던 문제. 지금의 LTS인 Node.js 26에는 `libatomic1`이 필요합니다. 설치 안내에 넣었고, 없으면 설치기가 무엇을 설치할지 말합니다.
 
 ## [0.3.3] - 2026-12-23
 

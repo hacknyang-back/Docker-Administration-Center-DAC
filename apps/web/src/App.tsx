@@ -39,7 +39,7 @@ const PAGES: Record<string, ComponentType<any>> = {
   about: P(() => import('./pages/About')),
 };
 // the frame draws again when one of these is a new object
-const MASCOT = { src: '/dock-reference.png', alt: '', fit: 'contain' as const }, LOOK_PICKER = { system: true };
+const MASCOT = { src: '/dock.png', alt: '' }, LOOK_PICKER = { system: true };
 const BRAND = { name: 'DAC', family: 'HackNyang', href: '#/dashboard', mascot: MASCOT };
 
 export default function App() {

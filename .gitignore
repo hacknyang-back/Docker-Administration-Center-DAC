@@ -1,5 +1,6 @@
 node_modules/
 dist/
+!apps/web/public/hn/dist/
 *.db
 .env
 test-results/

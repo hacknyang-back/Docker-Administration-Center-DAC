@@ -6,7 +6,7 @@ import { post } from '../lib/api';
 import { q } from '../../../../packages/actions/registry';
 
 export function DockMark({ className }: { className?: string }) {
-  return <img src="/dock-reference.png" width={168} height={135} alt="" className={className} />;
+  return <img src="/dock.png" width={144} height={144} alt="" className={className} />;
 }
 
 export function Cat({ mood = 'ok', className = 'cat' }: { mood?: 'ok' | 'happy' | 'sad' | 'think'; className?: string }) {

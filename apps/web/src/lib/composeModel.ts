@@ -2,7 +2,7 @@
 import { route } from './route.ts';
 
 /** GET /api/compose/plan */
-export interface Plan { files: string[]; from: 'given' | 'env' | 'default'; /** '' when Compose cannot say it (a mistake in the file) */ project: string; nameFromEnv: boolean; profiles?: string }
+export interface Plan { files: string[]; envFiles?: string[]; from: 'given' | 'env' | 'default'; /** '' when Compose cannot say it (a mistake in the file) */ project: string; nameFromEnv: boolean; profiles?: string }
 export const planUrl = (dir: string, files?: string[]) => `/compose/plan?dir=${encodeURIComponent(dir)}${(files ?? []).map((f) => `&file=${encodeURIComponent(f)}`).join('')}`;
 /** Why nothing that reads the files may start, or '' when the plan stands. */
 export const planProblem = (p: Plan | null | undefined, error?: { message: string } | null) => (error ? error.message : !p ? '…' : !Array.isArray(p.files) || !p.files.length ? 'Compose 파일이 없습니다. 편집기의 내용을 저장하면 만들어집니다.' : '');
@@ -10,7 +10,7 @@ export const planProblem = (p: Plan | null | undefined, error?: { message: strin
  *  Without a plan the name alone is enough to stop or remove a project. */
 export const planTarget = (dir: string, p: Plan | null, given: { files?: string[]; project?: string }) => {
   const file = p?.files?.length ? p.files : given.files, project = given.project;
-  return { dir, ...(file?.length ? { file } : {}), ...(project ? { project } : {}) };
+  return { dir, ...(p?.files?.length && p.envFiles?.length ? { envFile: p.envFiles } : {}), ...(file?.length ? { file } : {}), ...(project ? { project } : {}) };
 };
 /** The other folders that containers of this project were started from. */
 export function otherFolders(seen: (string | undefined)[], dir: string, workspace?: string) {
