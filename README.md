@@ -365,6 +365,10 @@ VM IP 확인부터 브라우저 접속까지의 과정은 [학생용 설치 가�
 | [수업 피드백](docs/CLASSROOM_FEEDBACK.md) | 실제 강의에서 모으는 개선 요구와 향후 검토 대상 |
 | [프로젝트 상태](PROJECT_STATUS.md) · [변경 이력](CHANGELOG.md) | 구현 현황과 버전 기록 |
 
+## 라이선스
+
+코드와 글은 [Apache License 2.0](LICENSE)입니다. HackNyang 이름과 고양이 그림은 그 라이선스에 들어 있지 않습니다. 함께 든 부품과 설치할 때 받는 부품의 라이선스는 [NOTICE](NOTICE)에 있습니다.
+
 <div align="center">
   <sub>Product design by HackNyang · Docker 및 Docker 로고는 Docker, Inc.의 상표입니다. HackNyang DAC Dock은 Docker, Inc.와 제휴하지 않은 독립 프로젝트이며 독(Dock)은 HackNyang DAC의 마스코트입니다.</sub>
 </div>

@@ -71,6 +71,8 @@ describe('Compose plan', () => {
     expect(planTarget('shop', plan, {})).toEqual({ dir: 'shop', file: plan.files }); /* the name is for the page: `-p` takes no `${VAR}` and no capitals */ expect(planTarget('shop', plan, { project: 'other' }).project).toBe('other');
     expect(ACTIONS['compose.down'].cli(planTarget('shop', plan, {}))).toBe('cd ~/dac-workspace/shop && docker compose -f /w/shop/compose.yaml -f /w/shop/compose.override.yaml down');
     expect(planTarget('/srv/x', null, { files: ['/srv/x/c.yaml'], project: 'x' })).toEqual({ dir: '/srv/x', file: ['/srv/x/c.yaml'], project: 'x' }); expect(planTarget('x', null, {})).toEqual({ dir: 'x' });
+    const env = planTarget('shop', { ...plan, files: ['/w/shop/d/c.yaml'], envFiles: ['/w/shop/.env'] }, {}); expect(env).toEqual({ dir: 'shop', file: ['/w/shop/d/c.yaml'], envFile: ['/w/shop/.env'] });
+    expect(ACTIONS['compose.up'].cli(env)).toBe('cd ~/dac-workspace/shop && docker compose --env-file /w/shop/.env -f /w/shop/d/c.yaml up -d');
     expect(planUrl('a b', ['/x&y'])).toBe('/compose/plan?dir=a%20b&file=%2Fx%26y');
   });
   it('no plan, nothing starts', () => {

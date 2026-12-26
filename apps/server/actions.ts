@@ -230,17 +230,18 @@ export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string;
 
 /** The files and the project of a compose action. Names may come from a container's labels or the folder's .env, which others wrote:
  *  Compose itself would also take an address (oci://…, https://….git) and run what is there, without asking. */
-export async function planOf(a: A) { const dir = await projectDir(a.dir); return { dir, plan: await composePlan(dir, [a.file ?? []].flat(), projectPath) }; }
+export async function planOf(a: A) { const dir = await projectDir(a.dir); return { dir, plan: await composePlan(dir, [a.file ?? []].flat(), projectPath, [a.envFile ?? []].flat()) }; }
+const planArgs = (p: Plan) => [...(p.envFiles ?? []).flatMap((f) => ['--env-file', f]), ...p.files.flatMap((f) => ['-f', f])];
 /** The name Compose gives the project, or '' when it cannot say (a mistake in the file, a variable that is missing). Never sent back as `-p`: only shown and
  *  used to find the containers. Nothing is fetched for it: a file may include an address. */
 export async function projectName(dir: string, plan: Plan) {
-  const r = await dockerCli(['compose', ...plan.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution', '--no-consistency'], undefined, { cwd: dir, allowFail: true, timeoutMs: 8000, env: { COMPOSE_EXPERIMENTAL_OCI_REMOTE: 'false', COMPOSE_EXPERIMENTAL_GIT_REMOTE: 'false' } }).catch(() => null);
+  const r = await dockerCli(['compose', ...planArgs(plan), 'config', '--format', 'json', '--no-env-resolution', '--no-consistency'], undefined, { cwd: dir, allowFail: true, timeoutMs: 8000, env: { COMPOSE_EXPERIMENTAL_OCI_REMOTE: 'false', COMPOSE_EXPERIMENTAL_GIT_REMOTE: 'false' } }).catch(() => null);
   try { const n = r?.code === 0 && JSON.parse(r.stdout).name; return typeof n === 'string' ? n : ''; } catch { return ''; }
 }
 const composeBase = async (a: A, ctx?: JobCtx) => {
   const { dir, plan } = await planOf(a);
-  if (plan.from !== 'given') ctx?.log(`[DAC] ${plan.files.map((f) => `-f ${f}`).join(' ')}\n`); // which files that was belongs in the record
-  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...plan.files.flatMap((f) => ['-f', f]), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
+  if (plan.from !== 'given') ctx?.log(`[DAC] ${planArgs(plan).join(' ')}\n`); // which files that was belongs in the record
+  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...planArgs(plan), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
 };
 
 type Handler = (a: A, ctx: JobCtx, pw?: string) => Promise<unknown>;

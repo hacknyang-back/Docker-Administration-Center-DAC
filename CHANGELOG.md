@@ -19,6 +19,8 @@
 - **HackNyang Shared Foundation 1.3.0의 네 가지 디자인**: 클래식, Ember, 아레나, 한 화면. 각각 라이트·다크가 있고 상단의 디자인 버튼이나 설정에서 고릅니다. 메뉴 22개와 주소, Ctrl+K는 그대로입니다. [적용 기록](docs/verification/HSF_DESIGN.md)
 - Compose 검사가 모든 네트워크에 열리는 포트, 호스트 시스템 폴더와 `docker.sock` 마운트, 호스트 네임스페이스, 강한 capability, 인터넷 주소의 `include`·`extends`를 경고합니다.
 - `npm run contrast`: 여덟 화면(디자인 넷 × 밝기 둘)의 글자 대비를 잽니다.
+- 라이선스를 정했습니다: [Apache License 2.0](LICENSE). 함께 든 부품의 라이선스는 [NOTICE](NOTICE)에 있습니다.
+- 개발용: 버전 태그를 올리기 전에 기록, 시험, 보안 점검이 있는지 묻는 발행 문(`memory/`, [HackNyang Dev Kit](https://github.com/hacknyang-back/HackNyang-Dev-Kit)). DAC가 실행하는 코드가 아닙니다.
 
 ### Security
 - 작업 폴더의 FIFO·장치·큰 파일, `.dockerignore`의 별표, 긴 로그가 DAC를 멈출 수 있던 문제.

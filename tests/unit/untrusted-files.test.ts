@@ -23,7 +23,7 @@ const quick = async <T>(f: () => T | Promise<T>, ms = 1500) => { const t = perfo
 
 beforeAll(async () => {
   mkdirSync(join(tmp, 'bin'), { recursive: true }); mkdirSync(outside); writeFileSync(join(outside, 'secret.txt'), 'API_TOKEN=hunter2 http://db:10\n');
-  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\ncase "$*" in *--no-consistency*) echo '{"name":"by-compose"}'; exit;; esac # DAC asks for the name of the project\necho "$* [$DB_PASSWORD]" >> ${log}\necho '{}'\n`, { mode: 0o755 });
+  writeFileSync(join(tmp, 'bin/docker'), `#!/bin/sh\ncase "$*" in *--no-consistency*) echo "$*" > ${log}.name; echo '{"name":"by-compose"}'; exit;; esac # DAC asks for the name of the project\necho "$* [$DB_PASSWORD]" >> ${log}\necho '{}'\n`, { mode: 0o755 });
   Object.assign(process.env, { DAC_DB: ':memory:', DAC_DATA_DIR: join(tmp, 'data'), DAC_WORKSPACE: ws, DAC_DOCKER_SOCK: sock, DOCKER_CONFIG: join(tmp, 'dockercfg'), PATH: `${join(tmp, 'bin')}:${process.env.PATH}` });
   for (const k of ['COMPOSE_FILE', 'COMPOSE_PROJECT_NAME', 'COMPOSE_PROFILES', 'COMPOSE_PATH_SEPARATOR']) delete process.env[k];
   engine = http.createServer((req, res) => {
@@ -120,6 +120,18 @@ describe('Compose runs the files the screen names', () => {
       put('p/.env', `COMPOSE_FILE=${f}\n`); expect((await plan()).status, f).toBe(400); await expect(m.handlers['compose.up']({ dir: 'p' }, ctx()), f).rejects.toMatchObject({ statusCode: 400 });
     }
     expect(ran()).toBe('');
+  });
+  it('COMPOSE_FILE names a file in a subfolder: the .env next to it and then the one of the project are passed too, as Compose reads them by itself', async () => {
+    const f = put('p/deploy/compose.yaml', 'services: {}\n'), outer = put('p/.env', 'COMPOSE_FILE=deploy/compose.yaml\nCOMPOSE_PROJECT_NAME=shop\nDB_PASSWORD=abc\n');
+    expect(await plan()).toMatchObject({ files: [f], envFiles: [outer] }); expect(readFileSync(`${log}.name`, 'utf8')).toContain(`compose --env-file ${outer} -f ${f} config`); // the name is asked for with the same values
+    const inner = put('p/deploy/.env', 'DB_PASSWORD=inner\n'); expect((await plan()).envFiles).toEqual([inner, outer]); // the later one wins
+    let said = ''; await m.handlers['compose.up']({ dir: 'p' }, ctx((s) => (said += s))); expect(ran()).toContain(`compose --env-file ${inner} --env-file ${outer} -f ${f} up -d`); expect(said).toContain(`--env-file ${inner} --env-file ${outer} -f ${f}`);
+    await m.handlers['compose.stop']({ dir: 'p', file: [f], envFile: [inner, outer] }, ctx()); expect(ran()).toContain(`compose --env-file ${inner} --env-file ${outer} -f ${f} stop`); // what the page sends back
+    await expect(m.handlers['compose.up']({ dir: 'p', file: [f], envFile: ['/etc/passwd'] }, ctx())).rejects.toMatchObject({ statusCode: 400 });
+    rmSync(inner); fifo('p/deploy/.env'); expect((await quick(() => plan())).status).toBe(400);
+  });
+  it('the first file is in the project folder: no .env is named, Compose finds it', async () => {
+    main(); put('p/sub/b.yaml', 'services: {}\n'); put('p/.env', 'COMPOSE_FILE=compose.yaml:sub/b.yaml\n'); expect((await plan()).envFiles).toBeUndefined();
   });
   it('.env as Compose reads it: a byte order mark, `KEY: value`, and a Python environment of that name', async () => {
     main(); const dev = put('p/dev.yaml', 'services: {}\n');

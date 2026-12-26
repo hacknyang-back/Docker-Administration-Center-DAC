@@ -34,7 +34,7 @@
 |---|---|
 | 기준 검증 커밋 | `b7f5d88` |
 | 검증 커밋 이후 바뀐 범위 | 2026-12-25 코드 점검에서 찾은 약점을 고침: 남이 쓴 파일·이미지 라벨·프로젝트·출력을 믿던 곳(목록은 docs/SECURITY_LESSONS.md). HSF 1.3.0의 네 가지 디자인과 새 마스코트를 더함. 저장소에 빠져 있던 HSF 파일 13개를 더해 새로 받은 폴더에서도 빌드된다. |
-| 릴리스 소스 SHA-256 (파일 266개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:68f8726d4bb353f787219c755dcb18e9b32f3f2311cf3f7d5d56ea1369a817f4` |
+| 릴리스 소스 SHA-256 (파일 266개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:4778f2b8d0c8f77ecdd18a88228acf9598d77bb40df05f9e66941600d14622bd` |
 | 다시 실행하지 않은 검사 | Ubuntu 22.04 VM, Firefox, 실제 sudo helper, Docker 서비스 중지, 새 VM 설치, 레지스트리 로그인, 웹 터미널 안의 vim, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:

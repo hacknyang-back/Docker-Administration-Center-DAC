@@ -51,7 +51,7 @@ const command = (c: unknown) => (Array.isArray(c) ? c.map(q).join(' ') : c ? `sh
 /** In the project's folder: relative paths (compose.yaml, .env, the build context) are read from there. */
 const inDir = (a: A, cmd: string) => (a.dir ? `cd ${projectFolder(String(a.dir))} && ${cmd}` : cmd);
 /** `docker compose` with the project and the files it uses, for one more word (up, watch, …). */
-export const composeCmd = (a: A) => `docker compose${a.project ? ` -p ${q(a.project)}` : ''}${list([a.file ?? []].flat(), '-f')}${list(a.profiles, '--profile')}`;
+export const composeCmd = (a: A) => `docker compose${a.project ? ` -p ${q(a.project)}` : ''}${list([a.envFile ?? []].flat(), '--env-file')}${list([a.file ?? []].flat(), '-f')}${list(a.profiles, '--profile')}`;
 const kv = (o: unknown, f: string) => (o && typeof o === 'object' ? Object.entries(o).filter(([k]) => k).map(([k, v]) => ` ${f} ${q(`${k}=${v}`)}`).join('') : '');
 const id = (a: A) => q(a.name ?? a.id);
 
