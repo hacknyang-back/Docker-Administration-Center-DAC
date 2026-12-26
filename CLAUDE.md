@@ -1,5 +1,8 @@
 # CLAUDE.md — DAC 작업 규칙
 
+제품: DAC / Docker Engine 관리 웹 root 도우미 Compose / Ubuntu 22.04, 로컬 웹, root 권한
+현황: NEXT.md
+
 요구사항 원본: `docs/REQUIREMENTS.md` (v2.0). 진행 상태: `PROJECT_STATUS.md`. 사람이 할 일: `docs/USER_ACTIONS.md`.
 
 ## 제품 원칙 (추가 개발의 기준)
@@ -81,7 +84,22 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 
 - Studio·편집기 저장은 `GET /files`의 `hash`를 `PUT /files`의 `base`로 돌려보냄. 새 파일은 `base` 없이(있으면 409). 덮어쓰기는 사용자가 고른 경우에만 `overwrite: true`.
 - 경로는 `projectPath()`: 워크스페이스 또는 Engine이 아는 Compose 프로젝트의 working_dir 안만.
-- 파일은 제자리 쓰기(`writeFileSync`) — rename 방식은 단일 파일 bind mount를 끊음.
+- 파일은 제자리 쓰기(`lib/files.ts`의 `writeInPlace`) — rename 방식은 단일 파일 bind mount를 끊음.
+
+## 남이 쓴 것을 다룰 때
+
+이미지 라벨, 받은 프로젝트의 파일, 컨테이너가 마운트한 폴더, 컨테이너의 출력은 남이 쓴 것이다. 이유와 예: `docs/SECURITY_LESSONS.md`.
+
+- 파일은 `lib/files.ts`의 `readRegular`·`peek`·`writeInPlace`로만 읽고 쓴다(FIFO·장치·큰 파일·UTF-8이 아닌 파일).
+- Compose 파일은 `composePlan()`이 정한 것을 `-f`로 넘긴다. 프로젝트 이름은 계산하지 않고 `projectName()`으로 Compose에게 묻는다.
+- 남이 쓴 글자로 정규식을 만들지 않는다. 처리 시간은 입력 길이에 비례해야 한다.
+- 비밀 값은 명령 인자로 넘기지 않는다. 기록하기 전에 `mask()`, 넘긴 값은 `hideValues()`.
+- 지우는 작업은 라벨이 이미지에서 물려받은 것인지 확인한다.
+
+## 디자인
+
+- `apps/web/public/hn/`는 고치지 않는다(시험이 해시를 비교). DAC의 색은 `dac.brand.css`, 메뉴는 `lib/nav.ts`.
+- 색은 `--hn-*`의 별명만 쓰고, 색을 바꾸면 `npm run contrast`를 돌린다(디자인 넷 × 밝기 둘).
 
 ## 금지 사항
 
@@ -94,3 +112,13 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 - 0.0.0.0 바인딩 금지. 실습 포트도 기본 `127.0.0.1:`.
 - 사용자 개인 정보(이메일 등)를 외부 요청에 넣지 않는다.
 - 실습 자원에는 라벨 `com.hacknyang.dac.managed=true`(+ lab/step)를 붙인다.
+
+## 발행 문 (HackNyang Dev Kit)
+
+`memory/gate.sh`는 버전 태그를 올리기 전에 세 줄 기록, 시험, 보안 점검이 있는지 묻습니다([사용법](https://github.com/hacknyang-back/HackNyang-Dev-Kit)). 새로 받은 폴더에서는 한 번만 `git -c alias.gate='!sh memory/gate.sh' gate start`를 실행합니다.
+
+1. `memory/LOG.md` 맨 위에 그 버전의 세 줄(정한 것, 덴 것, 다음 제품에게)을 쓰고, `node scripts/security-record.ts release <버전>`과 `report`를 돌리고, 코드를 커밋합니다.
+2. `git gate test npm test`와 `git gate review …`를 실행합니다. 시험 줄과 점검 줄은 이 명령만 적습니다. 안 했으면 했다고 적지 않습니다.
+3. 커밋하고 태그를 `git push origin v0.0.0`처럼 올린 뒤 릴리스를 만듭니다. `--no-verify`로 건너뛰거나 `gh release create`로 태그를 만들지 않습니다.
+
+안 고친 약점, 집과 VM의 주소, 계정은 `memory/private/`에만 적습니다(Git에 올라가지 않습니다).

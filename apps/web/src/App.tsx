@@ -1,105 +1,79 @@
+import { closeMenu, foldForWidth } from './lib/look';
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
-import {
-  LayoutDashboard, Download, GraduationCap, Network as NetIcon, Box, Layers, Share2, HardDrive, Library, FileCode2, Hammer, Boxes, LayoutTemplate,
-  SquareTerminal, Activity, LifeBuoy, ShieldCheck, BookOpen, History, Settings, Info, Search, Sun, Moon, Monitor, PanelLeftClose, PanelLeft, Languages, RefreshCw, X, Lock, Menu,
-  CheckCircle2, XCircle, AlertTriangle, CornerDownLeft, ArrowUpDown, BadgeCheck,
-} from 'lucide-react';
-import { useRoute, go, useStatus, refreshStatus, toastStore, themeStore, setTheme, applyTheme, paletteOpen, learnPanel, sidebarCollapsed, navOpen, statusLost, engineUp, type Status } from './lib/state';
+import { BookOpen, Info, Search, Languages, RefreshCw, X, CheckCircle2, XCircle, AlertTriangle, CornerDownLeft, ArrowUpDown } from 'lucide-react';
+import { useRoute, go, useStatus, refreshStatus, toastStore, paletteOpen, learnPanel, statusLost, engineUp, type Status } from './lib/state';
 import { useT, setLang, L, tr } from './lib/i18n';
-import { get, useApi, readFailures, fmtAgo } from './lib/api';
+import { get, useApi, readFailures, fmtAgo, cname } from './lib/api';
 import { DockMark, Badge, Cmd, PageSkeleton } from './components/ui';
 import { ActionHost, JobDrawer } from './components/actions';
+import { Boundary } from './components/Boundary';
 import { loadTrouble } from './components/trouble';
 import { signedOut } from './lib/session';
+import { HnShell } from './lib/hn-react';
+import { badgesOf, navOf, needsDocker, PAGE_IDS } from './lib/nav';
+import { setWorkspace } from '../../../packages/actions/registry';
 
 const P = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
-export const PAGES: { id: string; group: string; icon: ComponentType<any>; C: ComponentType<any>; docker?: boolean }[] = [
-  { id: 'dashboard', group: 'start', icon: LayoutDashboard, C: P(() => import('./pages/Dashboard')) },
-  { id: 'install', group: 'start', icon: Download, C: P(() => import('./pages/Install')) },
-  { id: 'easy', group: 'start', icon: GraduationCap, C: P(() => import('./pages/Easy')) },
-  { id: 'architecture', group: 'understand', icon: NetIcon, C: P(() => import('./pages/Architecture')) },
-  { id: 'containers', group: 'operate', icon: Box, C: P(() => import('./pages/Containers')), docker: true },
-  { id: 'images', group: 'operate', icon: Layers, C: P(() => import('./pages/Images')), docker: true },
-  { id: 'networks', group: 'operate', icon: Share2, C: P(() => import('./pages/Networks')), docker: true },
-  { id: 'volumes', group: 'operate', icon: HardDrive, C: P(() => import('./pages/Volumes')), docker: true },
-  { id: 'registry', group: 'operate', icon: Library, C: P(() => import('./pages/Registry')) },
-  { id: 'dockerfile', group: 'develop', icon: FileCode2, C: P(() => import('./pages/DockerfileStudio')) },
-  { id: 'build', group: 'develop', icon: Hammer, C: P(() => import('./pages/Build')), docker: true },
-  { id: 'compose', group: 'develop', icon: Boxes, C: P(() => import('./pages/Compose')) },
-  { id: 'templates', group: 'develop', icon: LayoutTemplate, C: P(() => import('./pages/Templates')) },
-  { id: 'terminal', group: 'observe', icon: SquareTerminal, C: P(() => import('./pages/Terminal')), docker: true },
-  { id: 'monitoring', group: 'observe', icon: Activity, C: P(() => import('./pages/Monitoring')), docker: true },
-  { id: 'troubleshooting', group: 'observe', icon: LifeBuoy, C: P(() => import('./pages/Troubleshooting')) },
-  { id: 'engine', group: 'manage', icon: ShieldCheck, C: P(() => import('./pages/Engine')) },
-  { id: 'learn', group: 'learn', icon: BookOpen, C: P(() => import('./pages/Learn')) },
-  { id: 'history', group: 'etc', icon: History, C: P(() => import('./pages/HistoryPage')) },
-  { id: 'settings', group: 'etc', icon: Settings, C: P(() => import('./pages/SettingsPage')) },
-  { id: 'trust', group: 'etc', icon: BadgeCheck, C: P(() => import('./pages/Trust')) },
-  { id: 'about', group: 'etc', icon: Info, C: P(() => import('./pages/About')) },
-];
-const GROUPS = ['start', 'understand', 'operate', 'develop', 'observe', 'manage', 'learn', 'etc'] as const;
+const PAGES: Record<string, ComponentType<any>> = {
+  dashboard: P(() => import('./pages/Dashboard')),
+  install: P(() => import('./pages/Install')),
+  easy: P(() => import('./pages/Easy')),
+  architecture: P(() => import('./pages/Architecture')),
+  containers: P(() => import('./pages/Containers')),
+  images: P(() => import('./pages/Images')),
+  networks: P(() => import('./pages/Networks')),
+  volumes: P(() => import('./pages/Volumes')),
+  registry: P(() => import('./pages/Registry')),
+  dockerfile: P(() => import('./pages/DockerfileStudio')),
+  build: P(() => import('./pages/Build')),
+  compose: P(() => import('./pages/Compose')),
+  templates: P(() => import('./pages/Templates')),
+  terminal: P(() => import('./pages/Terminal')),
+  monitoring: P(() => import('./pages/Monitoring')),
+  troubleshooting: P(() => import('./pages/Troubleshooting')),
+  engine: P(() => import('./pages/Engine')),
+  learn: P(() => import('./pages/Learn')),
+  history: P(() => import('./pages/HistoryPage')),
+  settings: P(() => import('./pages/SettingsPage')),
+  trust: P(() => import('./pages/Trust')),
+  about: P(() => import('./pages/About')),
+};
+// the frame draws again when one of these is a new object
+const MASCOT = { src: '/dock.png', alt: '' }, LOOK_PICKER = { system: true };
+const BRAND = { name: 'DAC', family: 'HackNyang', href: '#/dashboard', mascot: MASCOT };
 
 export default function App() {
   const { t, lang } = useT();
   const route = useRoute();
   const status = useStatus();
-  const collapsed = sidebarCollapsed.use();
-  const drawer = navOpen.use();
-  useEffect(() => { applyTheme(); loadTrouble(); const i = setInterval(() => refreshStatus(), 10000); return () => clearInterval(i); }, []);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); paletteOpen.set(!paletteOpen.get()); }
-      else if (e.key === 'Escape' && navOpen.get()) navOpen.set(false);
-    };
-    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
-  }, []);
-  const page = PAGES.find((p) => p.id === route.parts[0]) ?? PAGES[0];
+  useEffect(() => { loadTrouble(); const i = setInterval(() => refreshStatus(), 10000); return () => clearInterval(i); }, []);
+  const id = PAGE_IDS.includes(route.parts[0]) ? route.parts[0] : PAGE_IDS[0], Page = PAGES[id];
   const { data: prog } = useApi<{ done: number; total: number }>('/progress/summary', 30000);
-  const { data: meta } = useApi<{ version: string }>('/meta');
-  useEffect(() => { document.title = `${t(('nav.' + page.id) as any)} · DAC`; }, [page.id, lang]);
-  const toggleCollapse = () => { const v = !collapsed; localStorage.setItem('dac.collapsed', v ? '1' : '0'); sidebarCollapsed.set(v); };
+  const { data: meta } = useApi<{ version: string; workspace: string; home: string }>('/meta');
+  if (meta?.workspace) setWorkspace(meta.workspace, meta.home); // for the commands shown
+  useEffect(() => { document.title = `${t(`nav.${id}` as any)} · DAC`; }, [id, lang]);
+  useEffect(() => { document.getElementById('hn-main')?.scrollTo(0, 0); }, [id]);
+
+  // also after Back, the logo or the palette: the frame closes its phone menu itself only for a menu entry
+  useEffect(closeMenu, [route]);
+  useEffect(() => foldForWidth(document.querySelector('.hn-shell')), [lang]);
+
+  const words = t as (key: string) => string;
+  const nav = useMemo(() => navOf(words), [lang]);
+  const badges = useMemo(() => badgesOf(words, prog, status?.engine), [lang, prog?.done, prog?.total, status?.engine]);
+  const search = useMemo(() => ({ label: t('c.search'), shortcut: 'k', onOpen: () => { closeMenu(); paletteOpen.set(!paletteOpen.get()); } }), [lang]);
 
   const out = signedOut.use();
   return (<>
-    <div inert={out} className={'shell' + (collapsed ? ' collapsed' : '') + (drawer ? ' nav-open' : '')}>
-      <aside className="sidebar" id="sidebar">
-        <a className="brand" href="#/dashboard" aria-label={t('c.home')} style={{ color: 'inherit', textDecoration: 'none' }}>
-          <DockMark /><div><b>HackNyang DAC</b><small>Docker Administration Center</small></div>
-        </a>
-        <nav className="nav" aria-label={lang === 'en' ? 'Main menu' : '주 메뉴'}>
-          {GROUPS.map((g) => (
-            <div key={g}>
-              <h6>{t(('grp.' + g) as any)}</h6>
-              {PAGES.filter((p) => p.group === g).map((p) => (
-                <a key={p.id} href={'#/' + p.id} className={p.id === page.id ? 'active' : ''} title={t(('nav.' + p.id) as any)} aria-current={p.id === page.id ? 'page' : undefined}>
-                  <p.icon aria-hidden="true" /><span>{t(('nav.' + p.id) as any)}</span>
-                  {p.id === 'easy' && prog && <span className="pill">{prog.done}/{prog.total}</span>}
-                  {p.docker && status && !engineUp(status) && <Lock className="lock" aria-label={t('c.dockerNeeded')} />}
-                </a>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="side-foot">
-          <button className="btn ghost icon collapse-btn" onClick={toggleCollapse} aria-label={collapsed ? t('c.expand') : t('c.collapse')} title={collapsed ? t('c.expand') : t('c.collapse')}>{collapsed ? <PanelLeft /> : <PanelLeftClose />}</button>
-          {meta && <span className="ver">HackNyang DAC v{meta.version}</span>}
-        </div>
-      </aside>
-      <div className="scrim" onClick={() => navOpen.set(false)} aria-hidden="true" />
-      <header className="topbar">
-        <button className="btn ghost icon menu-btn" onClick={() => navOpen.set(!drawer)} aria-label={t('c.menu')} aria-expanded={drawer} aria-controls="sidebar"><Menu /></button>
-        <HostStrip s={status} />
-        <span className="grow" />
-        <button className="btn sm search-btn" onClick={() => paletteOpen.set(true)} aria-label={t('c.search')}><Search /><span className="muted">{t('c.search')}</span><kbd className="hn-kbd">Ctrl K</kbd></button>
-        <button className="btn ghost icon" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')} aria-label={t('c.lang')} title={t('c.lang')}><Languages /></button>
-        <ThemeBtn />
-      </header>
-      <main className="main" id="main">
-        <ReadNotice s={status} docker={!!page.docker || page.id === 'dashboard'} />
+    <div inert={out}>
+      <HnShell brand={BRAND} nav={nav} active={id} navigate={go} lang={lang} badges={badges} search={search} storagePrefix="dac" lookPicker={LOOK_PICKER}
+        actions={<button className="hn-btn ghost icon" type="button" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')} aria-label={t('c.lang')} title={t('c.lang')}><Languages className="hn-i" /></button>}
+        status={<><HostStrip s={status} /><span className="spacer" />{meta && <span className="ver">HackNyang DAC v{meta.version}</span>}</>}>
+        <ReadNotice s={status} docker={needsDocker(id) || id === 'dashboard'} />
         <Suspense fallback={<PageSkeleton />}>
-          <page.C key={page.id} route={route} />
+          <Boundary at={[id, ...route.parts, JSON.stringify(route.query)].join('/')}><Page key={id} route={route} /></Boundary>
         </Suspense>
-      </main>
+      </HnShell>
       <ActionHost />
       <JobDrawer />
       <LearnPanel />
@@ -172,15 +146,6 @@ function HostStrip({ s }: { s: Status | null }) {
   );
 }
 
-function ThemeBtn() {
-  const th = themeStore.use();
-  const { t } = useT();
-  const next = th === 'system' ? 'light' : th === 'light' ? 'dark' : 'system';
-  const I = th === 'light' ? Sun : th === 'dark' ? Moon : Monitor;
-  const label = `${t('c.theme')}: ${t(('th.' + th) as any)}`;
-  return <button className="btn ghost icon" onClick={() => setTheme(next)} aria-label={label} title={label}><I /></button>;
-}
-
 function Toasts() {
   const ts = toastStore.use();
   const { t } = useT();
@@ -203,7 +168,7 @@ function Palette() {
       const out: typeof extra = [];
       const [learn, cs, imgs, trouble] = await Promise.all([get('/content/learn').catch(() => []), get('/docker/containers/json?all=1').catch(() => []), get('/docker/images/json').catch(() => []), get('/content/troubleshooting').catch(() => [])]);
       learn.forEach((m: any) => out.push({ label: L(m.title), sub: 'Learning', href: 'learn/' + m.id }));
-      cs.forEach((c: any) => out.push({ label: c.Names[0].slice(1), sub: 'container · ' + c.Image, href: 'containers/' + c.Names[0].slice(1) }));
+      cs.forEach((c: any) => out.push({ label: cname(c), sub: 'container · ' + c.Image, href: 'containers/' + cname(c) }));
       imgs.forEach((i: any) => (i.RepoTags ?? []).forEach((tag: string) => out.push({ label: tag, sub: 'image', href: 'images/' + encodeURIComponent(tag) })));
       trouble.forEach((x: any) => out.push({ label: L(x.title), sub: 'Troubleshooting', href: 'troubleshooting/' + x.id }));
       const { actionList } = await import('../../../packages/actions/registry');
@@ -212,7 +177,7 @@ function Palette() {
     })();
   }, [open]);
   const items = useMemo(() => {
-    const base = PAGES.map((p) => ({ label: t(('nav.' + p.id) as any), sub: t('pal.menu'), href: p.id }));
+    const base = PAGE_IDS.map((id) => ({ label: t(`nav.${id}` as any), sub: t('pal.menu'), href: id }));
     const all = [...base, ...extra];
     const s = q.trim().toLowerCase();
     return (s ? all.filter((i) => (i.label + ' ' + i.sub).toLowerCase().includes(s)) : base).slice(0, 40);

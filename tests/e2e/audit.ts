@@ -20,7 +20,7 @@ mkdirSync(out, { recursive: true });
 const CHECK = () => {
   const issues: string[] = [];
   const desc = (el: Element) => (el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '') + ' "' + (el.textContent ?? '').trim().slice(0, 30) + '"');
-  for (const el of Array.from(document.querySelectorAll('.main h1, .main h2, .main h3, .main b, .main .btn, .main .badge, .main td, .main label, .main p, .main span, .nav a'))) {
+  for (const el of Array.from(document.querySelectorAll('.hn-main h1, .hn-main h2, .hn-main h3, .hn-main b, .hn-main .btn, .hn-main .badge, .hn-main td, .hn-main label, .hn-main p, .hn-main span, .hn-nav a'))) {
     const he = el as HTMLElement;
     if (!he.offsetParent || !he.textContent?.trim()) continue;
     const cs = getComputedStyle(he);
@@ -35,7 +35,7 @@ const CHECK = () => {
     }
   }
   // element sticking out of its card
-  for (const card of Array.from(document.querySelectorAll('.main .card'))) {
+  for (const card of Array.from(document.querySelectorAll('.hn-main .card'))) {
     const r = card.getBoundingClientRect();
     for (const c of Array.from(card.querySelectorAll('button, .badge, h3, input, select'))) {
       const cr = c.getBoundingClientRect();
@@ -43,7 +43,7 @@ const CHECK = () => {
     }
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) issues.push('page horizontal scroll');
-  const main = document.querySelector('.main'); if (main && main.scrollWidth > main.clientWidth + 1) issues.push('main horizontal scroll');
+  const main = document.querySelector('.hn-main'); if (main && main.scrollWidth > main.clientWidth + 1) issues.push('main horizontal scroll');
   return issues;
 };
 

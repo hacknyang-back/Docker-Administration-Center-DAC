@@ -201,7 +201,7 @@ export async function execHijack(id: string, cmd: string[], cols: number, rows: 
     const body = JSON.stringify({ Detach: false, Tty: true, ConsoleSize: [rows, cols] });
     const req = http.request({ socketPath, method: 'POST', path: apiPath(`/exec/${ex.Id}/start`), headers: { 'Content-Type': 'application/json', Connection: 'Upgrade', Upgrade: 'tcp', 'Content-Length': Buffer.byteLength(body) } });
     req.on('upgrade', (_res, socket, head) => { if (head?.length) socket.unshift(head); resolveP({ socket, execId: ex.Id }); });
-    req.on('response', async (res) => reject(new DockerError(await readAll(res), res.statusCode ?? 500)));
+    req.on('response', (res) => { readAll(res).then((t) => reject(new DockerError(t, res.statusCode ?? 500)), reject); }); // also when the error reply itself breaks off: unhandled, that ended DAC
     req.on('error', reject);
     req.end(body);
   });

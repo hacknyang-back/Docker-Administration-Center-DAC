@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="apps/web/public/dock-reference.png" alt="HackNyang DAC 독 · 브랜드 시트 참고본" width="112">
+<img src="assets/brand/dock.png" alt="HackNyang DAC의 고양이 독(Dock): 머리에 상자를 얹고 책상에서 컨테이너를 정리하는 모습" width="128">
 
 # HackNyang DAC Dock
 
 **Docker Administration Center** · 실제 Docker Engine을 설치·관리·운영하고, 그 구조와 변화를 눈으로 확인하는 웹 콘솔<br>
 <sub>Install, operate and see a real Docker Engine on your Ubuntu VM: every click shows the CLI and Engine API behind it.</sub>
 
-![Version](https://img.shields.io/badge/version-0.3.3-0D9488)
+![Version](https://img.shields.io/badge/version-0.4.0-0D9488)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04_%7C_24.04-E95420?logo=ubuntu&logoColor=white)
 ![Docker Engine API](https://img.shields.io/badge/Docker-Engine_API-2496ED?logo=docker&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white)
@@ -19,7 +19,7 @@
 
 </div>
 
-> **보안 공지 (2026-12-23)**: v0.3.1 이하에는 데스크톱에서 DAC를 켤 때 **접속 토큰이 프로세스 목록에 보이는 문제**가 있고, v0.3.0 이하에는 **로그인 우회**도 있습니다. [v0.3.3으로 업데이트](docs/STUDENT_INSTALL_KO.md#기존-설치-업데이트와-복구)한 뒤 [토큰을 바꾸세요](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정). [자세히](#v032-보안-업데이트). v0.3.2 사용자도 [안정성 문제](#v033-보안-업데이트) 때문에 업데이트를 권장합니다
+> **보안 공지 (2026-12-23)**: v0.3.1 이하에는 데스크톱에서 DAC를 켤 때 **접속 토큰이 프로세스 목록에 보이는 문제**가 있고, v0.3.0 이하에는 **로그인 우회**도 있습니다. [v0.4.0으로 업데이트](docs/STUDENT_INSTALL_KO.md#기존-설치-업데이트와-복구)한 뒤 [토큰을 바꾸세요](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정). [자세히](#v032-보안-업데이트). v0.3.2 사용자도 [안정성 문제](#v033-보안-업데이트) 때문에 업데이트를 권장합니다
 
 ---
 
@@ -69,7 +69,7 @@ TCP 확인은 **포트에 연결이 열린다**는 사실만 확인합니다. �
 | **트러블슈팅** | 오류 메시지를 붙여 넣으면 원인 → 확인 명령 → 해결 방법 (23개 항목) |
 | **Security & Trust** | 이 제품 자체의 보안 검증 기록. 실행 중 코드가 검증 대상과 같은지 SHA-256으로 매번 대조 |
 
-화면은 한국어·English, 라이트·다크 테마, 모바일 폭(420px)을 지원합니다.
+화면은 한국어·English, 라이트·다크 테마, 모바일 폭(420px)을 지원합니다. 디자인은 네 가지(클래식·Ember·아레나·한 화면)에서 고릅니다([기록](docs/verification/HSF_DESIGN.md)).
 
 ## 제품 아키텍처
 
@@ -100,16 +100,29 @@ Action Registry ─ packages/actions/registry.ts      작업 ID → 제목 · CL
 
 ## 화면 둘러보기
 
-v0.3.0을 실제 Docker Engine에 연결해 Chromium에서 촬영했습니다. 회색 가림은 주소·식별자·경로 등의 공개 제외 영역입니다. 두 Studio는 배포하지 않은 예제 파일을 열었습니다. 실습 개념도는 화면 안에 별도로 표시됩니다.
+v0.4.0을 실제 Docker Engine 29.10.2에 연결해 Chromium에서 촬영했습니다(2026-12-26, 클라우드의 Ubuntu 24.04). 컨테이너는 DAC의 3-Tier 템플릿과 연습용 nginx입니다.
+
+### 네 가지 디자인
+
+상단의 디자인 버튼에서 고릅니다. 모양만 다르고 메뉴, 주소, 기능은 같습니다.
+
+| | 라이트 | 다크 |
+|---|---|---|
+| **클래식 (기본)** | [![클래식 라이트](docs/screenshots/v0.4.0/dashboard.webp)](docs/screenshots/v0.4.0/dashboard.webp) | [![클래식 다크](docs/screenshots/v0.4.0/classic-dark.webp)](docs/screenshots/v0.4.0/classic-dark.webp) |
+| **Ember** | [![Ember 라이트](docs/screenshots/v0.4.0/ember.webp)](docs/screenshots/v0.4.0/ember.webp) | [![Ember 다크](docs/screenshots/v0.4.0/ember-dark.webp)](docs/screenshots/v0.4.0/ember-dark.webp) |
+| **아레나** | [![아레나 라이트](docs/screenshots/v0.4.0/arena.webp)](docs/screenshots/v0.4.0/arena.webp) | [![아레나 다크](docs/screenshots/v0.4.0/arena-dark.webp)](docs/screenshots/v0.4.0/arena-dark.webp) |
+| **한 화면** | [![한 화면 라이트](docs/screenshots/v0.4.0/dense.webp)](docs/screenshots/v0.4.0/dense.webp) | [![한 화면 다크](docs/screenshots/v0.4.0/dense-dark.webp)](docs/screenshots/v0.4.0/dense-dark.webp) |
+
+### 주요 화면
 
 | 화면 | 화면 |
 |---|---|
-| **대시보드**<br>[![대시보드](docs/screenshots/v0.3.0/dashboard.webp)](docs/screenshots/v0.3.0/dashboard.webp) | **영어 · 다크 테마**<br>[![영어 · 다크 테마](docs/screenshots/v0.3.0/dashboard-en-dark.webp)](docs/screenshots/v0.3.0/dashboard-en-dark.webp) |
-| **컨테이너**<br>[![컨테이너](docs/screenshots/v0.3.0/containers.webp)](docs/screenshots/v0.3.0/containers.webp) | **이미지**<br>[![이미지](docs/screenshots/v0.3.0/images.webp)](docs/screenshots/v0.3.0/images.webp) |
-| **네트워크**<br>[![네트워크](docs/screenshots/v0.3.0/networks.webp)](docs/screenshots/v0.3.0/networks.webp) | **볼륨**<br>[![볼륨](docs/screenshots/v0.3.0/volumes.webp)](docs/screenshots/v0.3.0/volumes.webp) |
-| **Dockerfile Studio**<br>[![Dockerfile Studio](docs/screenshots/v0.3.0/dockerfile.webp)](docs/screenshots/v0.3.0/dockerfile.webp) | **Compose Studio**<br>[![Compose Studio](docs/screenshots/v0.3.0/compose.webp)](docs/screenshots/v0.3.0/compose.webp) |
-| **모니터링**<br>[![모니터링](docs/screenshots/v0.3.0/monitoring.webp)](docs/screenshots/v0.3.0/monitoring.webp) | **Learning Center**<br>[![Learning Center](docs/screenshots/v0.3.0/learn.webp)](docs/screenshots/v0.3.0/learn.webp) |
-| **Easy Center**<br>[![Easy Center](docs/screenshots/v0.3.0/easy.webp)](docs/screenshots/v0.3.0/easy.webp) | **정보 · Dock**<br>[![정보 · Dock](docs/screenshots/v0.3.0/about.webp)](docs/screenshots/v0.3.0/about.webp) |
+| **영어 · 다크 테마**<br>[![영어 · 다크 테마](docs/screenshots/v0.4.0/dashboard-en-dark.webp)](docs/screenshots/v0.4.0/dashboard-en-dark.webp) | **아키텍처 · 실제 구성**<br>[![아키텍처 · 실제 구성](docs/screenshots/v0.4.0/architecture.webp)](docs/screenshots/v0.4.0/architecture.webp) |
+| **컨테이너**<br>[![컨테이너](docs/screenshots/v0.4.0/containers.webp)](docs/screenshots/v0.4.0/containers.webp) | **이미지**<br>[![이미지](docs/screenshots/v0.4.0/images.webp)](docs/screenshots/v0.4.0/images.webp) |
+| **네트워크**<br>[![네트워크](docs/screenshots/v0.4.0/networks.webp)](docs/screenshots/v0.4.0/networks.webp) | **볼륨**<br>[![볼륨](docs/screenshots/v0.4.0/volumes.webp)](docs/screenshots/v0.4.0/volumes.webp) |
+| **Dockerfile Studio**<br>[![Dockerfile Studio](docs/screenshots/v0.4.0/dockerfile.webp)](docs/screenshots/v0.4.0/dockerfile.webp) | **Compose Studio**<br>[![Compose Studio](docs/screenshots/v0.4.0/compose.webp)](docs/screenshots/v0.4.0/compose.webp) |
+| **모니터링**<br>[![모니터링](docs/screenshots/v0.4.0/monitoring.webp)](docs/screenshots/v0.4.0/monitoring.webp) | **Learning Center**<br>[![Learning Center](docs/screenshots/v0.4.0/learn.webp)](docs/screenshots/v0.4.0/learn.webp) |
+| **Easy Center**<br>[![Easy Center](docs/screenshots/v0.4.0/easy.webp)](docs/screenshots/v0.4.0/easy.webp) | **정보 · 독**<br>[![정보 · 독](docs/screenshots/v0.4.0/about.webp)](docs/screenshots/v0.4.0/about.webp) |
 
 ## 검증 성과
 
@@ -147,8 +160,13 @@ v0.3.0을 실제 Docker Engine에 연결해 Chromium에서 촬영했습니다. �
 | | 가짜 Engine(Chromium): 장애 화면 · 배치·대비 · 로그인과 편집기 · 화면 감사 | 63/63 · 78/78 · 14/14 · 1440폭 화면 100개 문제 0 |
 | | 실제 Docker Engine 29.10.1(클라우드, Ubuntu 24.04): 기능 감사 · `e2e:real` · `security-check` | 253/254 · 44/45 · 79/79. [통과하지 못한 항목의 이유](docs/TEST_REPORT.md) |
 | | Ubuntu 22.04 VM · Firefox · 실제 sudo | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
+| **v0.4.0 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit · 글자 대비 | 445/445 (Node 22·26) · 통과 · 통과 · 취약점 0 · 408쌍 통과 |
+| | 가짜 Engine(Chromium): 장애 화면 · 배치·대비 · 로그인과 편집기 · 화면 감사 | 63/63 · 78/78 · 14/14 · 1440·420폭 화면 100개 문제 0 |
+| | 실제 Docker Engine 29.10.2(클라우드, Ubuntu 24.04): 기능 감사 · `e2e:real` · `security-check` | 253/254(12-25에 245/246, 12-26에 화면 구역 8/8) · 47/47(vim 제외) · 79/79. [자세히](docs/TEST_REPORT.md) |
+| | **Ubuntu 22.04 VM**, 실제 sudo, Engine 29.10.2: 새 설치(Docker 포함) · v0.3.3에서 업데이트 · 네 디자인과 웹 터미널 · `e2e:real` · `security-check` · 기능 감사 | 통과 · 통과 · 104/104 · 46/46 · 79/79 · 208/210(남은 2개는 다시 돌려 통과). [자세히](docs/TEST_REPORT.md) |
+| | Firefox · 레지스트리 로그인 · `daemon.json` 적용 · Docker 중지와 복구 | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
 
-- **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로(Docker 설치·제거, `daemon.json` 적용, 서비스 제어)와 실제 dockerd 중지는 운영 환경을 바꾸므로 실행하지 않았습니다(BLOCKED). 대신 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
+- **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로 가운데 Docker 설치·제거·데이터 삭제와 권한 정리는 v0.4.0에서 버리는 Ubuntu 22.04 VM으로 확인했습니다. `daemon.json` 적용, 서비스 제어, 실제 dockerd 중지는 아직 실행하지 않았습니다. 대신 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
 - 재현 방법: `npm test`, `npm run typecheck`, `npm run e2e:real`, `npm run e2e:functional`, `node tests/e2e/security-check.ts`, `bash tests/e2e/helper-root-check.sh`, `scripts/security-scan.sh`
 
 자세한 결과: [테스트 보고서](docs/TEST_REPORT.md) · [UI/UX](docs/ui/README.md) · [기능 감사](docs/verification/FUNCTIONAL_AUDIT.md) · [결함 수정](docs/verification/REMEDIATION_REPORT.md) · [회귀](docs/verification/REGRESSION_REPORT.md)
@@ -161,13 +179,14 @@ DAC 접속 토큰은 Docker 권한, 즉 그 호스트의 root와 같은 권한�
 |---|---|
 | 검사 일자 · 검증 대상 커밋 | 2026-12-10 · `b7f5d88` |
 | 릴리스 v0.2.0과의 관계 | 실행 코드 범위의 차이는 `package.json`·`package-lock.json`의 version 값뿐(`git diff b7f5d88 v0.2.0`로 확인 가능). 검증 기록의 SHA-256 목록(`SHA256SUMS`)은 v0.2.0 파일 기준 |
+| 릴리스 v0.4.0과의 관계 | 2026-12-25에 코드를 다시 점검해 찾은 약점을 고쳤습니다([고친 약점으로 배우기](docs/SECURITY_LESSONS.md)). v0.4.0 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.3과의 관계 | 보안 문제 2건(SEC-24·25)을 고쳤습니다. v0.3.3 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.2와의 관계 | 보안 문제 6건(SEC-18~23)을 고쳤습니다. v0.3.2 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.1과의 관계 | 로그인 우회와 쿠키를 통한 토큰 유출을 고쳤습니다. v0.3.1 파일 목록과 변경 범위 검사를 따로 기록했습니다. 공통 10개 분야의 외부 스캐너는 다시 실행하지 않았습니다 |
 | 릴리스 v0.3.0과의 관계 | v0.3.0 파일 목록과 이번 회귀 검사를 별도 기록했습니다. 공통 10개 분야 검사의 기준 커밋은 그대로입니다. |
 | 과거 v0.2.1 검증 | 교육 그림·문구와 보안 검증 화면의 릴리스 무결성 표시가 바뀌었습니다. 서버 코드 중 바뀐 것은 이 표시용 `apps/server/lib/assurance.ts`뿐이고, root helper·설치 스크립트·Action·의존성은 같습니다. 위 10개 분야 결과는 다시 실행하지 않았고 `b7f5d88` 기준입니다. v0.2.1에서 실행한 변경 범위 검사와 v0.2.1 파일의 SHA-256 목록(`RELEASE-SHA256SUMS`)은 따로 기록했습니다 |
 | 판정 | **조건부**: 로컬(127.0.0.1) 단일 사용자 도구로 사용 가능. 실제 sudo 경로가 BLOCKED라 정식 배포 판정은 하지 않음 |
-| 미해결 중대 위험 | v0.3.3에서 확인된 것 0건. **정정**: 2026-12-10 기록의 "0건"은 틀렸습니다. 당시 검사가 로그인 우회를 찾지 못했습니다 |
+| 미해결 중대 위험 | v0.4.0에서 확인된 것 0건. **정정**: 2026-12-10 기록의 "0건"은 틀렸습니다. 당시 검사가 로그인 우회를 찾지 못했습니다 |
 
 | ID | 분야 | 도구 | 결과 |
 |---|---|---|---|
@@ -184,6 +203,13 @@ DAC 접속 토큰은 Docker 권한, 즉 그 호스트의 root와 같은 권한�
 
 DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2. 발견 사항 18건 중 15건(Medium 4 · Low 9 · Info 2)을 고치고 같은 방법으로 다시 확인했고, 3건은 오탐입니다.
 
+### v0.4.0 보안 업데이트
+
+v0.3.3의 코드를 다시 읽어 찾은 약점을 고쳤습니다. 대부분은 이미지의 라벨, 받은 프로젝트의 파일, 컨테이너가 마운트한 폴더, 컨테이너의 출력처럼 **남이 쓴 것을 그대로 믿은** 문제입니다. 무엇이 문제였고, 어떻게 재현하고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md)에 하나씩 적었습니다.
+
+- **v0.4.0으로 업데이트하세요.** 특히 직접 만들지 않은 이미지나 프로젝트를 실행한다면 필요합니다.
+- 비밀번호 없는 helper를 설치했다면 새 폴더에서 `sudo ./privileged/setup-helper.sh`를 다시 실행하세요.
+
 ### v0.3.3 보안 업데이트
 
 | 문제 | 해당 버전 | 심각도 | 조건과 영향 |
@@ -191,7 +217,7 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 출력이 아주 많으면 DAC가 메모리를 계속 쓰거나 멈춤 | v0.2.0~v0.3.2 | 중간 | DAC에서 출력이 끝없이 나오는 컨테이너나 명령을 실행하거나 볼 때. 컨테이너와 Docker Engine은 영향받지 않음 |
 | 나뉘어 도착한 비밀 값의 뒷부분이 작업 기록에 남음 | v0.2.0~v0.3.2 | 낮음 | 명령이 비밀 값을 출력하고 그 출력이 값 중간에서 나뉠 때 |
 
-- **v0.3.3으로 업데이트하세요.** v0.3.2에서 토큰을 이미 바꿨다면 다시 바꿀 필요는 없습니다.
+- **v0.3.3 이상으로 업데이트하세요.** v0.3.2에서 토큰을 이미 바꿨다면 다시 바꿀 필요는 없습니다.
 - 긴 로그는 처음과 끝을 남기고 가운데를 뺍니다. 뺀 글자 수를 그 자리와 화면에 표시합니다.
 
 ### v0.3.2 보안 업데이트
@@ -225,7 +251,7 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 - **빌드 API의 프로젝트 밖 컨텍스트**: v0.3.1에서 막았습니다.
 - 로그인 링크의 토큰(1년짜리 쿠키는 v0.3.1에서 없앰), `DAC_HOST`로 127.0.0.1 밖 노출(평문 HTTP), CSP 인라인 스타일, java-tomcat 템플릿의 root 실행.
 
-**검증하지 못한 항목**: v0.3.1 이후의 변경은 클라우드의 Ubuntu 24.04에 있는 실제 Docker Engine에서만 확인했고, **Ubuntu 22.04 VM에서는 확인하지 않았습니다.** 그 밖에 실제 sudo로 실행하는 root helper, 실제 dockerd 중지·복구, 깨끗한 VM에서의 Docker 신규 설치·제거·재설치, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
+**검증하지 못한 항목**: 실제 dockerd 중지·복구, 실제 `daemon.json` 적용·복원, Docker Hub 계정 로그인·push, 템플릿 베이스 이미지의 취약점, 작업 실행·sudo·WebSocket 경로의 퍼징, Chromium 이외 브라우저. 전체 목록은 [Security & Trust](docs/SECURITY_AND_TRUST.md)와 [알려진 제한](docs/KNOWN_ISSUES.md)에 있습니다.
 
 ## 개발 진행도
 
@@ -236,34 +262,35 @@ DAC 특화 검사 17개: PASS 12 · MITIGATED 1 · ACCEPTED RISK 2 · BLOCKED 2.
 | 03 | Enterprise UI/UX Redesign | Completed |
 | 04 | Deep Functional Audit & Remediation | Completed — limitations documented |
 | 05 | Security Assurance & Trust Center | Completed — limitations documented |
-| 01–06 | Stable Baseline Release ([v0.2.0](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0)) | Completed (v0.2.0) |
-| 07-A | Technical Accuracy & Visualization Assurance ([v0.2.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1)) | Completed (v0.2.1) — 미검증 항목은 [테스트 보고서](docs/TEST_REPORT.md) §11·§12 |
-| 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
-| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.2)) | Released |
-| 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
-| — | v0.3.1~v0.3.3 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | **Next** — 별도 Ubuntu 22.04 실습 VM |
+| 01–06 | Stable Baseline Release ([v0.2.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.0)) | Completed (v0.2.0) |
+| 07-A | Technical Accuracy & Visualization Assurance ([v0.2.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.1)) | Completed (v0.2.1) — 미검증 항목은 [테스트 보고서](docs/TEST_REPORT.md) §11·§12 |
+| 07-A+ | Security & Stability Update ([v0.3.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.1)) | Released — **실제 Engine 검증 전** |
+| 07-A+ | Security Update ([v0.3.2](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.2)) | Released |
+| 07-A+ | Security & Stability Update ([v0.3.3](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.3.3)) | Released — 클라우드의 실제 Engine에서 자동 검사 |
+| 07-A+ | 보안 점검, 네 가지 디자인, 새 마스코트 ([v0.4.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.0), [약점 기록](docs/SECURITY_LESSONS.md)) | Released — 클라우드의 실제 Engine과 Ubuntu 22.04 VM에서 검사 |
+| — | v0.3.1~v0.4.0 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | 새 설치, 업데이트, 자동 검사 끝(v0.4.0). 수동 항목은 **Next** |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
 | 10 | Educational Product Release | Planned |
 
-v0.3.3은 출력이 아주 많을 때의 메모리 문제를 고친 보안·안정화 버전, v0.3.2는 접속 토큰 노출을 고친 보안 버전, v0.3.1은 로그인 우회를 고친 보안·안정화 버전이고, v0.3.0은 공통 디자인 시스템과 Dock을 적용한 버전입니다. 실제 수업의 개선 요구는 [수업 피드백](docs/CLASSROOM_FEEDBACK.md)에 모읍니다.
+v0.4.0은 남이 쓴 파일·라벨·출력을 믿던 곳을 고치고 네 가지 디자인을 넣은 버전, v0.3.3은 출력이 아주 많을 때의 메모리 문제를 고친 보안·안정화 버전, v0.3.2는 접속 토큰 노출을 고친 보안 버전, v0.3.1은 로그인 우회를 고친 보안·안정화 버전이고, v0.3.0은 공통 디자인 시스템과 Dock을 적용한 버전입니다. 실제 수업의 개선 요구는 [수업 피드백](docs/CLASSROOM_FEEDBACK.md)에 모읍니다.
 
 ## 빠른 시작
 
-**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.3은 Ubuntu 24.04 · Docker Engine 29.10.1 · Chromium에서 확인했습니다.
+**필요한 것:** Ubuntu 22.04 또는 24.04 amd64, 일반 사용자 계정, `git`·`curl`·CA 인증서, 설치 때의 인터넷 연결. v0.3.0까지의 실제 Engine 검증은 Ubuntu 22.04.5 · Docker Engine 29.10.1 · Chromium에서 했습니다. v0.3.3은 Ubuntu 24.04, v0.4.0은 Ubuntu 24.04와 22.04.5에서 Docker Engine 29.10 · Chromium으로 확인했습니다.
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates
-git clone --branch v0.3.3 https://github.com/hacknyang-back/docker-administration-center.git
-cd docker-administration-center
+sudo apt install -y git curl ca-certificates libatomic1
+git clone --branch v0.4.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
+cd Docker-Administration-Center-DAC
 ./install.sh
 ./run.sh
 ```
 
-- `--branch v0.3.3`은 현재 릴리스를 받습니다. 빼면 최신 `master`를 받습니다. **v0.3.0 이하는 로그인 우회가 있으므로 설치하지 마세요.**
-- [Release](https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.3.3)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
+- `--branch v0.4.0`은 현재 릴리스를 받습니다. 빼면 최신 `master`를 받습니다. **v0.3.0 이하는 로그인 우회가 있으므로 설치하지 마세요.**
+- [Release](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.0)의 소스 번들로도 설치할 수 있습니다. 번들과 SHA256SUMS를 함께 받은 폴더에서 `sha256sum -c SHA256SUMS`로 파일이 손상·변경되지 않았는지 확인하세요. SHA-256은 무결성 확인용이며 배포자를 증명하는 서명이 아닙니다. 이 릴리스는 서명되지 않았습니다.
 - `install.sh`는 Node.js 22.18 이상과 npm을 사용합니다. Node가 없거나 오래됐다면 사용자 홈에 nvm(설치 스크립트 SHA-256 확인)과 Node.js LTS를 설치하고, 의존성 설치와 웹 빌드를 진행합니다.
 - **Docker가 없어도** 웹과 학습 콘텐츠는 열립니다. Docker는 DAC의 **설치 센터**에서 공식 APT 저장소 방식으로 설치할 수 있습니다. 관리 기능에는 Docker Engine·CLI와 소켓 접근 권한이, Compose와 빌드 기능에는 해당 CLI 플러그인이 필요합니다.
 - 실행은 터미널의 전경 프로세스입니다. 종료는 실행 중인 터미널에서 `Ctrl+C`.
@@ -325,17 +352,23 @@ VM IP 확인부터 브라우저 접속까지의 과정은 [학생용 설치 가�
 | 문서 | 내용 |
 | --- | --- |
 | [학생용 설치 가이드](docs/STUDENT_INSTALL_KO.md) | 설치, SSH 포트 전달, 토큰 인증과 재설정 |
+| [로드맵](docs/ROADMAP.md) · [개발 기록](docs/DEVELOPMENT_LOG.md) | 어디까지 왔고 다음은 무엇인지, 무엇을 왜 정했는지 |
+| [고친 약점으로 배우기](docs/SECURITY_LESSONS.md) | 2026-12-25 점검에서 찾은 약점을 어떻게 찾고 고쳤는지 |
 | [아키텍처](docs/ARCHITECTURE.md) | 서버·웹·Action Registry·helper 구조 |
 | [테스트 보고서](docs/TEST_REPORT.md) · [알려진 제한](docs/KNOWN_ISSUES.md) | 실측·가짜 Engine·미검증 구분, 남은 과제 |
-| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3에서 실제 VM과 브라우저로 볼 것 |
+| [직접 확인할 항목](docs/TO_VERIFY.md) | v0.3.3과 v0.4.0에서 실제 VM과 브라우저로 볼 것 |
 | [v0.3.1 통합 검증 계획](docs/verification/V031_INTEGRATION_PLAN.md) · [인수인계](NEXT.md) · [위험 8건](docs/verification/RISK_REVIEW_V031.md) | 실제 Engine에서 남은 검증과 순서 |
-| [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | 공통 토큰·컴포넌트, 참고본 기반 임시 마스코트, 검증 범위 |
+| [네 가지 디자인](docs/verification/HSF_DESIGN.md) · [v0.3.0 디자인과 검증](docs/verification/DOCK_DESIGN.md) | HSF 1.3.0 적용, 마스코트의 출처, 검증 범위 |
 | [UI/UX 개편](docs/ui/README.md) | 전후 캡처, 전 화면 감사, 상호작용 검사 |
 | [기능 감사](docs/verification/FUNCTIONAL_AUDIT.md) · [수정](docs/verification/REMEDIATION_REPORT.md) · [회귀](docs/verification/REGRESSION_REPORT.md) | 실제 Engine 기능 102개 감사, 결함 36건 수정 기록 |
 | [Security & Trust](docs/SECURITY_AND_TRUST.md) · [보안 검증 상세 보고서](docs/SECURITY_ASSURANCE_REPORT.md) | 10개 분야 보안 검사, 수정·재검사, 받아들인 위험과 미검증 항목 |
 | [교육 콘텐츠 검증](docs/CONTENT_VERIFICATION.md) · [레퍼런스 매핑](docs/REFERENCE_MAPPING.md) | 학습 콘텐츠·그림·애니메이션과 공식 문서 대응 |
 | [수업 피드백](docs/CLASSROOM_FEEDBACK.md) | 실제 강의에서 모으는 개선 요구와 향후 검토 대상 |
 | [프로젝트 상태](PROJECT_STATUS.md) · [변경 이력](CHANGELOG.md) | 구현 현황과 버전 기록 |
+
+## 라이선스
+
+코드와 글은 [Apache License 2.0](LICENSE)입니다. HackNyang 이름과 고양이 그림은 그 라이선스에 들어 있지 않습니다. 함께 든 부품과 설치할 때 받는 부품의 라이선스는 [NOTICE](NOTICE)에 있습니다.
 
 <div align="center">
   <sub>Product design by HackNyang · Docker 및 Docker 로고는 Docker, Inc.의 상표입니다. HackNyang DAC Dock은 Docker, Inc.와 제휴하지 않은 독립 프로젝트이며 독(Dock)은 HackNyang DAC의 마스코트입니다.</sub>

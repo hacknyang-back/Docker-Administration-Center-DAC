@@ -1,3 +1,0 @@
-/* Selected from HackNyang Admin Design System 1.0.0 (Apache-2.0). */
-.hn-kbd { font-family: var(--hn-font-mono); font-size: var(--hn-fs-2xs); color: var(--hn-text-2); background: var(--hn-bg-head); border: 1px solid var(--hn-line); border-radius: var(--hn-r-chip); padding: 1px 5px; }
-.hn-panel-head { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px; background: var(--hn-bg-head); border-bottom: 1px solid var(--hn-line); }

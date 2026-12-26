@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
-import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { chmodSync, lstatSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, dirname, relative, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { api, engineState, conn, refreshContext, apiPath, gone } from '../adapters/docker.ts';
 import { systemInfo, preflight, diagnostics, cpuPercent } from '../adapters/system.ts';
 import { run, sh } from '../lib/exec.ts';
-import { execute, wsPath, projectPath, dockerCli } from '../actions.ts';
+import { execute, wsPath, projectPath, planOf, projectName, dockerCli } from '../actions.ts';
+import { readRegular, textOf, writeInPlace } from '../lib/files.ts';
 import { createHash } from 'node:crypto';
 import { listJobs, getJob, cancelJob } from '../lib/jobs.ts';
 import { helperMode, helperState, checkPassword } from '../lib/privileged.ts';
@@ -13,8 +15,10 @@ import { db, getSetting, setSetting, WORKSPACE, DATA_DIR, ROOT } from '../lib/st
 import * as content from '../lib/content.ts';
 import { copies, copyTemplate, verifyTemplate } from '../lib/templates.ts';
 import { evalAll, httpCheck } from '../lib/verify.ts';
-import { ACTIONS, cancelInfo } from '../../../packages/actions/registry.ts';
+import { exposure } from '../lib/exposure.ts';
+import { ACTIONS, cancelInfo, setWorkspace } from '../../../packages/actions/registry.ts';
 
+setWorkspace(WORKSPACE, homedir());
 const PKGS = ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin', 'docker-ce-rootless-extras', 'docker.io'];
 
 let statusCache: { at: number; v: unknown } | null = null;
@@ -45,13 +49,13 @@ const CLI_READ: Record<string, string[]> = {
 
 /** State word of a systemd unit. systemctl exits non-zero for "inactive"/"disabled" but prints the word, so sh() would lose it; '' = could not ask. */
 const unit = async (verb: string, u: string) => (await run('systemctl', [verb, u], { timeoutMs: 8000 })).stdout.trim();
-const fileHash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
+const fileHash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
 export async function apiRoutes(app: FastifyInstance) {
   app.get('/status', async (req) => status((req.query as any).fresh === '1'));
   app.get('/system', async () => ({ ...(await systemInfo()), cpuPercent: cpuPercent() }));
   app.get('/system/cpu', async () => ({ cpu: cpuPercent(), load: (await import('node:os')).loadavg() }));
-  app.get('/meta', async () => ({ version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, dataDir: DATA_DIR, workspace: WORKSPACE, root: ROOT, node: process.version }));
+  app.get('/meta', async () => ({ version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version, dataDir: DATA_DIR, workspace: WORKSPACE, home: homedir(), root: ROOT, node: process.version }));
 
   // ── Installation Center
   app.get('/install/preflight', async () => preflight());
@@ -76,10 +80,11 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/install/convenience-script', async () => {
     const r = await run('curl', ['-fsSL', '--max-time', '15', 'https://get.docker.com']);
     if (r.code) throw Object.assign(new Error('get.docker.com 에 접근할 수 없습니다'), { statusCode: 502 });
-    const dir = join(WORKSPACE, '.dac'); mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'get-docker.sh'), r.stdout);
-    const dry = await run('sh', [join(dir, 'get-docker.sh'), '--dry-run'], { timeoutMs: 60000 });
-    return { script: r.stdout, dryRun: dry.stdout + dry.stderr, saved: join(dir, 'get-docker.sh') };
+    // run what was received, not a file that could be another one by then: a container with the workspace mounted could change it there
+    const dry = await run('sh', ['-s', '--', '--dry-run'], { input: r.stdout, timeoutMs: 60000 });
+    const saved = join(DATA_DIR, 'get-docker.sh');
+    writeFileSync(saved, r.stdout, { mode: 0o600 });
+    return { script: r.stdout, dryRun: dry.stdout + dry.stderr, saved };
   });
   app.post('/sudo/check', async (req) => ({ ok: await checkPassword((req.body as any)?.password ?? '') }));
   app.get('/helper', async () => ({ mode: await helperMode() }));
@@ -89,7 +94,9 @@ export async function apiRoutes(app: FastifyInstance) {
     if (!d.group.member) return reply.code(409).send({ error: 'not_member', message: 'docker 그룹 소속이 아닙니다.' });
     reply.send({ ok: true });
     setTimeout(() => {
-      const cmd = `sleep 1; cd ${JSON.stringify(ROOT)} && exec ${JSON.stringify(process.execPath)} apps/server/main.ts >> ${JSON.stringify(join(DATA_DIR, 'server.log'))} 2>&1`;
+      const word = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`; // a folder name with $( ) or ` is a name here too
+      const log = join(DATA_DIR, 'server.log'); try { chmodSync(log, 0o600); } catch { /* not there yet */ }
+      const cmd = `(umask 077; : >> ${word(log)}); sleep 1; cd ${word(ROOT)} && exec ${word(process.execPath)} apps/server/main.ts >> ${word(log)} 2>&1`;
       spawn('sg', ['docker', '-c', cmd], { detached: true, stdio: 'ignore' }).unref();
       process.exit(0);
     }, 300);
@@ -169,7 +176,7 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.get('/backups', async () => {
     const d = join(WORKSPACE, 'backups');
-    return existsSync(d) ? readdirSync(d).filter((f) => f.endsWith('.tar.gz')).map((f) => ({ file: f, size: statSync(join(d, f)).size, at: statSync(join(d, f)).mtimeMs })) : [];
+    return (existsSync(d) ? readdirSync(d) : []).filter((f) => f.endsWith('.tar.gz')).flatMap((f) => { const s = lstatSync(join(d, f), { throwIfNoEntry: false }); return s?.isFile() ? [{ file: f, size: s.size, at: s.mtimeMs }] : []; });
   });
   app.post('/http-check', async (req) => httpCheck((req.body as any).url));
   app.get('/ports/free', async (req) => {
@@ -202,10 +209,15 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.get('/registry/local', async (req) => {
     const port = +((req.query as any).port ?? 5000);
-    const cat = await httpCheck(`http://127.0.0.1:${port}/v2/_catalog`);
-    if (!cat.ok) return { up: false };
-    const repos: string[] = JSON.parse(cat.body).repositories ?? [];
-    const tags = await Promise.all(repos.map(async (r) => { const t = await httpCheck(`http://127.0.0.1:${port}/v2/${r}/tags/list`); try { return JSON.parse(t.body); } catch { return { name: r, tags: [] }; } }));
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw Object.assign(new Error('bad port'), { statusCode: 400 });
+    // whatever answers on that port: only an answer with the shape of a registry's is one
+    const ask = (path: string) => httpCheck(`http://127.0.0.1:${port}/v2/${path}`, 4000, 1_000_000), first = await ask('_catalog?n=200');
+    if (first.status === 401) return { up: true, login: true, repos: [] };
+    const parse = (r: { body: string }) => { try { return JSON.parse(r.body) ?? {}; } catch { return {}; } }, read = async (path: string) => parse(await ask(path));
+    const names = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string') : null);
+    const repos = names(parse(first).repositories)?.slice(0, 200);
+    if (!repos) return { up: false };
+    const tags = await Promise.all(repos.map(async (name) => ({ name, tags: names((await read(`${name.split('/').map(encodeURIComponent).join('/')}/tags/list`)).tags) ?? [] })));
     return { up: true, repos: tags };
   });
   app.get('/registry/auth', async () => {
@@ -216,18 +228,22 @@ export async function apiRoutes(app: FastifyInstance) {
   });
 
   // ── Workspace files (Dockerfile Studio / Compose Studio)
+  const notPlain = (p: string) => Object.assign(new Error(`${p}: 일반 파일이 아닙니다 (not an ordinary file)`), { statusCode: 400, code: 'special_file' });
   app.get('/files', async (req) => {
     const p = await projectPath(String((req.query as any).path ?? ''));
     if (!existsSync(p)) return { path: relative(WORKSPACE, p), exists: false, hash: null };
-    const st = statSync(p);
-    if (st.isDirectory()) {
-      const entries = readdirSync(p, { withFileTypes: true }).filter((e) => e.name !== '.dac-build-meta.json').map((e) => ({ name: e.name, dir: e.isDirectory(), size: e.isFile() ? statSync(join(p, e.name)).size : 0 }))
+    if (statSync(p).isDirectory()) {
+      const entries = readdirSync(p, { withFileTypes: true }).filter((e) => e.name !== '.dac-build-meta.json').map((e) => ({ name: e.name, dir: e.isDirectory(), size: e.isFile() ? lstatSync(join(p, e.name), { throwIfNoEntry: false })?.size ?? 0 : 0 }))
         .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
       return { path: relative(WORKSPACE, p), dir: true, entries, root: WORKSPACE };
     }
-    if (st.size > 1024 * 1024) return { path: relative(WORKSPACE, p), dir: false, tooLarge: true, size: st.size };
-    const content = readFileSync(p, 'utf8');
-    return { path: relative(WORKSPACE, p), dir: false, content, size: st.size, mtime: st.mtimeMs, hash: fileHash(content) };
+    const f = readRegular(p), path = relative(WORKSPACE, p);
+    if (f.kind === 'missing') return { path, exists: false, hash: null };
+    if (f.kind === 'special') throw notPlain(path);
+    if (f.kind === 'large') return { path, dir: false, tooLarge: true, size: f.size };
+    const content = textOf(f.data);
+    if (content === null) return { path, dir: false, binary: true, size: f.data.length };
+    return { path, dir: false, content, size: f.data.length, mtime: f.mtime, hash: fileHash(f.data) };
   });
   // Optimistic concurrency: `base` is the hash the editor loaded (null = file did not exist). If the file changed on disk
   // since (vi, git, another tab), reply 409 with the disk copy instead of silently overwriting it. `overwrite` = user chose to.
@@ -235,18 +251,36 @@ export async function apiRoutes(app: FastifyInstance) {
     const b = req.body as { path: string; content: string; base?: string | null; overwrite?: boolean };
     if (typeof b?.content !== 'string') throw Object.assign(new Error('content required'), { statusCode: 400 });
     const p = await projectPath(b.path);
-    const disk = existsSync(p) ? readFileSync(p, 'utf8') : null;
-    const cur = disk === null ? null : fileHash(disk);
+    const f = readRegular(p);
+    if (f.kind === 'special') throw notPlain(b.path);
+    const disk = f.kind === 'file' ? textOf(f.data) : null;
+    // the editor never had this file's text, so nothing typed there can be its next version
+    if (f.kind === 'large' || (f.kind === 'file' && disk === null)) return reply.code(415).send({ error: 'not_editable', message: f.kind === 'large' ? '1 MB보다 큰 파일은 DAC에서 저장하지 않습니다' : 'UTF-8 텍스트가 아닌 파일입니다. 저장하면 내용이 깨지므로 DAC에서 저장하지 않습니다' });
+    const cur = f.kind === 'file' ? fileHash(f.data) : null;
     if (!b.overwrite && (b.base ?? null) !== cur) return reply.code(409).send({ error: 'conflict', message: disk === null ? '파일이 삭제되었습니다' : '파일이 DAC 밖에서 변경되었습니다', hash: cur, content: disk });
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, b.content); // in place (same inode): a single-file bind mount keeps seeing the new content
+    writeInPlace(p, b.content); // same inode: a single-file bind mount keeps seeing the new content
     return { ok: true, path: relative(WORKSPACE, p), hash: fileHash(b.content) };
   });
   // Build context preview with .dockerignore applied (simplified glob matcher; docker is authoritative).
   app.get('/files/context', async (req) => {
-    const root = await projectPath(String((req.query as any).path ?? ''));
+    const q = req.query as Record<string, string>, root = await projectPath(String(q.path ?? ''));
     const { contextFiles } = await import('../lib/dockerignore.ts');
-    return contextFiles(root);
+    if (!existsSync(root)) throw Object.assign(new Error('folder not found'), { statusCode: 404 });
+    // Docker takes `<Dockerfile>.dockerignore` when there is one, and then not `.dockerignore`
+    for (const name of [`${q.file || 'Dockerfile'}.dockerignore`, '.dockerignore']) {
+      const p = await projectPath(resolve(root, name)), f = readRegular(p, 256 * 1024);
+      if (f.kind === 'missing') continue;
+      if (f.kind !== 'file') throw f.kind === 'special' ? notPlain(name) : Object.assign(new Error(`${name} is too large`), { statusCode: 400 });
+      return { ...contextFiles(root, f.data.toString('utf8')), ignoreFile: name };
+    }
+    return { ...contextFiles(root), ignoreFile: null };
+  });
+  // What `docker compose` would read here and how the project is called: the Studio shows this and passes it on, so nothing else runs.
+  app.get('/compose/plan', async (req) => {
+    const q = req.query as { dir?: string; file?: string | string[] };
+    const { dir, plan } = await planOf({ dir: q.dir ?? '', file: q.file });
+    return { ...plan, project: await projectName(dir, plan) };
   });
 
   // ── Templates
@@ -317,11 +351,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const cs = await api('GET', '/containers/json', { query: { all: 1 } });
     const ins = await Promise.all(cs.map((c: any) => api('GET', `/containers/${c.Id}/json`).catch(gone)));
     return ins.filter(Boolean).map((i: any) => ({
-      name: i.Name.slice(1), running: i.State.Running, user: i.Config.User || 'root', privileged: i.HostConfig.Privileged,
-      capAdd: i.HostConfig.CapAdd ?? [], readOnly: i.HostConfig.ReadonlyRootfs, network: i.HostConfig.NetworkMode, pid: i.HostConfig.PidMode,
-      socketMount: (i.Mounts ?? []).some((m: any) => /docker\.sock$/.test(m.Source)),
-      publicPorts: Object.entries(i.HostConfig.PortBindings ?? {}).flatMap(([k, bs]: any) => (bs ?? []).filter((b: any) => !b.HostIp || b.HostIp === '0.0.0.0' || b.HostIp === '::').map((b: any) => `${b.HostPort}→${k}`)),
-      noNewPriv: (i.HostConfig.SecurityOpt ?? []).some((s: string) => s.startsWith('no-new-privileges')),
+      ...exposure(i, conn().socketPath),
       logSize: i.LogPath ? (() => { try { return statSync(i.LogPath).size; } catch { return null; } })() : null,
     }));
   });
@@ -334,7 +364,10 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/settings', async () => { const helperInfo = await helperState(); return { lang: getSetting('lang', 'ko'), theme: getSetting('theme', 'system'), port: getSetting('port', 8002), host: process.env.DAC_HOST || '127.0.0.1', workspace: WORKSPACE, helper: helperInfo.mode, helperInfo }; });
   app.put('/settings', async (req) => {
     const b = req.body as Record<string, unknown>;
-    for (const k of ['lang', 'theme', 'port']) if (k in b) setSetting(k, b[k]); // not 'host': see main.ts
+    // a value DAC cannot start with (a port that is none) would lock its owner out until the data base is edited
+    const ok: Record<string, (v: any) => boolean> = { lang: (v) => ['ko', 'en'].includes(v), theme: (v) => ['system', 'light', 'dark'].includes(v), port: (v) => Number.isInteger(v) && v >= 1024 && v <= 65535 }; // not 'host': see main.ts
+    for (const k of Object.keys(ok)) if (k in b && !ok[k](b[k])) throw Object.assign(new Error(`bad ${k}`), { statusCode: 400 });
+    for (const k of Object.keys(ok)) if (k in b) setSetting(k, b[k]);
     return { ok: true };
   });
   // ── Security & Trust (read-only record; scanners are never run from the web)

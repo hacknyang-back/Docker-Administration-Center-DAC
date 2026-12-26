@@ -2,6 +2,53 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) · 버전: SemVer
 
+## [0.4.0] - 2026-12-26
+
+보안 점검, 네 가지 디자인, 새 마스코트입니다. 약점마다 어떻게 찾고 고쳤는지는 [고친 약점으로 배우기](docs/SECURITY_LESSONS.md), 실행한 검사는 [TEST_REPORT §19~§21](docs/TEST_REPORT.md)에 있습니다. Ubuntu 22.04 가상 머신과 실제 sudo로도 확인했습니다. Firefox와 레지스트리 로그인은 확인하지 않았습니다([남은 확인](docs/TO_VERIFY.md)).
+
+### 업데이트할 때 알아 둘 것
+- **비밀번호 없는 helper를 설치했다면 `sudo ./privileged/setup-helper.sh`를 다시 실행하세요.** helper가 바뀌었고, 다시 설치하기 전에는 관리자 작업에 비밀번호를 묻습니다.
+- **Compose는 화면에 보이는 파일만 실행합니다.** `.env`의 `COMPOSE_FILE`에 인터넷 주소나 작업 폴더 밖의 파일을 적었거나, 폴더에 Compose 파일이 없어 윗 폴더의 것을 쓰던 프로젝트는 이유를 말하고 실행하지 않습니다. 터미널의 `docker compose`는 그대로입니다.
+- 1 MB보다 큰 Compose 파일과 Dockerfile은 실행하지 않습니다. UTF-8이 아닌 파일은 편집기에서 저장하지 않습니다.
+- 로그아웃하면 열어 둔 터미널에서 실행 중이던 프로그램도 멈춥니다. 탭을 닫으면 입력을 기다리던 셸이 끝납니다.
+- Docker 데이터 삭제는 Engine이 켜져 있으면 실행하지 않습니다.
+- 비밀번호 방식의 관리자 작업은 DAC 폴더와 그 위의 폴더를 다른 계정이 바꿀 수 있으면 실행하지 않고, 어느 폴더인지 알려 줍니다. 자기 홈에 설치했다면 달라지지 않습니다.
+- 처음 켜면 디자인은 지금까지와 가장 가까운 **클래식**입니다. 밝기, 언어, 접어 둔 메뉴는 그대로 이어집니다. 데이터베이스와 접속 토큰은 바뀌지 않습니다.
+
+### Added
+- **HackNyang Shared Foundation 1.3.0의 네 가지 디자인**: 클래식, Ember, 아레나, 한 화면. 각각 라이트·다크가 있고 상단의 디자인 버튼이나 설정에서 고릅니다. 메뉴 22개와 주소, Ctrl+K는 그대로입니다. [적용 기록](docs/verification/HSF_DESIGN.md)
+- Compose 검사가 모든 네트워크에 열리는 포트, 호스트 시스템 폴더와 `docker.sock` 마운트, 호스트 네임스페이스, 강한 capability, 인터넷 주소의 `include`·`extends`를 경고합니다.
+- `npm run contrast`: 여덟 화면(디자인 넷 × 밝기 둘)의 글자 대비를 잽니다.
+- 라이선스를 정했습니다: [Apache License 2.0](LICENSE). 함께 든 부품의 라이선스는 [NOTICE](NOTICE)에 있습니다.
+- 개발용: 버전 태그를 올리기 전에 기록, 시험, 보안 점검이 있는지 묻는 발행 문(`memory/`, [HackNyang Dev Kit](https://github.com/hacknyang-back/HackNyang-Dev-Kit)). DAC가 실행하는 코드가 아닙니다.
+
+### Security
+- 작업 폴더의 FIFO·장치·큰 파일, `.dockerignore`의 별표, 긴 로그가 DAC를 멈출 수 있던 문제.
+- 이미지의 라벨이 시스템 폴더를 편집기에 열어 줄 수 있던 문제.
+- `.env`나 윗 폴더 때문에 화면에 보이는 것과 다른 Compose 파일이 실행될 수 있던 문제.
+- 컨테이너가 만든 링크를 구성도와 템플릿 복사가 따라가던 문제.
+- 빌드 인자의 비밀 값이 프로세스 목록, 작업 기록, 프로젝트 폴더에 남던 문제. 가리지 못하던 표기(`SMTP_PASS=`, `--password 값`, `redis://:값@`)도 가립니다.
+- 볼륨 백업을 다른 계정이 읽을 수 있던 문제.
+- 닫거나 로그아웃한 터미널의 셸이 컨테이너에 남던 문제.
+- root helper: `~/.docker` 대신 놓인 링크를 따라가던 문제, 켜져 있는 Engine의 데이터를 지우던 문제, `daemon.json`의 권한이 풀리던 문제, 다른 계정이 바꿀 수 있는 helper를 sudo로 실행하던 문제.
+
+### Changed
+- 마스코트 독을 홈페이지 카드의 그림으로 바꾸었습니다(메뉴, 안내, 접속 창, 정보, 브라우저 탭, 바탕 화면 아이콘). 책상에 앉은 모습과 하늘색 테두리까지 같습니다. [출처](docs/verification/DOCK_DESIGN.md)
+- 확인 창과 작업 기록의 명령에 빠져 있던 `sh -c`, 프로젝트 폴더, 백업 위치를 적습니다. 보이지 않는 문자는 풀어 씁니다.
+- 보안 점검표는 읽지 못한 값을 안전으로 쓰지 않고 `모름`으로 표시합니다.
+- DAC가 만드는 이미지의 라벨은 `com.hacknyang.dac.managed` 대신 `com.hacknyang.dac.built`입니다. 실습 정리는 터미널에서 직접 만든 컨테이너를 남기고 이름을 알려 줍니다.
+- `.dockerignore` 미리보기가 Docker의 규칙(`**/`, `!예외`, `<Dockerfile>.dockerignore`)을 따릅니다.
+- 여러 개를 고른 일괄 작업은 지금 보이는 행에만 적용합니다.
+
+### Fixed
+- UTF-8이 아닌 파일을 저장하면 내용이 깨지던 문제.
+- 이상한 값 하나로 화면 전체가 하얗게 되던 문제. 그 화면만 오류를 보여 주고 메뉴는 남습니다.
+- 붙여 넣은 `docker run`에서 모르는 옵션이 조용히 빠지던 문제. 옮기지 못한 옵션을 모두 보여 줍니다.
+- 잘못된 포트를 저장하면 DAC를 다시 켤 수 없던 문제.
+- `docker` 명령이 없는 PC에서 작업이 실패하는 바로 그 순간에 취소하면 멈춤 신호가 엉뚱한 곳(DAC 자신)으로 갈 수 있던 문제.
+- 문서의 내려받기·복제 주소가 옛 저장소 이름이던 것.
+- 새 Ubuntu 22.04 **서버**에서 설치가 멈추고 "node:sqlite가 없습니다"라고 잘못 알리던 문제. 지금의 LTS인 Node.js 26에는 `libatomic1`이 필요합니다. 설치 안내에 넣었고, 없으면 설치기가 무엇을 설치할지 말합니다.
+
 ## [0.3.3] - 2026-12-23
 
 > **보안·안정화 업데이트입니다. v0.3.2 이하 사용자는 v0.3.3으로 업데이트하세요.** v0.3.2에서 이미 토큰을 바꿨다면 다시 바꿀 필요는 없습니다. v0.3.1 이하에서 바로 올린다면 접속 토큰을 한 번 바꾸세요([방법](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정)).
@@ -217,6 +264,6 @@
 - 작업 로그 비밀 마스킹이 JSON 키 형태(`"token":"…"`)도 처리
 - 토큰 파일을 처음부터 0600으로 생성
 
-[0.3.1]: https://github.com/hacknyang-back/docker-administration-center/compare/v0.3.0...v0.3.1
-[0.2.1]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.1
-[0.2.0]: https://github.com/hacknyang-back/docker-administration-center/releases/tag/v0.2.0
+[0.3.1]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/compare/v0.3.0...v0.3.1
+[0.2.1]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.1
+[0.2.0]: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.2.0

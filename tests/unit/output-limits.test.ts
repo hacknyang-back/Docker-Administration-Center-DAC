@@ -150,6 +150,13 @@ describe('secrets in shortened output', () => {
   });
 });
 
+describe('a line made to be slow', () => {
+  it('thousands of overlapping secrets are cut in no time (it took minutes)', async () => {
+    const { clipRaw } = await import('../../apps/server/lib/mask.ts');
+    for (const unit of ['token=c@://a:b', 'password="', '://a:b@', '--token a ', 'pwd=pass=']) { const t = performance.now(); const s = clipRaw(unit.repeat(60_000)); expect(s.length, unit).toBeLessThan(LOG_MAX + 200_000); expect(performance.now() - t, unit).toBeLessThan(3000); }
+  });
+});
+
 describe('secrets that arrive in pieces', () => {
   it('a value over several lines, not yet complete when the output is shortened', async () => {
     await app.inject({ method: 'POST', url: '/api/actions/container.exec', payload: { args: { name: 'pem', cmd: 'x' } } });
@@ -206,7 +213,7 @@ describe('secrets that arrive in pieces', () => {
   });
   it('stdout, stderr and what DAC says itself stay in order', async () => {
     const { jobId } = (await app.inject({ method: 'POST', url: '/api/actions/compose.stop', payload: { args: { dir: 'p' } } })).json(); await until(() => row(jobId).status !== 'running');
-    expect(row(jobId).log).toMatch(/^one\ntwo\n(partoops\nial|oops\npartial)\nlast words/);
+    expect(row(jobId).log).toMatch(/^\[DAC\] -f \S+\/p\/compose\.yaml\none\ntwo\n(partoops\nial|oops\npartial)\nlast words/);
     expect(await shown(async (log) => { log('error without a newline', 'err'); log('\n━━ next step\n', 'dac'); log('fine\ntoken:\n'); log('\n━━ last step\n', 'dac'); log('password="\n'); log('the "end"\n', 'dac'); }))
       .toBe('error without a newline\n━━ next step\nfine\ntoken:\n\n━━ last step\npassword="••••••"\nthe "end"\n');
   });

@@ -135,7 +135,8 @@ try {
   const h2 = t.hints.find((h: any) => h.from.startsWith(`${P}-app`) && h.host === 'cache');
   check('evidence web→app:8000 from bind-mounted nginx.conf', h1?.port === '8000' && h1.via === 'file' && h1.where.endsWith('nginx.conf:1'));
   check('evidence app→cache:6379 from env key (value hidden)', h2?.port === '6379' && h2.via === 'env' && h2.where === 'CACHE_HOST' && !('text' in h2));
-  const http = await fetch(`http://${hostPort}/`).then((r) => r.text()).catch((e) => String(e));
+  let http = ''; // asked again until the app listens: on a slow computer nginx is up first and answers 502
+  await until(async () => (http = await fetch(`http://${hostPort}/`).then((r) => r.text()).catch((e) => String(e))) === 'cache ok', 60000);
   check('3-tier request actually flows (curl host → nginx → app → cache)', http === 'cache ok', http);
 
   const probe = (from: string, target: string, port: string) => api('POST', '/actions/network.test', { args: { network: `container:${from}`, kind: 'tcp', target, port } });

@@ -31,6 +31,27 @@ describe('mask', () => {
   });
 });
 
+describe('mask: more spellings (review of 2026-12-25)', () => {
+  it('short names, more keys, Basic, addresses without a user or with an access token, flags', () => {
+    expect(mask('SMTP_PASS=hunter2 DB_PWD=hunter2 SIGNING_KEY=hunter2 SESSION_KEY=hunter2 ENCRYPTION_KEY=hunter2')).not.toContain('hunter2');
+    expect(mask('Authorization: Basic dXNlcjpodW50ZXIy')).not.toContain('dXNl');
+    expect(mask('redis://:hunter2@cache:6379/0')).toBe('redis://:••••••@cache:6379/0');
+    expect(mask('git clone https://ghp_0123456789abcdefABCDEF@github.com/a/b')).not.toContain('ghp_0');
+    expect(mask('mysqladmin --password hunter2 ping')).toBe('mysqladmin --password •••••• ping'); expect(mask('mysqladmin --password "hun ter2" ping')).not.toContain('ter2');
+  });
+  it('what only looks alike stays readable', () => {
+    for (const s of ['TESTS_PASSED=12', 'BYPASS=1', 'COMPASS=north', 'PWD=/srv', 'docker login --password-stdin', 'http://example.com:8080/a@b', 'http://user@example.com/', 'KEYBOARD=us', 'Authorization: none']) expect(mask(s)).toBe(s);
+  });
+});
+
+describe('values DAC passed on', () => {
+  it('are hidden wherever a program prints them, also when they arrive in pieces', async () => {
+    const { hideValues } = await import('../../apps/server/lib/mask.ts'); let seen = ''; const h = hideValues(['hunter2-long', 'dev'], (s) => (seen += s));
+    for (const s of ['#6 RUN echo "dev-hun', 'ter2-lo', 'ng" | md5sum\n', 'hunter', ' is no secret\nhunt']) h.log(s, 'out');
+    expect(seen).toBe('#6 RUN echo "dev-••••••" | md5sum\nhunter is no secret\n'); h.end(); expect(seen).toMatch(/\nhunt$/); expect(h.text('failed: hunter2-long')).toBe('failed: ••••••');
+  });
+});
+
 describe('History of an action with secrets in its arguments', () => {
   it.each([['DB_PASSWORD', 'my secret pass'], ['DB_PASSWORD', 'abc,defgh'], ['DB_PASSWORD', 'a"bcdef'], ['DB_PASSWORD', "it's-hidden"], ['MYSQL_PWD', 'hunter2-long'], ['SSH_PASSPHRASE', 'line one\nline two']])('%s=%j leaves no part behind', async (key, value) => {
     const { execute } = await import('../../apps/server/actions.ts'); const { listJobs, getJob, cancelJob } = await import('../../apps/server/lib/jobs.ts');

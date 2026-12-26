@@ -52,7 +52,7 @@ for (const name of arg('browsers', 'chromium,firefox').split(',') as ('chromium'
   check('a page on another port receives no credential', seen.length >= 2 && got.length === 0, got.length ? `${got.length} secret(s) received; opens DAC: ${(await Promise.all(got.map(replay))).some(Boolean)}` : seen.length);
   check('… cannot read the key, the API or a WebSocket', (await lab.evaluate(() => localStorage.getItem('dac.session'))) === null && (await lab.title()) === '', await lab.title()); await lab.close();
 
-  const t2 = await c.newPage(); await t2.goto(`${base}/#/containers/dac-web`); check('another tab is signed in', await until(async () => (await t2.locator('.main h1').count()) > 0 && !await out(t2)));
+  const t2 = await c.newPage(); await t2.goto(`${base}/#/containers/dac-web`); check('another tab is signed in', await until(async () => (await t2.locator('.hn-main h1').count()) > 0 && !await out(t2)));
   const ws = t2.waitForEvent('websocket', { timeout: 8000 }).then((w) => w.waitForEvent('framereceived', { timeout: 8000 })).then(() => true, () => false);
   await t2.goto(`${base}/#/containers/dac-web/logs`); check('live logs (WebSocket) work', await ws);
   dac.kill(); await until(() => dac.exitCode !== null || dac.signalCode); dac = await start(); await p.reload(); check('still signed in after a DAC restart', await until(async () => (await p.locator('.hs-engine').count()) > 0) && !await out(p));

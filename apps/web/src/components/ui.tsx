@@ -3,9 +3,10 @@ import { Copy, Check, Info, AlertTriangle, XCircle, CheckCircle2, X, Download, S
 import { useT, t, tr, type I18nKey } from '../lib/i18n';
 import { go, useStatus, refreshStatus, learnPanel, engineUp, type Status } from '../lib/state';
 import { post } from '../lib/api';
+import { q } from '../../../../packages/actions/registry';
 
 export function DockMark({ className }: { className?: string }) {
-  return <img src="/dock-reference.png" width={168} height={135} alt="" className={className} />;
+  return <img src="/dock.png" width={144} height={144} alt="" className={className} />;
 }
 
 export function Cat({ mood = 'ok', className = 'cat' }: { mood?: 'ok' | 'happy' | 'sad' | 'think'; className?: string }) {
@@ -59,7 +60,7 @@ export function CopyBtn({ text, className = 'copy' }: { text: string; className?
 export function prettyCmd(cmd: string, width = 88) {
   return cmd.split('\n').map((line) => {
     if (line.length <= width) return line;
-    const parts = line.match(/(?:'[^']*'|"[^"]*"|\S)+/g) ?? [line];
+    const parts = line.match(/(?:\$'(?:\\.|[^'\\])*'|'[^']*'|"(?:\\.|[^"\\])*"|\\.|\S)+/g) ?? [line];
     const out: string[] = []; let cur = '';
     for (const p of parts) {
       const open = (cur.match(/\$\(/g) ?? []).length > (cur.match(/\)/g) ?? []).length;
@@ -209,7 +210,7 @@ function DockerGate({ s }: { s: Status }) {
     <Card><div className="empty"><Cat mood="sad" /><h3>{t('noPerm.title')}</h3>
       <p style={{ maxWidth: 620 }}>{t('noPerm.socket')}</p><p className="small mono">{s.detail}</p>
       <div className="row"><button className="btn" onClick={() => go('troubleshooting/socket-permission')}><ShieldAlert />{tr('원인 알아보기', 'Why this happens')}</button><button className="btn" onClick={() => refreshStatus(true)}>{t('c.refresh')}</button></div>
-      <Cmd cmd={`ls -l ${s.socketPath}   # 보통 srw-rw---- root docker\nid -nG`} />
+      <Cmd cmd={`ls -l ${q(s.socketPath)}   # 보통 srw-rw---- root docker\nid -nG`} />
     </div></Card>
   );
   if (s.engine === 'no-permission') return (

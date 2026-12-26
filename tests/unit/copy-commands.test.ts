@@ -3,7 +3,7 @@ import { it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { composeLogs, probeCmd, projectFolder } from '../../packages/actions/registry.ts';
 
-const words = (cmd: string) => execFileSync('sh', ['-c', `show() { for a in "$@"; do printf '%s\\0' "$a"; done; }\nshow ${cmd}`], { encoding: 'utf8', env: { HOME: '/h', PATH: process.env.PATH } }).split('\0').slice(0, -1);
+const words = (cmd: string) => execFileSync('bash', ['-c', `show() { for a in "$@"; do printf '%s\\0' "$a"; done; }\nshow ${cmd}`], { encoding: 'utf8', env: { HOME: '/h', PATH: process.env.PATH } }).split('\0').slice(0, -1);
 it.each(['/tmp;echo INJECTED #', '/tmp/$(echo INJECTED)', "/srv/it's here", '/a\necho INJECTED'])('label %j', (v) => {
   expect(words(projectFolder(v))).toEqual([v]);
   expect(words(composeLogs(v))[3]).toBe(v); expect(words(probeCmd('web', v, '80')).slice(-2)).toEqual([v, '80']);

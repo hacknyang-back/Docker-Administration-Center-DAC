@@ -10,10 +10,13 @@ import { ScenePlayer } from '../components/ScenePlayer';
 import { ProjectPicker } from './DockerfileStudio';
 import { leftOut } from '../../../../packages/actions/clip';
 import { parseBuildLog } from '../../../../packages/lint/buildlog';
+import { ACTIONS, projectFolder } from '../../../../packages/actions/registry';
+import { route as path_ } from '../lib/route';
 
 interface Rec { at: number; ms: number; tag: string; /** Missing: the log was too long to tell. */ steps?: number; cached?: number; size?: number; ok: boolean }
 const cachedOf = (r: Rec) => (r.steps === undefined ? '—' : `${r.cached}/${r.steps}`);
 const recKey = (dir: string) => 'dac.builds.' + dir;
+const readRecs = (dir: string): Rec[] => { try { const r = JSON.parse(localStorage.getItem(recKey(dir)) ?? '[]'); return Array.isArray(r) ? r.filter((x) => x && typeof x.ms === 'number') : []; } catch { return []; } };
 
 export default function Build({ route }: { route: { parts: string[] } }) {
   const dir = route.parts[1];
@@ -30,14 +33,14 @@ export default function Build({ route }: { route: { parts: string[] } }) {
 }
 
 function BuildRun({ dir }: { dir: string }) {
-  const [tag, setTag] = useState(`${dir.toLowerCase().replace(/[^a-z0-9._-]/g, '-')}:latest`);
+  const [tag, setTag] = useState(`${dir.toLowerCase().replace(/[^a-z0-9._-]/g, '-').replace(/^[._-]+|[._-]+$/g, '') || 'app'}:latest`);
   const [noCache, setNoCache] = useState(false);
   const [target, setTarget] = useState('');
   const [jobId, setJobId] = useState<string | null>(null);
   const [t0, setT0] = useState(0);
   const { log, end } = useJob(jobId);
   const steps = useMemo(() => parseBuildLog(log), [log]), cut = useMemo(() => leftOut(log) > 0, [log]);
-  const [recs, setRecs] = useState<Rec[]>(() => JSON.parse(localStorage.getItem(recKey(dir)) ?? '[]'));
+  const [recs, setRecs] = useState<Rec[]>(() => readRecs(dir));
   const args = { dir, tag, noCache, target: target || undefined, lab: 'build' };
   useEffect(() => {
     if (!end || !jobId) return;
@@ -55,13 +58,13 @@ function BuildRun({ dir }: { dir: string }) {
   return (
     <div className="grid g-side">
       <div className="col" style={{ gap: 16, minWidth: 0 }}>
-        <Card title={<span className="row">빌드: <code>~/dac-workspace/{dir}</code></span>} extra={<button className="btn sm ghost" onClick={() => go('dockerfile/' + dir)}><FileCode2 />Dockerfile 편집</button>}>
+        <Card title={<span className="row">빌드: <code>{projectFolder(dir)}</code></span>} extra={<button className="btn sm ghost" onClick={() => go(path_('dockerfile', dir))}><FileCode2 />Dockerfile 편집</button>}>
           <div className="form-grid">
             <Field label="이미지 태그 (-t)"><input className="input mono" value={tag} onChange={(e) => setTag(e.target.value)} /></Field>
             <Field label="--target (멀티 스테이지, 선택)"><input className="input mono" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="build" /></Field>
             <label className="check"><input type="checkbox" checked={noCache} onChange={(e) => setNoCache(e.target.checked)} />--no-cache (캐시 무시)</label>
           </div>
-          <Cmd cmd={`cd ~/dac-workspace/${dir}\ndocker buildx build --load -t ${tag}${target ? ' --target ' + target : ''}${noCache ? ' --no-cache' : ''} --progress=plain .`} />
+          <Cmd cmd={ACTIONS['build.run'].cli(args)} />
           <div className="row">{running ? <button className="btn danger" onClick={() => post(`/jobs/${jobId}/cancel`)}><Square />취소</button> : <button className="btn primary" disabled={!tag} onClick={start}><Hammer />빌드</button>}
             {end && <Badge kind={end.status === 'success' ? 'ok' : 'err'}>{end.status === 'success' ? '성공' : '실패'}</Badge>}</div>
         </Card>
@@ -102,7 +105,7 @@ function CacheTab() {
       <Card title="빌드 캐시 사용량" extra={<RealBadge />}>
         <KV rows={[['항목', df ? bc.length : '—'], ['합계', df ? fmtBytes(total) : '—'], ['회수 가능', df ? fmtBytes(reclaim) : '—']]} />
         <div className="row mt"><button className="btn danger" onClick={() => runAction('builder.prune', {}).then(reload).catch(() => {})}><Trash2 />사용 안 하는 캐시 정리</button><button className="btn danger ghost" onClick={() => runAction('builder.prune', { all: true }).then(reload).catch(() => {})}>모두 정리 (--all)</button></div>
-        <Cmd cmd="docker buildx du\ndocker buildx prune -f" />
+        <Cmd cmd={'docker buildx du\ndocker buildx prune -f'} />
       </Card>
       <Card title="docker buildx du">{data ? <LogBox text={cliText(data) || '(캐시 없음)'} max={360} /> : <span className="small muted">불러오는 중…</span>}</Card>
     </div>

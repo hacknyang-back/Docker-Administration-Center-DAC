@@ -2,7 +2,7 @@
 // failure paths that were only code-reviewed before (DEF-13/26/27/29/32/33/35), run against a fake Engine and a fake sudo.
 // Real-Engine / real-root evidence: tests/e2e/security-check.ts, tests/e2e/helper-root-check.sh.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, renameSync, existsSync, lstatSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
@@ -24,6 +24,7 @@ beforeAll(async () => {
   mkdirSync(join(tmp, 'bin'), { recursive: true });
   mkdirSync(join(ws, 'proj'), { recursive: true });
   Object.assign(process.env, { DAC_DB: ':memory:', DAC_DATA_DIR: join(tmp, 'data'), DAC_WORKSPACE: ws, DAC_DOCKER_SOCK: sock, DOCKER_CONFIG: join(tmp, 'dockercfg'), PATH: `${join(tmp, 'bin')}:${process.env.PATH}` });
+  const { HELPER } = await import('../../apps/server/lib/privileged.ts'); copyFileSync(HELPER.local, join(tmp, 'helper.sh')); HELPER.local = join(tmp, 'helper.sh'); // the folder this checkout is in may belong to anyone: DAC refuses that
   server = http.createServer((req, res) => {
     let b = '';
     req.on('data', (d) => (b += d));
@@ -72,10 +73,16 @@ describe('input validation', () => {
   });
 
   it('a project label of the root or of a folder above the home folder opens nothing', async () => {
-    const was = LISTS['/containers/json']; const label = (d: string) => { LISTS['/containers/json'] = JSON.stringify([{ Labels: { 'com.docker.compose.project.working_dir': d } }]); };
+    const was = LISTS['/containers/json']; const label = (d: string, files?: string) => { LISTS['/containers/json'] = JSON.stringify([{ Labels: { 'com.docker.compose.project.working_dir': d, 'com.docker.compose.project.config_files': files } }]); };
     try {
       for (const d of ['/', '//', '/.', homedir(), `${homedir()}/`, dirname(homedir())]) { label(d); await expect(m.projectPath('/etc/passwd'), d).rejects.toMatchObject({ statusCode: 400 }); await expect(m.projectPath(join(homedir(), 'x')), d).rejects.toMatchObject({ statusCode: 400 }); }
-      label(join(tmp, 'secret')); expect(await m.projectPath(join(tmp, 'secret/compose.yaml'))).toBe(join(tmp, 'secret/compose.yaml')); // a real project elsewhere still opens
+      // /proc/self/root is another spelling of '/'; /etc is a folder an image's label may name, but no Compose project
+      for (const d of ['/proc/self/root', '/proc/self/root/etc', '/etc']) for (const f of [undefined, '/etc/passwd', `${d}/passwd`]) { label(d, f); await expect(m.projectPath('/etc/passwd'), `${d} ${f}`).rejects.toMatchObject({ statusCode: 400 }); }
+      const file = join(tmp, 'secret/compose.yaml'); label(join(tmp, 'secret'), file); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 }); // the file is not there
+      writeFileSync(file, 'hello: world\n'); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 });
+      writeFileSync(file, 'services:\n  web: { image: nginx }\n'); expect(await m.projectPath(file)).toBe(file); // a real project elsewhere still opens
+      label(join(tmp, 'secret'), join(ws, 'shop/compose.yaml')); expect(await m.projectPath(file)).toBe(file); // the file it was started with is gone or elsewhere, but this is a project
+      rmSync(file); await expect(m.projectPath(file)).rejects.toMatchObject({ statusCode: 400 }); // a Compose file of somewhere else proves nothing
     } finally { LISTS['/containers/json'] = was; }
   });
 
@@ -139,9 +146,9 @@ describe('failure paths that were code-reviewed only (functional audit PARTIAL),
     try {
       await expect(m.handlers['volume.backup']({ name: 'vol1' }, ctx() as any)).rejects.toThrow('backup failed (tar exited 2)');
       const cmds = calls.filter((c) => c.url === '/containers/create').map((c) => c.body.Cmd);
-      expect(cmds[0][0]).toBe('tar');
+      expect(cmds[0].slice(0, 2)).toEqual(['sh', '-c']); expect(cmds[0][2]).toMatch(/^umask 077; exec tar czf /); // readable by its owner from the first byte on
       expect(cmds[1].slice(0, 2)).toEqual(['rm', '-f']);
-      expect(cmds[1][2]).toBe(cmds[0][2]); // the very file tar was writing
+      expect(cmds[1][2]).toBe(cmds[0][3]); // the very file tar was writing
     } finally { fault = null; }
   });
 

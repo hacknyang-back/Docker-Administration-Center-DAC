@@ -14,7 +14,7 @@ const found = (p: string) => api('GET', p).then(() => true, (e) => gone(e) ?? fa
 const imgExists = (ref: string) => found(`/images/${encodeURIComponent(ref.includes(':') || ref.includes('@') ? ref : ref + ':latest')}/json`);
 const ctr = async (name: string) => { try { return await api('GET', `/containers/${encodeURIComponent(name)}/json`); } catch (e) { return gone(e); } };
 
-export async function httpCheck(url: string, timeoutMs = 4000) {
+export async function httpCheck(url: string, timeoutMs = 4000, max = 4000) {
   const u = URL.canParse(url) ? new URL(url) : null; // a refused URL is a bad request (400), not a server error
   if (!u || !['127.0.0.1', 'localhost'].includes(u.hostname)) throw Object.assign(new Error('only localhost URLs'), { statusCode: 400 });
   const t0 = Date.now();
@@ -22,7 +22,7 @@ export async function httpCheck(url: string, timeoutMs = 4000) {
     // not followed, like `curl -I` in the labs: a redirect could otherwise lead past the localhost-only check above
     const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
     let body = ''; const text = new TextDecoder();
-    for await (const d of r.body ?? []) { body += text.decode(d, { stream: true }); if (body.length >= 4000) { body = body.slice(0, 4000); break; } } // no further: a container's page may never end
+    for await (const d of r.body ?? []) { body += text.decode(d, { stream: true }); if (body.length >= max) { body = body.slice(0, max); break; } } // no further: a container's page may never end
     return { ok: true, status: r.status, ms: Date.now() - t0, body, headers: Object.fromEntries(r.headers) };
   } catch (e) { return { ok: false, status: 0, ms: Date.now() - t0, body: String((e as Error).cause ?? e), headers: {} }; }
 }

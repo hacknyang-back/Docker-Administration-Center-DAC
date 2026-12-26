@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Download, Trash2, Tag, Upload, Play, ArrowLeft, Search, Layers } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi, get, fmtBytes, fmtAgo, shortId } from '../lib/api';
+import { useApi, get, fmtBytes, fmtAgo, shortId, cname } from '../lib/api';
 import { go } from '../lib/state';
 import { PageHead, Card, NeedDocker, Cmd, Badge, KV, Tabs, JsonView, Callout, Empty, RealBadge, Dialog, SearchBox, FilterChips, usePaged, ErrorState } from '../components/ui';
 import { t, tr, useT } from '../lib/i18n';
 import { runAction } from '../components/actions';
 import { ScenePlayer } from '../components/ScenePlayer';
 import { RunDialog } from './Containers';
+import { builtByDac } from '../../../../packages/actions/registry';
 
 export default function Images({ route }: { route: { parts: string[] } }) {
-  return <div className="page"><NeedDocker>{route.parts[1] ? <Detail ref_={decodeURIComponent(route.parts[1])} /> : <List />}</NeedDocker></div>;
+  return <div className="page"><NeedDocker>{route.parts[1] ? <Detail ref_={route.parts[1]} /> : <List />}</NeedDocker></div>;
 }
 
 type IFilter = 'all' | 'used' | 'unused' | 'dangling';
@@ -54,7 +55,7 @@ function List() {
                 {!data && [0, 1, 2].map((i) => <tr key={i}><td colSpan={6}><span className="skel" style={{ height: 16, width: `${70 - i * 12}%` }} /></td></tr>)}
                 {view.map((r) => (
                 <tr key={r.Id + r.tag}>
-                  <td className="cell-name"><a href={'#/images/' + encodeURIComponent(r.tag === '<none>:<none>' ? r.Id : r.tag)} className="mono"><b>{r.tag}</b></a>{r.tag === '<none>:<none>' && <> <Badge kind="warn">dangling</Badge></>}{r.Labels?.['com.hacknyang.dac.managed'] && <> <Badge>DAC</Badge></>}</td>
+                  <td className="cell-name"><a href={'#/images/' + encodeURIComponent(r.tag === '<none>:<none>' ? r.Id : r.tag)} className="mono"><b>{r.tag}</b></a>{r.tag === '<none>:<none>' && <> <Badge kind="warn">dangling</Badge></>}{builtByDac(r.Labels) && <> <Badge>DAC</Badge></>}</td>
                   <td className="mono small" data-label="ID">{shortId(r.Id)}</td><td className="nowrap num" data-label={tr('크기', 'Size')}>{fmtBytes(r.Size)}</td><td className="small muted nowrap" data-label={tr('생성', 'Created')}>{fmtAgo(r.Created * 1000)}</td>
                   <td data-label={tr('사용', 'Usage')}>{used.has(r.Id) ? <Badge kind="ok">{tr('사용 중', 'In use')}</Badge> : <span className="small muted">{cs ? tr('미사용', 'Unused') : '—'}</span>}</td>
                   <td className="actions"><button className="btn sm icon danger" aria-label={tr(`${r.tag} 삭제`, `Remove ${r.tag}`)} title={tr('삭제', 'Remove')} onClick={() => runAction('image.remove', { image: r.tag === '<none>:<none>' ? r.Id : r.tag }).then(reload).catch(() => {})}><Trash2 /></button></td>
@@ -132,7 +133,7 @@ function Detail({ ref_ }: { ref_: string }) {
           {tab === 'layers' && <Card title="레이어를 만든 Dockerfile 명령 (docker image history --no-trunc)" extra={<RealBadge />}>
             <div className="col" style={{ gap: 3 }}>
               {(hist ?? []).map((h, i) => {
-                const by = h.CreatedBy.replace(/^\/bin\/sh -c #\(nop\)\s*/, '').replace(/^\|\d+ .*? \/bin\/sh -c /, 'RUN ').replace(/^\/bin\/sh -c /, 'RUN ');
+                const by = (h.CreatedBy ?? '').replace(/^\/bin\/sh -c #\(nop\)\s*/, '').replace(/^\|\d+ .*? \/bin\/sh -c /, 'RUN ').replace(/^\/bin\/sh -c /, 'RUN ');
                 return <div key={i} className="row" style={{ flexWrap: 'nowrap', alignItems: 'stretch', gap: 10 }}>
                   <div style={{ width: 90, flex: 'none' }}><div style={{ height: 20, width: `${Math.max(4, (100 * h.Size) / maxL)}%`, background: h.Size ? 'var(--dac-primary)' : 'var(--surface-3)', borderRadius: 4 }} /></div>
                   <span className="small nowrap" style={{ width: 72, textAlign: 'right' }}>{fmtBytes(h.Size)}</span>
@@ -149,13 +150,13 @@ function Detail({ ref_ }: { ref_: string }) {
             ['Labels', <code className="small">{Object.entries(img.Config?.Labels ?? {}).map(([k, v]) => `${k}=${v}`).join('\n') || '—'}</code>], ['레이어 수', img.RootFS?.Layers?.length]]} /></Card>}
           {tab === 'index' && <Card title="이미지 인덱스 · 플랫폼별 매니페스트" extra={<Badge>[권장]</Badge>}>
             {!man ? <div className="muted">레지스트리에서 조회 중…</div> : man.code ? <Callout kind="info">{man.error || '로컬 전용 이미지이거나 레지스트리에 접근할 수 없습니다.'}</Callout> : <>
-              {man.raw?.manifests ? <table className="t"><thead><tr><th>플랫폼</th><th>digest</th><th>종류</th></tr></thead><tbody>{man.raw.manifests.map((m: any) => <tr key={m.digest}><td>{m.platform ? `${m.platform.os}/${m.platform.architecture}${m.platform.variant ? '/' + m.platform.variant : ''}` : '—'}</td><td className="mono small">{m.digest.slice(0, 23)}…</td><td className="small">{m.annotations?.['vnd.docker.reference.type'] === 'attestation-manifest' ? <Badge kind="info">attestation (SBOM/provenance)</Badge> : 'image'}</td></tr>)}</tbody></table> : <JsonView data={man.raw} max={300} />}
+              {Array.isArray(man.raw?.manifests) ? <table className="t"><thead><tr><th>플랫폼</th><th>digest</th><th>종류</th></tr></thead><tbody>{man.raw.manifests.filter(Boolean).map((m: any, i: number) => <tr key={i}><td>{m.platform ? `${m.platform.os}/${m.platform.architecture}${m.platform.variant ? '/' + m.platform.variant : ''}` : '—'}</td><td className="mono small">{m.digest ? `${String(m.digest).slice(0, 23)}…` : '—'}</td><td className="small">{m.annotations?.['vnd.docker.reference.type'] === 'attestation-manifest' ? <Badge kind="info">attestation (SBOM/provenance)</Badge> : 'image'}</td></tr>)}</tbody></table> : <JsonView data={man.raw} max={300} />}
               <Cmd cmd={man.cmd} /></>}
           </Card>}
           {tab === 'inspect' && <Card title="docker image inspect"><JsonView data={img} /></Card>}
         </div>
         <div className="col" style={{ gap: 16 }}>
-          <Card title="이 이미지를 쓰는 컨테이너">{users.length ? users.map((c) => <div key={c.Id}><a href={'#/containers/' + c.Names[0].slice(1)}>{c.Names[0].slice(1)}</a> <Badge>{c.State}</Badge></div>) : <span className="small muted">없음 — 삭제해도 컨테이너에 영향 없음</span>}</Card>
+          <Card title="이 이미지를 쓰는 컨테이너">{users.length ? users.map((c) => <div key={c.Id}><a href={'#/containers/' + encodeURIComponent(cname(c))}>{cname(c)}</a> <Badge>{c.State}</Badge></div>) : <span className="small muted">없음 — 삭제해도 컨테이너에 영향 없음</span>}</Card>
           <Card title="태그 · Push" icon={<Tag size={16} />}>
             <div className="row"><input className="input mono" placeholder="localhost:5000/myapp:1.0" value={target} onChange={(e) => setTarget(e.target.value)} /><button className="btn" disabled={!target} onClick={() => runAction('image.tag', { image: ref_, target }).catch(() => {})}>tag</button></div>
             <button className="btn mt" disabled={!target} onClick={() => runAction('image.push', { image: target }).catch(() => {})}><Upload />Push {target || '(태그 먼저)'}</button>

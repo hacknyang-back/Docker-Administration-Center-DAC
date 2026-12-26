@@ -6,7 +6,8 @@ import { go, toast, useStatus, engineUp } from '../lib/state';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, Field, Empty, Dialog, RealBadge } from '../components/ui';
 import { runAction, LogBox } from '../components/actions';
 import { Editor } from '../components/Editor';
-import { useFile, ConflictBar } from '../components/FileSync';
+import { useFile, BlockedFile, ConflictBar } from '../components/FileSync';
+import { route as path_ } from '../lib/route';
 
 const STARTER = 'FROM nginx:alpine\nCOPY index.html /usr/share/nginx/html/\nEXPOSE 80\n';
 
@@ -15,21 +16,21 @@ export function useProjects(file: string) {
   const { data, reload } = useApi<any>('/files?path=');
   const dirs = (data?.entries ?? []).filter((e: any) => e.dir && !['backups'].includes(e.name)).map((e: any) => e.name as string);
   const [has, setHas] = useState<Record<string, boolean>>({});
-  useEffect(() => { dirs.forEach((d: string) => get(`/files?path=${encodeURIComponent(d + '/' + file)}`).then((r) => setHas((h) => ({ ...h, [d]: r.exists !== false })))); }, [data]);
+  useEffect(() => { dirs.forEach((d: string) => get(`/files?path=${encodeURIComponent(d + '/' + file)}`).then((r) => setHas((h) => ({ ...h, [d]: r.exists !== false }))).catch(() => {})); }, [data]);
   return { dirs, has, reload, root: data?.root as string | undefined };
 }
 
-export function ProjectPicker({ page, dir, file, starter }: { page: string; dir?: string; file: string; starter: string }) {
+export function ProjectPicker({ page, dir, file, starter, onCreate }: { page: string; dir?: string; file: string; starter: string; /** The starter text has been used. */ onCreate?: () => void }) {
   const { dirs, has, reload, root } = useProjects(file);
   const [name, setName] = useState('');
   return (
     <Card title="프로젝트 폴더" icon={<FolderOpen size={16} />} extra={<code className="small muted">{root}</code>}>
       <div className="col" style={{ gap: 4 }}>
-        {dirs.map((d: string) => <a key={d} href={`#/${page}/${d}`} className={'easy-step' + (d === dir ? ' on' : '')}><FolderOpen size={15} /><span className="easy-t">{d}</span>{has[d] && <Badge>{file}</Badge>}</a>)}
+        {dirs.map((d: string) => <a key={d} href={`#/${path_(page, d)}`} className={'easy-step' + (d === dir ? ' on' : '')}><FolderOpen size={15} /><span className="easy-t">{d}</span>{has[d] === true && <Badge>{file}</Badge>}</a>)}
         {!dirs.length && <p className="small muted">아직 폴더가 없습니다. 아래에서 만들거나 프로젝트 템플릿을 복사하세요.</p>}
       </div>
       <div className="row mt"><input className="input mono" style={{ flex: 1 }} placeholder="new-project" value={name} onChange={(e) => setName(e.target.value.replace(/[^\w.-]/g, ''))} />
-        <button className="btn" disabled={!name} onClick={() => put('/files', { path: `${name}/${file}`, content: starter }).then(() => { reload(); go(`${page}/${name}`); setName(''); }).catch((e) => toast('err', e.status === 409 ? `${name}/${file} 이(가) 이미 있습니다` : e.message))}><Plus />만들기</button></div>
+        <button className="btn" disabled={!name} onClick={() => put('/files', { path: `${name}/${file}`, content: starter }).then(() => { onCreate?.(); reload(); go(path_(page, name)); setName(''); }).catch((e) => toast('err', e.status === 409 ? `${name}/${file} 이(가) 이미 있습니다` : e.message))}><Plus />만들기</button></div>
     </Card>
   );
 }
@@ -56,10 +57,11 @@ function Studio({ dir }: { dir: string }) {
   const [checkOut, setCheckOut] = useState<any>(null);
   const findings = useMemo(() => (text ? lintDockerfile(text) : []), [text]);
   const parsed = useMemo(() => (text ? parseDockerfile(text) : []), [text]);
-  const ruleText = (r: string) => checks?.find((c) => c.id === r)?.ko ?? r;
+  const ruleText = (r: string) => (r === 'TooManyFindings' ? '문제가 많아 처음 200개만 표시합니다' : null) ?? checks?.find((c) => c.id === r)?.ko ?? r;
   const cur = parsed.filter((p) => p.line <= line).pop();
   const curHelp = instr?.find((i) => i.id === cur?.cmd.toUpperCase());
   const save = async () => { try { await f.save(); toast('ok', `${path} 저장`); } catch (e) { toast('err', (e as Error).message); throw e; } };
+  if (f.blocked) return <><button className="btn ghost sm mb" onClick={() => go('dockerfile')}><FolderOpen />{dir}</button><BlockedFile f={f} name={path} /></>;
   if (text === null) return <div className="muted">불러오는 중…</div>;
   return (
     <div className="grid g-side">
@@ -68,12 +70,12 @@ function Studio({ dir }: { dir: string }) {
           <button className="btn ghost sm" onClick={() => go('dockerfile')}><FolderOpen />{dir}</button><code className="small muted">{dir.startsWith('/') ? path : `~/dac-workspace/${path}`}</code>{dirty && <Badge kind="warn">저장 안 됨</Badge>}
           <span className="spacer" />
           <button className="btn" onClick={() => save().catch(() => {})} disabled={!dirty}><Save />저장</button>
-          <button className="btn primary" disabled={!engineUp(s)} title={!engineUp(s) ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) await save(); go(`build/${encodeURIComponent(dir)}`); }}><Hammer />빌드하러 가기</button>
+          <button className="btn primary" disabled={!engineUp(s)} title={!engineUp(s) ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) await save(); go(path_('build', dir)); }}><Hammer />빌드하러 가기</button>
         </div>
         <ConflictBar f={f} name="Dockerfile" />
         <Editor value={text} onChange={setText} lang="dockerfile" onCursor={setLine} ariaLabel="Dockerfile 편집기"
           diags={findings.map((f) => ({ line: f.line, msg: `${f.rule}: ${ruleText(f.rule)}${f.msg ? ` (${f.msg})` : ''}` }))} />
-        <div className="row small muted">{parsed.length}개 지시사항 · RUN·COPY·ADD {parsed.filter((p) => ['RUN', 'COPY', 'ADD'].includes(p.cmd.toUpperCase())).length}개 · 스테이지 {Math.max(1, ...parsed.map((p) => p.stage + 1))}개 · 검사 {findings.length ? <Badge kind="warn">{findings.length}건</Badge> : <Badge kind="ok">문제 없음</Badge>}</div>
+        <div className="row small muted">{parsed.length}개 지시사항 · RUN·COPY·ADD {parsed.filter((p) => ['RUN', 'COPY', 'ADD'].includes(p.cmd.toUpperCase())).length}개 · 스테이지 {Math.max(1, (parsed.at(-1)?.stage ?? 0) + 1)}개 · 검사 {findings.length ? <Badge kind="warn">{findings.length}건</Badge> : <Badge kind="ok">문제 없음</Badge>}</div>
       </div>
       <div className="col" style={{ gap: 12, minWidth: 0 }}>
         <Tabs tabs={[['help', '지시사항'], ['check', `검사 ${findings.length || ''}`], ['visual', '비주얼 빌더'], ['layers', '레이어'], ['context', '컨텍스트']]} value={tab} onChange={setTab} />
@@ -101,10 +103,11 @@ function Studio({ dir }: { dir: string }) {
 }
 
 function ContextPreview({ dir }: { dir: string }) {
-  const { data } = useApi<any>(`/files/context?path=${encodeURIComponent(dir)}`);
-  if (!data) return <Card title="빌드 컨텍스트">불러오는 중…</Card>;
+  const { data, error } = useApi<any>(`/files/context?path=${encodeURIComponent(dir)}`);
+  if (!data) return <Card title="빌드 컨텍스트">{error ? `읽지 못했습니다: ${error.message}` : '불러오는 중…'}</Card>;
   return (
-    <Card title="빌드 컨텍스트 (.dockerignore 적용)" extra={<span className="small">{data.included?.length ?? 0}개 · {fmtBytes(data.includedBytes)}</span>}>
+    <Card title={data.ignoreFile === undefined ? '빌드 컨텍스트 (.dockerignore 적용)' : data.ignoreFile ? `빌드 컨텍스트 (${data.ignoreFile} 적용)` : '빌드 컨텍스트 (제외 규칙 파일 없음)'} extra={<span className="small">{data.included?.length ?? 0}개{data.truncated ? ' 이상' : ''} · {fmtBytes(data.includedBytes)}{data.truncated ? ' 이상' : ''}</span>}>
+      {data.truncated && <Callout kind="warn">파일이 너무 많아 일부만 확인했습니다. 목록과 크기는 전체가 아닙니다.</Callout>}
       <p className="small muted">docker build 가 BuildKit에 보내는 파일입니다. 제외된 파일(<s>취소선</s>)은 COPY 할 수 없습니다.</p>
       <div className="log" style={{ maxHeight: 340 }}>{[...(data.included ?? []).map((f: any) => `  ${f.path}  (${fmtBytes(f.size)})`), ...(data.excluded ?? []).map((f: any) => `✕ ${f.path}`)].join('\n') || '(비어 있음)'}</div>
       <p className="small muted">미리보기는 단순화한 규칙입니다(! 예외 일부 지원). 최종 판단은 Docker가 합니다.</p>

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShieldCheck, Save, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Save, Trash2, CheckCircle2, AlertTriangle, CircleHelp } from 'lucide-react';
 import { lineDiff } from '../../../../packages/lint/diff';
-import { useApi, post, cliText, fmtBytes } from '../lib/api';
+import { useApi, post, cliText, fmtBytes, cname } from '../lib/api';
 import { useStatus } from '../lib/state';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, KV, RealBadge, NeedDocker, Field, ErrorState } from '../components/ui';
 import { Editor } from '../components/Editor';
 import { runAction } from '../components/actions';
-import { ACTIONS } from '../../../../packages/actions/registry';
+import { ACTIONS, LABEL } from '../../../../packages/actions/registry';
+import { CHECKS } from '../lib/securityChecks';
 
 type Tab = 'daemon' | 'logging' | 'security' | 'firewall' | 'context' | 'prune';
 
@@ -29,7 +30,7 @@ export default function Engine() {
 }
 
 // ── daemon.json
-const parse = (t: string) => { try { return JSON.parse(t); } catch { return null; } };
+const parse = (t: string) => { try { const v = JSON.parse(t); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } }; // dockerd takes an object only
 
 function Daemon() {
   const s = useStatus();
@@ -49,7 +50,7 @@ function Daemon() {
     <div className="grid g-side">
       <div className="col" style={{ gap: 16, minWidth: 0 }}>
         <Card title="/etc/docker/daemon.json" extra={cur && (cur.exists ? <Badge>파일 있음</Badge> : <Badge kind="info">파일 없음 · 기본값 사용 중</Badge>)}>
-          <Editor value={text} onChange={(v) => { setText(v); setVal(null); }} lang="yaml" height={280} ariaLabel="daemon.json" diags={j ? [] : [{ line: 1, msg: 'JSON 문법 오류', severity: 'error' }]} />
+          <Editor value={text} onChange={(v) => { setText(v); setVal(null); }} lang="yaml" height={280} ariaLabel="daemon.json" diags={j ? [] : [{ line: 1, msg: 'JSON 문법 오류이거나 { … } 형식이 아닙니다', severity: 'error' }]} />
           <div className="row mt">
             <Badge kind={j ? 'ok' : 'err'}>{j ? 'JSON OK' : 'JSON 오류'}</Badge>
             <span className="spacer" />
@@ -108,17 +109,6 @@ function Logging() {
 }
 
 // ── Security
-const CHECKS: [string, (c: any) => boolean, string][] = [
-  ['root 사용자로 실행', (c) => c.user === 'root' || c.user === '0', 'USER 지시어로 일반 사용자 지정'],
-  ['--privileged', (c) => c.privileged, '호스트 장치 전체 접근 — 꼭 필요한 capability만 --cap-add'],
-  ['capability 추가', (c) => c.capAdd.length > 0, '추가한 권한이 정말 필요한지 확인'],
-  ['docker.sock 마운트', (c) => c.socketMount, '컨테이너가 호스트 root 권한을 얻을 수 있음'],
-  ['호스트 네트워크/PID', (c) => c.network === 'host' || c.pid === 'host', '격리가 해제됨'],
-  ['쓰기 가능한 루트 FS', (c) => !c.readOnly, '--read-only + 필요한 경로만 tmpfs/볼륨'],
-  ['0.0.0.0 포트 게시', (c) => c.publicPorts.length > 0, '127.0.0.1:포트 로 바인딩 (ufw를 우회함)'],
-  ['no-new-privileges 없음', (c) => !c.noNewPriv, '--security-opt no-new-privileges'],
-];
-
 function Security() {
   const { data, error, reload } = useApi<any[]>('/engine/security', 15000);
   const { data: info } = useApi<any>('/docker/info');
@@ -128,7 +118,7 @@ function Security() {
       <Card title="컨테이너 보안 점검표" extra={<RealBadge />}>
         {!data && error && <ErrorState error={error} onRetry={reload} />}
         <div className="table-wrap"><table className="t"><thead><tr><th>컨테이너</th>{CHECKS.map(([k]) => <th key={k} className="small" style={{ minWidth: 70 }}>{k}</th>)}</tr></thead><tbody>
-          {(data ?? []).map((c) => <tr key={c.name}><td><b>{c.name}</b>{!c.running && <div className="small muted">중지됨</div>}</td>{CHECKS.map(([k, f]) => <td key={k} title={k}>{f(c) ? <AlertTriangle size={16} className="warn-c" aria-label="주의" /> : <CheckCircle2 size={16} className="ok-c" aria-label="양호" />}</td>)}</tr>)}
+          {(data ?? []).map((c) => <tr key={c.name}><td><b>{c.name}</b>{!c.running && <div className="small muted">중지됨</div>}</td>{CHECKS.map(([k, f, , what]) => { const bad = f(c); return <td key={k} title={bad && what ? `${k}: ${what(c)}` : k}>{bad ? <AlertTriangle size={16} className="warn-c" aria-label="주의" /> : bad === false ? <CheckCircle2 size={16} className="ok-c" aria-label="양호" /> : <CircleHelp size={16} className="muted" aria-label="확인하지 못함" />}{bad && what && <div className="small mono ellipsis" style={{ maxWidth: 110 }}>{what(c)}</div>}</td>; })}</tr>)}
         </tbody></table></div>
         <ul className="small mt">{CHECKS.map(([k, , fix]) => <li key={k}><b>{k}</b> → {fix}</li>)}</ul>
       </Card>
@@ -195,11 +185,13 @@ function Prune() {
   const { data: df, error, reload } = useApi<any>('/docker/system/df');
   const { data: nets } = useApi<any[]>('/docker/networks');
   const labF = encodeURIComponent(JSON.stringify({ label: ['com.hacknyang.dac.managed=true'] }));
-  const { data: lab } = useApi<any[]>('/docker/containers/json?all=1&filters=' + labF);
-  const { data: labNets } = useApi<any[]>('/docker/networks?filters=' + labF);
+  const { data: lab, reload: reloadLab } = useApi<any[]>('/docker/containers/json?all=1&filters=' + labF);
+  const [kept, setKept] = useState<string[]>([]);
+  const { data: labNets, reload: reloadLabNets } = useApi<any[]>('/docker/networks?filters=' + labF);
   const [all, setAll] = useState(false);
   if (!df || !nets) return error ? <ErrorState error={error} onRetry={reload} /> : <div className="card" style={{ padding: 16 }}><span className="skel" style={{ height: 22 }} /></div>;
   // same sets the Engine removes: prune skips paused containers and any image a container still uses
+  const fromImage = new Set((df.Images ?? []).filter((i: any) => i.Labels?.[`${LABEL}.managed`]).map((i: any) => i.Id)); // these images may be where a container's label comes from
   const stopped = (df.Containers ?? []).filter((c: any) => ['exited', 'created', 'dead'].includes(c.State));
   const imgs = (df.Images ?? []).filter((i: any) => i.Containers === 0 && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
   const vols = (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount && (all || /^[0-9a-f]{64}$/.test(v.Name)));
@@ -228,7 +220,9 @@ function Prune() {
         <Card title="실습 자원만 정리" icon={<ShieldCheck size={16} />}>
           <p className="small">DAC 실습이 만든 자원(라벨 <code>com.hacknyang.dac.managed=true</code>)만 지웁니다. 내 다른 컨테이너는 건드리지 않습니다.</p>
           <Field label="대상"><span className="small" data-testid="lab-targets">컨테이너 {lab?.length ?? '—'}개 (익명 볼륨 포함) · 네트워크 {labNets?.length ?? '—'}개</span></Field>
-          <button className="btn primary" disabled={!lab?.length && !labNets?.length} onClick={() => runAction('lab.cleanup', {}).catch(() => {}).then(reload)}><Trash2 />실습 자원 정리</button>
+          {!!lab?.length && <ul className="small mono" style={{ maxHeight: 180, overflowY: 'auto', overflowWrap: 'anywhere' }}>{lab.map((c) => <li key={c.Id}>{cname(c)}{fromImage.has(c.ImageID) && <span className="muted"> — 라벨이 이미지에서만 왔다면 남깁니다</span>}</li>)}</ul>}
+          <button className="btn primary" disabled={!lab?.length && !labNets?.length} onClick={() => runAction('lab.cleanup', {}).then((r: any) => setKept(Array.isArray(r?.kept) ? r.kept : [])).catch(() => {}).then(() => { reload(); reloadLab(); reloadLabNets(); })}><Trash2 />실습 자원 정리</button>
+          {kept.length > 0 && <Callout kind="info" title="남긴 컨테이너"><code>{kept.join(', ')}</code> — 라벨이 이미지에서 온 것이라 DAC 실습 컨테이너가 아닙니다.</Callout>}
           <Cmd cmd={ACTIONS['lab.cleanup'].cli({})} />
         </Card>
         <Card title="한 번에"><Cmd cmd={`docker system prune${all ? ' -a --volumes' : ''}`} /><p className="small muted">system prune 은 위 항목을 한꺼번에 지웁니다. 무엇이 지워질지 왼쪽 표로 먼저 확인하는 습관을 들이세요.</p></Card>

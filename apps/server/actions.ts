@@ -1,12 +1,15 @@
 // Action handlers: Registry ID → real Engine API / CLI execution. Every call is recorded as a job.
-import { mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, existsSync, readFileSync, realpathSync, lstatSync, readlinkSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join, resolve, relative, isAbsolute, dirname, basename } from 'node:path';
 import os from 'node:os';
 import { ACTIONS, cancelInfo, INSTALL_STEPS, LABEL, labelsOf as labels, type A } from '../../packages/actions/registry.ts';
-import { api, streamJson, open, drain, demux, DockerError, conn } from './adapters/docker.ts';
+import { api, streamJson, open, drain, demux, DockerError, conn, gone } from './adapters/docker.ts';
 import { run, jobSignal } from './lib/exec.ts';
 import { startJob, getJob, redact, type JobCtx } from './lib/jobs.ts';
-import { clipRaw, growRaw } from './lib/mask.ts';
+import { clipRaw, growRaw, hideValues, secretName } from './lib/mask.ts';
+import { readRegular } from './lib/files.ts';
+import { composePlan, holdsCompose, type Plan } from './lib/composePlan.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
 
@@ -43,17 +46,23 @@ export async function projectPath(p: string) {
   if (inside(WORKSPACE)) return abs;
   const cs: any[] = await api('GET', '/containers/json', { query: { all: 1 } });
   // a label of '/' (also spelled '//' or '/.'), of the home dir or of a folder above it would expose everything: require a real project folder
-  if (cs.some((c) => { const d = c.Labels?.['com.docker.compose.project.working_dir']; return d && relative(resolve(d), os.homedir()).split('/')[0] === '..' && inside(d); })) return abs;
+  // (compared where links lead: `/proc/self/root` is '/' too), with a Compose file in it, since an image may bring any label
+  if (cs.some((c) => {
+    const d = c.Labels?.['com.docker.compose.project.working_dir'];
+    return d && isAbsolute(d) && relative(real(resolve(d)), real(os.homedir())).split('/')[0] === '..' && inside(d)
+      && holdsCompose(d, String(c.Labels['com.docker.compose.project.config_files'] ?? '').split(',').map((f) => resolve(d, f)).filter((f) => within(d, f)));
+  })) return abs;
   throw bad('path is outside the workspace and every known Compose project');
 }
 
 /** A build context or Dockerfile named by the caller: only inside the project folder, no URL and no '-' (stdin). */
+const buildFile = (path: string) => { const r = readRegular(path); if (r.kind === 'special') throw bad('the Dockerfile is not an ordinary file'); if (r.kind === 'large') throw bad('the Dockerfile is larger than 1 MB, so DAC cannot show it and does not build it'); };
 const inProject = (dir: string, p?: string) => { if (p && (p.startsWith('-') || /^\w+:/.test(p) || !within(dir, resolve(dir, p)))) throw bad(`must be inside the project folder: ${p}`); };
 
 /** An existing project folder (a missing cwd would otherwise surface as a misleading "spawn docker ENOENT"). */
 async function projectDir(p: string) {
   const d = await projectPath(p);
-  if (!existsSync(d)) throw bad(`folder not found: ${p || '.'}`);
+  if (!existsSync(d)) throw Object.assign(bad(`folder not found: ${p || '.'}`), { code: 'no_folder' });
   return d;
 }
 
@@ -147,9 +156,18 @@ export async function pull(image: string, ctx?: JobCtx, platform?: string) {
   ctx?.step({ id: 'layers', status: 'success', title: JSON.stringify(layers) });
 }
 
+/** Written on a container that DAC itself starts for a lab from an image that has DAC's lab label already, with a value no image can know: labels of an image
+ *  are inherited by its containers. Any other lab container is told by its own label, and is exactly what the command shown makes. */
+const RUN = `${LABEL}.run`;
+
 export async function runContainer(a: A, ctx?: JobCtx) {
   need(a, 'image');
   const body = createBody(a);
+  const mark = async () => {
+    if (!a.lab || (await api('GET', `/images/${enc(a.image)}/json`).catch(gone))?.Config?.Labels?.[`${LABEL}.managed`] !== 'true') return;
+    body.Labels = { ...body.Labels, [RUN]: randomUUID() }; ctx?.log(`[DAC] --label ${RUN}=${body.Labels[RUN]}\n`);
+  };
+  await mark();
   const fg = a.detach === false; // `docker run` without -d: wait, show the output, return its exit code
   if (fg) body.HostConfig.AutoRemove = false; // --rm is done below, after the output is read (it would vanish with the container)
   let c;
@@ -157,7 +175,7 @@ export async function runContainer(a: A, ctx?: JobCtx) {
   catch (e) {
     if ((e as DockerError).status !== 404 || !/No such image/i.test((e as Error).message)) throw e;
     ctx?.log(`Unable to find image '${a.image}' locally → pull\n`);
-    await pull(a.image, ctx, a.platform);
+    await pull(a.image, ctx, a.platform); await mark();
     c = await api('POST', '/containers/create', { query: { name: a.name }, body });
   }
   (c.Warnings as string[] | undefined)?.forEach((w) => ctx?.log(`WARNING: ${w}\n`)); // e.g. ports ignored with --network host, as the CLI prints
@@ -202,31 +220,32 @@ export async function oneShot(image: string, cmd: string[], host: A = {}, timeou
 }
 
 /** docker CLI with argv array; streams into the job log. */
-export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean; timeoutMs?: number } = {}) {
+export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean; timeoutMs?: number; env?: Record<string, string> } = {}) {
   // pin the CLI to the Engine the API calls use: a tcp/ssh context would otherwise send compose/build to another Engine
-  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: ctx?.log, signal: ctx?.signal, env: { DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
+  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: ctx?.log, signal: ctx?.signal, env: { ...o.env, DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
   if (r.code !== 0 && ctx?.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'cancelled', exitCode: r.code });
   if (r.code !== 0 && !o.allowFail) throw Object.assign(new Error((r.stderr || r.stdout).trim().split('\n').slice(-3).join('\n') || `docker exited ${r.code}`), { exitCode: r.code, stdout: r.stdout, stderr: r.stderr });
   return r;
 }
 
-/** A Compose file named by the caller, as an absolute path. The name may come from a container's labels, which the author of an image chooses:
+/** The files and the project of a compose action. Names may come from a container's labels or the folder's .env, which others wrote:
  *  Compose itself would also take an address (oci://…, https://….git) and run what is there, without asking. */
-async function composeFile(dir: string, f: unknown) {
-  if (typeof f !== 'string' || !f || f === '-') throw bad(`not a Compose file: ${f}`);
-  const p = await projectPath(isAbsolute(f) ? f : resolve(dir, f));
-  if (!statSync(p, { throwIfNoEntry: false })?.isFile()) throw bad(`Compose file not found: ${f}`);
-  return p;
+export async function planOf(a: A) { const dir = await projectDir(a.dir); return { dir, plan: await composePlan(dir, [a.file ?? []].flat(), projectPath, [a.envFile ?? []].flat()) }; }
+const planArgs = (p: Plan) => [...(p.envFiles ?? []).flatMap((f) => ['--env-file', f]), ...p.files.flatMap((f) => ['-f', f])];
+/** The name Compose gives the project, or '' when it cannot say (a mistake in the file, a variable that is missing). Never sent back as `-p`: only shown and
+ *  used to find the containers. Nothing is fetched for it: a file may include an address. */
+export async function projectName(dir: string, plan: Plan) {
+  const r = await dockerCli(['compose', ...planArgs(plan), 'config', '--format', 'json', '--no-env-resolution', '--no-consistency'], undefined, { cwd: dir, allowFail: true, timeoutMs: 8000, env: { COMPOSE_EXPERIMENTAL_OCI_REMOTE: 'false', COMPOSE_EXPERIMENTAL_GIT_REMOTE: 'false' } }).catch(() => null);
+  try { const n = r?.code === 0 && JSON.parse(r.stdout).name; return typeof n === 'string' ? n : ''; } catch { return ''; }
 }
-
-const composeBase = async (a: A) => {
-  const dir = await projectDir(a.dir);
-  const files = await Promise.all([a.file ?? []].flat().map((f) => composeFile(dir, f)));
-  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...files.flatMap((f) => ['-f', f]), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
+const composeBase = async (a: A, ctx?: JobCtx) => {
+  const { dir, plan } = await planOf(a);
+  if (plan.from !== 'given') ctx?.log(`[DAC] ${planArgs(plan).join(' ')}\n`); // which files that was belongs in the record
+  return { dir, args: ['compose', ...(a.project ? ['-p', a.project] : []), ...planArgs(plan), ...(a.profiles ?? []).flatMap((p: string) => ['--profile', p])] };
 };
 
 type Handler = (a: A, ctx: JobCtx, pw?: string) => Promise<unknown>;
-const ctrl = (v: string): Handler => async (a) => api('POST', `/containers/${enc(a.id ?? a.name)}/${v}`, { query: v === 'kill' ? { signal: a.signal } : v === 'stop' ? { t: a.t } : undefined });
+const ctrl = (v: string): Handler => async (a) => api('POST', `/containers/${enc(a.id ?? a.name)}/${v}`, { query: v === 'kill' ? { signal: a.signal } : v === 'stop' || v === 'restart' ? { t: a.t } : undefined });
 
 export const handlers: Record<string, Handler> = {
   'container.run': (a, ctx) => runContainer(a, ctx),
@@ -285,9 +304,10 @@ export const handlers: Record<string, Handler> = {
   'volume.backup': async (a, ctx) => {
     need(a, 'name'); await existingVolume(a.name);
     const dir = join(WORKSPACE, 'backups'); mkdirSync(dir, { recursive: true });
+    try { chmodSync(dir, 0o700); } catch { /* not ours */ } // a backup holds what only its container could read
     const file = `${a.name}-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
     try {
-      const r = await oneShot('busybox', ['tar', 'czf', `/backup/${file}`, '-C', '/data', '.'], { Binds: [`${a.name}:/data:ro`, `${dir}:/backup`] }, 0);
+      const r = await oneShot('busybox', ['sh', '-c', 'umask 077; exec tar czf "$0" -C /data .', `/backup/${file}`], { Binds: [`${a.name}:/data:ro`, `${dir}:/backup`] }, 0);
       ctx.log(r.out + `\n→ ${join(dir, file)}\n`);
       if (r.code) throw new Error(`backup failed (tar exited ${r.code})`);
       // hand the file to the host user, not root
@@ -310,18 +330,25 @@ export const handlers: Record<string, Handler> = {
   },
   'build.run': async (a, ctx) => {
     const cwd = await projectDir(a.dir);
-    inProject(cwd, a.context); inProject(cwd, a.file);
+    inProject(cwd, a.context); inProject(cwd, a.file); buildFile(a.file ? resolve(cwd, a.file) : resolve(cwd, a.context ?? '.', 'Dockerfile'));
+    // the arguments of a program are readable by every account (ps): a secret goes through its environment, which is not
+    const env: Record<string, string> = {}, hidden = (k: string) => secretName(k) && /^[A-Za-z_]\w*$/.test(k) && !/^(DOCKER|BUILDX|BUILDKIT|COMPOSE|LD|SSH|NODE|DAC)_/i.test(k);
     const args = ['buildx', 'build', '--load', '--progress=plain', ...(a.tag ? ['-t', a.tag] : []), ...(a.file ? ['-f', a.file] : []), ...(a.target ? ['--target', a.target] : []),
       ...(a.platform ? ['--platform', a.platform] : []), ...(a.noCache ? ['--no-cache'] : []),
-      ...Object.entries(a.buildArgs ?? {}).flatMap(([k, v]) => ['--build-arg', `${k}=${v}`]),
-      '--label', `${LABEL}.managed=true`, ...(a.lab ? ['--label', `${LABEL}.lab=${a.lab}`] : []), '--metadata-file', join(cwd, '.dac-build-meta.json'), a.context ?? '.'];
+      ...Object.entries(a.buildArgs ?? {}).flatMap(([k, v]) => { if (hidden(k)) { env[k] = String(v); return ['--build-arg', k]; } return ['--build-arg', `${k}=${v}`]; }),
+      '--label', `${LABEL}.built=true`, // not `managed`: containers inherit it, and "clean up the labs" would take the user's own ones
+      ...(a.lab ? ['--label', `${LABEL}.lab=${a.lab}`] : []), a.context ?? '.'];
+    try { rmSync(join(cwd, '.dac-build-meta.json'), { force: true }); } catch { /* not DAC's */ } // DAC up to v0.3.3 left it here, with every build argument: the next `COPY . .` took it along
     const t0 = Date.now();
-    await dockerCli(args, ctx, { cwd });
+    const hide = hideValues(Object.entries(a.buildArgs ?? {}).filter(([k]) => secretName(k)).map(([, v]) => String(v)), ctx.log);
+    try { await dockerCli(args, { ...ctx, log: hide.log }, { cwd, env }); }
+    catch (e) { (e as Error).message = hide.text((e as Error).message); throw e; }
+    finally { hide.end(); }
     return { ms: Date.now() - t0 };
   },
   'build.check': async (a, ctx) => {
     const cwd = await projectDir(a.dir);
-    inProject(cwd, a.file);
+    inProject(cwd, a.file); buildFile(resolve(cwd, a.file ?? 'Dockerfile'));
     const r = await dockerCli(['build', '--check', ...(a.file ? ['-f', a.file] : []), '.'], ctx, { cwd, allowFail: true });
     if (r.code) ctx.fail(r.code, 'docker build --check reported warnings or errors');
     return { code: r.code, output: r.stdout + r.stderr };
@@ -337,7 +364,8 @@ export const handlers: Record<string, Handler> = {
     return { ok: true, model: JSON.parse(r.stdout), warnings: r.stderr, hashes };
   },
   ...Object.fromEntries((['up', 'down', 'stop', 'start', 'restart', 'pull', 'build'] as const).map((v) => [`compose.${v}`, (async (a, ctx) => {
-    const { dir, args } = await composeBase(a);
+    // a running project is known by its name: it can be stopped and removed also when its files are gone, broken or too large (from `/`, where no other file is found)
+    const { dir, args } = await composeBase(a, ctx).catch((e) => { if (!a.project || ['up', 'pull', 'build'].includes(v)) throw e; ctx.log(`[DAC] ${e.message}\n[DAC] docker compose -p ${a.project} ${v}\n`); return { dir: '/', args: ['compose', '-p', String(a.project)] }; });
     const extra = v === 'up' ? ['-d', ...(a.build ? ['--build'] : []), ...(a.wait ? ['--wait'] : []), ...(a.forceRecreate ? ['--force-recreate'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])]
       : v === 'down' ? [...(a.volumes ? ['--volumes'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])] : [];
     return dockerCli([...args, v, ...extra], ctx, { cwd: dir });
@@ -356,14 +384,21 @@ export const handlers: Record<string, Handler> = {
   'lab.cleanup': async (a, ctx) => {
     const f = { label: [`${LABEL}.managed=true`, ...(a.lab ? [`${LABEL}.lab=${a.lab}`] : [])] };
     const cs = await api('GET', '/containers/json', { query: { all: 1, filters: f } });
-    for (const c of cs) { ctx.log(`rm container ${c.Names[0]}\n`); await api('DELETE', `/containers/${c.Id}`, { query: { force: 1, v: 1 } }); }
+    const spared: string[] = [];
+    for (const c of cs) {
+      // a container started from a terminal inherits the labels of its image (images built by DAC up to v0.3.3 have them, and any image may)
+      const image = (await api('GET', `/images/${enc(c.ImageID)}/json`).catch(gone))?.Config?.Labels ?? {};
+      const byDac = c.Labels?.[RUN] && c.Labels[RUN] !== image[RUN];
+      if (!byDac && image[`${LABEL}.managed`] === 'true') { spared.push(c.Names[0].slice(1)); ctx.log(`kept container ${c.Names[0]}: the lab label comes from its image, so it may be your own\n`); continue; }
+      ctx.log(`rm container ${c.Names[0]}\n`); await api('DELETE', `/containers/${c.Id}`, { query: { force: 1, v: 1 } });
+    }
     const ns = await api('GET', '/networks', { query: { filters: f } });
     const kept = (e: DockerError) => { if (['cancelled', 'connection_lost'].includes(e.code ?? '')) throw e; left++; ctx.log(`  not removed: ${e.message}\n`); }; // no answer is not "in use"
     let left = 0; // a network/volume still in use (e.g. by a container started from a terminal) stays: report it, like `docker network rm` exiting 1
     for (const n of ns) { ctx.log(`rm network ${n.Name}\n`); await api('DELETE', `/networks/${n.Id}`).catch(kept); }
     if (a.volumes) { const vs = await api('GET', '/volumes', { query: { filters: f } }); for (const v of vs.Volumes ?? []) { ctx.log(`rm volume ${v.Name}\n`); await api('DELETE', `/volumes/${enc(v.Name)}`).catch(kept); } }
     if (left) ctx.fail(1, `${left} lab resource(s) still in use and not removed`);
-    return { containers: cs.length, networks: ns.length };
+    return { containers: cs.length - spared.length, networks: ns.length, kept: spared };
   },
   'context.use': async (a, ctx) => {
     need(a, 'name');
@@ -403,7 +438,8 @@ export const handlers: Record<string, Handler> = {
     for (const [k, v] of Object.entries(parsed['log-opts'] ?? {})) if (typeof v !== 'string') throw bad(`log-opts.${k} 값은 문자열이어야 합니다 (예: "${v}")`);
     const tmp = `/tmp/dac-daemon-${process.pid}-${Date.now()}.json`;
     // 'wx' (O_CREAT|O_EXCL): a file or symlink another local user planted at this predictable path makes this fail instead of being written and later read by root
-    writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n', { mode: 0o644, flag: 'wx' });
+    // 0600: daemon.json may hold a proxy's password; root reads it all the same
+    writeFileSync(tmp, JSON.stringify(parsed, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     try { return await runHelper('daemon.apply', tmp, pw, ctx.log); } finally { try { unlinkSync(tmp); } catch { /* */ } }
   },
 };

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, Link2, Unlink, Radio } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi } from '../lib/api';
+import { useApi, cname } from '../lib/api';
 import { PageHead, Card, NeedDocker, Cmd, Badge, Dialog, Field, Callout, RealBadge, KV, Tabs, ErrorState } from '../components/ui';
 import { tr, useT } from '../lib/i18n';
 import { runAction, LogBox } from '../components/actions';
@@ -43,11 +43,13 @@ export default function Networks() {
   );
 }
 
+/** A container's place in a network. Own keys only: a network can be called "constructor". */
+const netOf = (c: any, name: string) => { const all = c.NetworkSettings?.Networks ?? {}; return Object.hasOwn(all, name) ? all[name] ?? {} : undefined; };
 /** Auto layout: host on top, one column per network, containers below, published ports above. */
 function NetMap({ nets, cs, onPick }: { nets: any[]; cs: any[]; onPick: (n: string) => void }) {
-  const shown = nets.filter((n) => n.Name !== 'none' || cs.some((c) => c.NetworkSettings.Networks?.none));
+  const shown = nets.filter((n) => n.Name !== 'none' || cs.some((c) => netOf(c, 'none')));
   const colW = 210; const W = Math.max(760, shown.length * colW + 40);
-  const byNet = shown.map((n) => ({ n, cs: cs.filter((c) => c.NetworkSettings.Networks?.[n.Name]) }));
+  const byNet = shown.map((n) => ({ n, cs: cs.filter((c) => netOf(c, n.Name)) }));
   const H = 200 + Math.max(1, ...byNet.map((b) => b.cs.length)) * 64;
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -64,12 +66,12 @@ function NetMap({ nets, cs, onPick }: { nets: any[]; cs: any[]; onPick: (n: stri
               <text x={cx} y={122} textAnchor="middle" style={{ fontSize: 13, fontWeight: 700, fill: 'var(--text)' }}>{n.Name === 'bridge' ? 'docker0 (bridge)' : n.Name}</text>
               <text x={cx} y={140} textAnchor="middle" style={{ fontSize: 10.5, fill: 'var(--warn)', fontFamily: 'var(--mono)' }}>{n.Driver} {n.IPAM?.Config?.[0]?.Subnet ?? ''}</text>
               {members.map((c, j) => {
-                const y = 180 + j * 64; const ip = c.NetworkSettings.Networks[n.Name]?.IPAddress;
+                const y = 180 + j * 64; const ip = netOf(c, n.Name)?.IPAddress;
                 const ports = (c.Ports ?? []).filter((p: any) => p.PublicPort && p.IP !== '::');
                 return <g key={c.Id}>
                   <line x1={cx} y1={j ? y - 14 : 152} x2={cx} y2={y} stroke={color} strokeDasharray="3 3" />
                   <rect x={x + 10} y={y} width={colW - 40} height={50} rx={8} fill="var(--ok-bg)" stroke="var(--ok)" />
-                  <text x={cx} y={y + 21} textAnchor="middle" style={{ fontSize: 12, fontWeight: 650, fill: 'var(--text)' }}>{c.Names[0].slice(1).slice(0, 22)}</text>
+                  <text x={cx} y={y + 21} textAnchor="middle" style={{ fontSize: 12, fontWeight: 650, fill: 'var(--text)' }}>{cname(c).slice(0, 22)}</text>
                   <text x={cx} y={y + 38} textAnchor="middle" style={{ fontSize: 10.5, fill: 'var(--ok)', fontFamily: 'var(--mono)' }}>{ip || 'host ns'}{ports.length ? ` · :${ports.map((p: any) => p.PublicPort).join(',')}` : ''}</text>
                 </g>;
               })}
@@ -98,7 +100,7 @@ function NetDetail({ n, cs, reload }: { n: any; cs: any[]; reload: () => void })
           <td className="actions"><button className="btn sm icon" aria-label="연결 해제" title="disconnect" onClick={() => runAction('network.disconnect', { network: n.Name, container: m.Name }).then(() => { r2(); reload(); }).catch(() => {})}><Unlink /></button></td></tr>)}
       </tbody></table>
       {!['host', 'none'].includes(n.Name) && <div className="row mt">
-        <select className="input" style={{ maxWidth: 180 }} value={cont} onChange={(e) => setCont(e.target.value)}><option value="">컨테이너 선택</option>{cs.map((c) => <option key={c.Id}>{c.Names[0].slice(1)}</option>)}</select>
+        <select className="input" style={{ maxWidth: 180 }} value={cont} onChange={(e) => setCont(e.target.value)}><option value="">컨테이너 선택</option>{cs.map((c) => <option key={c.Id}>{cname(c)}</option>)}</select>
         <input className="input" style={{ maxWidth: 140 }} placeholder="별칭(선택)" value={alias} onChange={(e) => setAlias(e.target.value)} />
         <button className="btn" disabled={!cont} onClick={() => runAction('network.connect', { network: n.Name, container: cont, aliases: alias ? [alias] : undefined }).then(() => { r2(); reload(); }).catch(() => {})}><Link2 />connect</button>
       </div>}

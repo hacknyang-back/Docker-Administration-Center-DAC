@@ -3,7 +3,7 @@
 // Usage: npm run build && node tests/e2e/fault-check.ts [--only first,later,logs,slow,hang,gone] [--port 7491]   (parts are independent: run them side by side on different ports)
 import { chromium, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +42,8 @@ http.createServer((q, r) => {
 }).listen(sock);
 await until(() => existsSync(fakeSock), 5000);
 
+// a project with files: without a Compose file the Studio rightly refuses, and that would say nothing about the Engine
+mkdirSync(join(tmp, 'ws/lab'), { recursive: true }); writeFileSync(join(tmp, 'ws/lab/compose.yaml'), 'services:\n  web:\n    image: nginx:alpine\n'); writeFileSync(join(tmp, 'ws/lab/Dockerfile'), 'FROM nginx:alpine\n');
 const dac = spawn(process.execPath, ['apps/server/main.ts'], { cwd: root, stdio: 'ignore', env: { ...process.env, DAC_PORT: String(port), DAC_DOCKER_SOCK: sock, DAC_DATA_DIR: join(tmp, 'data'), DAC_DB: join(tmp, 'data/dac.db'), DAC_WORKSPACE: join(tmp, 'ws'), DOCKER_CONFIG: join(tmp, 'cfg') } });
 kids.push(dac);
 const base = `http://127.0.0.1:${port}`;
@@ -52,7 +54,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
 const login = await ctx.newPage(); await login.goto(`${base}/?token=${token}`); await login.waitForFunction(() => localStorage.getItem('dac.session')); await login.close();
 // ready = the shell knows the Engine state and the page chunk is drawn; only then do the waits below measure DAC and not the load time
 // "route>tab" opens a tab that has no address of its own
-const openPage = async (at: string) => { const [r, tab] = at.split('>'); const p = await ctx.newPage(); await p.goto(`${base}/#/${r}`); await p.waitForSelector('.hs-engine'); await p.waitForSelector('.main .page > *', { state: 'attached' }); if (tab) await p.locator('.tabs button', { hasText: tab }).first().click(); return p; };
+const openPage = async (at: string) => { const [r, tab] = at.split('>'); const p = await ctx.newPage(); await p.goto(`${base}/#/${r}`); await p.waitForSelector('.hs-engine'); await p.waitForSelector('.hn-main > *', { state: 'attached' }); if (tab) await p.locator('.tabs button', { hasText: tab }).first().click(); return p; };
 const text = (p: Page) => p.evaluate(() => document.body.innerText);
 const strip = (p: Page) => p.evaluate(() => (document.querySelector('.hoststrip') as HTMLElement | null)?.innerText ?? '');
 const NOTICE = /새로 읽지 못했습니다|불러오지 못했습니다/;
@@ -72,7 +74,7 @@ const FALSE_CLAIMS: Record<string, RegExp> = {
   'build>빌드 캐시': /항목\s*0/, 'containers/shop-db-1/fs': /변경 없음/, 'architecture/real': /0 running/,
 };
 await each(Object.keys(FALSE_CLAIMS), async (r, p) => {
-  const said = await noticed(p, 10_000); check(`first read fails → ${r} says so`, said, (await p.evaluate(() => (document.querySelector('.main') as HTMLElement).innerText)).slice(0, 400));
+  const said = await noticed(p, 10_000); check(`first read fails → ${r} says so`, said, (await p.evaluate(() => (document.querySelector('.hn-main') as HTMLElement).innerText)).slice(0, 400));
   const t = await text(p); const m = FALSE_CLAIMS[r].exec(t);
   check(`first read fails → ${r} makes no false claim`, !m, `shown: ${m?.[0]}`);
   if (['containers', 'images', 'volumes'].includes(r)) check(`first read fails → ${r} filter counts are not 0`, !(await p.locator('.chip .pill').allInnerTexts()).some((x) => x === '0'));
@@ -125,7 +127,7 @@ check('slow Engine → the container list is still there', (await text(live)).in
 // one rule on every screen: slow is not "no Docker"
 await each(['registry', 'dockerfile/lab', 'templates/three-tier', 'compose/lab'], async (r, p) => {
   await until(async () => /응답 지연/.test(await strip(p)), 8000); await sleep(800);
-  const t = await text(p); const off = await p.locator('.main button:disabled').evaluateAll((bs) => bs.filter((b) => /필요/.test((b as HTMLElement).title) || /^(up|config 검증|docker build --check)$/.test((b as HTMLElement).innerText.trim())).map((b) => (b as HTMLElement).innerText));
+  const t = await text(p); const off = await p.locator('.hn-main button:disabled').evaluateAll((bs) => bs.filter((b) => /필요/.test((b as HTMLElement).title) || /^(up|config 검증|docker build --check)$/.test((b as HTMLElement).innerText.trim())).map((b) => (b as HTMLElement).innerText));
   check(`slow Engine → ${r} does not say Docker is missing`, !/Docker(가| Engine이) 필요합니다/.test(t) && !off.length, off.join());
 });
 slowVersion = false;

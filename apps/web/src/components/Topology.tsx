@@ -146,7 +146,7 @@ function Row({ id, label, project, svcs, topo, byS, inner, status }: { id: strin
           <rect x={x} y={A} width={BOX_W} height={Hs} rx={12} style={{ fill: 'var(--surface)', stroke: stateColor(worst) }} strokeWidth={2} />
           <text x={x + 12} y={A + 21} style={{ fontSize: 14.5, fontWeight: 700, fill: 'var(--text)' }}><title>{s}</title>{clipMid(s, 20)}{reps.length > 1 ? ` ×${reps.length}` : ''}</text>
           <text x={x + 12} y={A + 38} style={{ fontSize: 11, fill: 'var(--muted)', fontFamily: 'var(--mono)' }}><title>{reps[0].image}</title>{clip(reps[0].image, 26)}</text>
-          {reps.map((c, r) => <a key={c.id} href={`#/containers/${c.name}`} aria-label={`${c.name} ${c.health ?? c.state}`}><title>{`${c.name} · ${c.state}${c.health ? ' (' + c.health + ')' : ''}`}</title>
+          {reps.map((c, r) => <a key={c.id} href={`#/containers/${encodeURIComponent(c.name)}`} aria-label={`${c.name} ${c.health ?? c.state}`}><title>{`${c.name} · ${c.state}${c.health ? ' (' + c.health + ')' : ''}`}</title>
             <circle cx={x + 18} cy={A + 52 + r * 20} r={5} style={{ fill: stateColor(c) }} />
             <text x={x + 28} y={A + 56 + r * 20} style={{ fontSize: 11.5, fill: 'var(--text-2)', fontFamily: 'var(--mono)' }}>{c.number ? `#${c.number}` : clipMid(c.name, 16)} {c.health && c.health !== 'healthy' ? c.health : c.state}{c.health === 'healthy' ? ' ♥' : ''}</text></a>)}
           {ports.map((p, r) => <text key={r} x={x + 12} y={A + 56 + reps.length * 20 + r * 17} style={{ fontSize: 11, fontWeight: 600, fill: 'var(--info)', fontFamily: 'var(--mono)' }}><title>{`${p.host} → ${p.target}`}</title>⇄ {clip(`${p.host}→${p.target}`, 25)}</text>)}

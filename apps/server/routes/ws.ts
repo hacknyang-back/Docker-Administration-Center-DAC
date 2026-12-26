@@ -16,6 +16,10 @@ const relay = (ws: WebSocket, src: Readable, data: string | Buffer) => {
   if (ws.bufferedAmount > FULL) src.pause();
 };
 
+const BYE_EVERY = 3000, BYE_FOR = 600_000;
+/** Connections that ended by a log-out. Not the close code: a page that does not answer the close ends with another one. */
+export const loggedOut = new WeakSet<object>();
+
 export async function wsRoutes(app: FastifyInstance) {
   app.get('/jobs/:id', { websocket: true }, (ws, req) => {
     const id = (req.params as any).id;
@@ -73,17 +77,31 @@ export async function wsRoutes(app: FastifyInstance) {
     const id = (req.params as any).id; const q = req.query as any;
     const shell = q.shell === 'bash' ? ['bash'] : q.shell === 'sh' ? ['sh'] : ['sh', '-c', 'command -v bash >/dev/null && exec bash || exec sh'];
     try {
+      let gone = false; ws.on('close', () => { gone = true; });
       const { socket, execId } = await execHijack(id, shell, +q.cols || 80, +q.rows || 24);
+      // The Engine does not end the shell when the connection goes: it would stay in the container for good. Empty its line and send end-of-input. A shell
+      // that waits for a command ends at once. One that does not (a program runs in front of it, a quote is open) is asked again for ten minutes. After a
+      // log-out the program is interrupted first, and separately: bash forgets what arrives together with an interrupt.
+      const leave = () => {
+        if (socket.destroyed) return;
+        socket.removeAllListeners('data'); socket.resume(); // nobody reads any more, and a full pipe would hold the program
+        const type = (t: string) => { if (!socket.destroyed) socket.write(t); };
+        const bye = () => { if (loggedOut.has(ws)) { type('\x03'); setTimeout(type, 100, '\x15\x04').unref(); } else type('\x15\x04'); };
+        bye(); const again = setInterval(bye, BYE_EVERY).unref(), over = setTimeout(() => socket.destroy(), BYE_FOR).unref();
+        socket.on('close', () => { clearInterval(again); clearTimeout(over); });
+      };
       // binary frames: a UTF-8 character split across two reads must not be decoded per chunk
       socket.on('data', (d: Buffer) => relay(ws, socket, d));
       socket.on('close', () => { send(ws, { exit: true }); ws.close(); });
       socket.on('error', (e) => send(ws, { error: e.message })); // EPIPE/ECONNRESET on the hijacked socket must not crash DAC ('close' follows)
       ws.on('message', (m: Buffer) => {
+        if (ws.readyState !== 1) return; // being closed: what still arrives from a page that is logged out is not typed any more
         const s = m.toString();
         if (s.startsWith('\x00resize:')) { const [c, r] = s.slice(8).split('x'); api('POST', `/exec/${execId}/resize`, { query: { h: r, w: c } }).catch(() => {}); return; }
         socket.write(s);
       });
-      ws.on('close', () => socket.destroy());
+      ws.on('close', leave);
+      if (gone) leave(); // the page left while the Engine was starting the shell
     } catch (e) { ws.send(`\r\n[DAC] ${(e as Error).message}\r\n`); ws.close(); }
   });
 }

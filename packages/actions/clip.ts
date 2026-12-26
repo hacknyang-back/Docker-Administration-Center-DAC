@@ -16,15 +16,18 @@ export const leftOut = (s: string) => marks(s).reduce((n, m) => n + m.n, 0);
 export function clip(s: string, max = LOG_MAX, whole: [number, number][] = []): string {
   if (s.length <= max) return s;
   // whole lines on both sides; in one line without end, after a separator
-  const near = max >> 5, old = marks(s), parts = [...whole, ...old.map((m) => [m.at, m.end])];
+  const near = max >> 5, old = marks(s);
+  // overlapping parts become one, once: looking them up again after every step took minutes for a line made of `token=c@://a:b`
+  const parts: [number, number][] = [];
+  for (const [a, b] of [...whole, ...old.map((m): [number, number] => [m.at, m.end])].sort((x, y) => x[0] - y[0])) { const p = parts.at(-1); if (p && a < p[1]) p[1] = Math.max(p[1], b); else parts.push([a, b]); }
   let from = max >> 3, to = s.length - (max - from);
   const line = s.lastIndexOf('\n', from - 1) + 1;
   if (line > from - near) from = line;
   if (old.length && old[0].at < from) from = old[0].at;
   const rest = s.slice(to, to + near), end = /\n/.exec(rest) ?? /[,;&]|\s/.exec(rest);
   if (end) to += end.index + end[0].length;
-  for (let p; (p = parts.find(([a, b]) => a < from && from < b)); ) from = p[0];
-  for (let p; (p = parts.find(([a, b]) => a < to && to < b)); ) to = p[1];
+  from = parts.find(([a, b]) => a < from && from < b)?.[0] ?? from;
+  to = parts.find(([a, b]) => a < to && to < b)?.[1] ?? to;
   const n = old.reduce((k, m) => (m.at >= from && m.end <= to ? k + m.n - (m.end - m.at) : k), to - from);
   return `${s.slice(0, from)}\n[DAC] ⋯ ${n.toLocaleString('en-US')}자 생략 / characters left out ⋯\n${s.slice(to)}`;
 }

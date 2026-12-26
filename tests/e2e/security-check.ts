@@ -117,7 +117,7 @@ const index = await req('GET', '/');
 check('access', 'unauthenticated page (index.html) carries no token or secret', index.status === 200 && !index.body.includes(TOKEN));
 
 // ── Response headers
-const asset = /src="(\/assets\/[^"]+\.js)"/.exec(index.body)?.[1] ?? '/favicon.svg';
+const asset = /src="(\/assets\/[^"]+\.js)"/.exec(index.body)?.[1] ?? '/favicon-32.png';
 for (const [name, r] of [['page /', index], ['API /api/status', await req('GET', '/api/status', { headers: AUTH })], [`asset ${asset}`, await req('GET', asset)], ['401 reply', await req('GET', '/api/status')]] as [string, R][]) {
   const h = r.headers; const csp = String(h['content-security-policy'] ?? '');
   const ok = /script-src 'self'(;|$)/.test(csp) && /frame-ancestors 'none'/.test(csp) && /object-src 'none'/.test(csp) && !/unsafe-eval/.test(csp)

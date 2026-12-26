@@ -1,4 +1,5 @@
 // This browser's session key. Not a cookie: those go to every port of 127.0.0.1, so to lab containers too (server: lib/session.ts).
+import { clearImport } from './composeImport';
 import { store } from './store';
 
 const KEY = 'dac.session';
@@ -10,7 +11,7 @@ export const wsProtocols = () => ['dac', read()].filter(Boolean);
 
 /** The server does not know this browser (never signed in, logged out, expired). */
 export const signedOut = store(false);
-addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) signedOut.set(!read()); }); // another tab signed in or out
+addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { signedOut.set(!read()); if (!read()) clearImport(); } }); // another tab signed in or out
 
 /** The login link leads to `#login=<one-time code>`: take it out of the address first, then trade it for a key. */
 export async function signIn() {
@@ -20,4 +21,4 @@ export async function signIn() {
   const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ code }) }).catch(() => null);
   if (r?.ok) write((await r.json()).key);
 }
-export const forget = () => { write(''); signedOut.set(true); };
+export const forget = () => { write(''); clearImport(); signedOut.set(true); };

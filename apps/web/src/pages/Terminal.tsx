@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { TerminalSquare, Play } from 'lucide-react';
-import { useApi, post } from '../lib/api';
+import { useApi, post, cname } from '../lib/api';
+import { q } from '../../../../packages/actions/registry';
 import { useStatus } from '../lib/state';
 import { PageHead, Card, Tabs, Cmd, Callout, Field, Badge, RealBadge, NeedDocker, Empty, ErrorState } from '../components/ui';
 import { XTerm } from '../components/XTerm';
@@ -25,7 +26,6 @@ export default function Terminal() {
 }
 
 const useRunning = () => useApi<any[]>('/docker/containers/json', 5000);
-const cname = (c: any) => c.Names?.[0]?.slice(1) ?? c.Id.slice(0, 12);
 
 function TermTab() {
   const { data, error, reload } = useRunning(); const list = data ?? [];
@@ -39,7 +39,7 @@ function TermTab() {
         <Field label="셸"><select className="input" value={shell} onChange={(e) => setShell(e.target.value as any)}><option value="auto">자동 (bash → sh)</option><option value="bash">bash</option><option value="sh">sh</option></select></Field>
       </div>
       {sel ? <><Card title={<span className="row"><TerminalSquare size={16} />{cname(sel)}</span>} extra={<RealBadge />} pad={false}><XTerm key={id + shell} id={id} shell={shell} /></Card>
-        <Cmd cmd={`docker container exec -it ${cname(sel)} ${shell === 'auto' ? 'sh' : shell}`} api="POST /containers/{id}/exec → POST /exec/{id}/start (WebSocket 업그레이드)" /></>
+        <Cmd cmd={`docker container exec -it ${q(cname(sel))} ${shell === 'auto' ? 'sh' : shell}`} api="POST /containers/{id}/exec → POST /exec/{id}/start (WebSocket 업그레이드)" /></>
         : !data ? (error ? <ErrorState error={error} onRetry={reload} /> : <span className="skel" style={{ height: 120 }} />)
         : <Empty title={list.length ? '컨테이너를 고르세요' : '실행 중인 컨테이너가 없습니다'}>컨테이너 안에서 ls, ps, cat /etc/os-release 를 실행해 보세요. 컨테이너는 호스트와 다른 파일 시스템과 프로세스 목록을 봅니다.</Empty>}
       <p className="small muted">복사: 드래그 후 Ctrl+Shift+C · 붙여넣기: Ctrl+Shift+V · exit 로 종료하면 셸만 끝나고 컨테이너는 계속 실행됩니다.</p>
