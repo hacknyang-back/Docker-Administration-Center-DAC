@@ -134,8 +134,7 @@ function AptInstall() {
           <p className="small muted mt">DAC 자동 실행을 위해 공식 명령에 <code>-y</code>와 <code>DEBIAN_FRONTEND=noninteractive</code>만 추가합니다. 터미널에서 직접 하려면 아래 명령을 복사하세요. DAC가 결과를 다시 점검합니다.</p>
         </Card>
         {allDone && <CatTip mood="happy"><b>설치 완료!</b> hello-world가 인사했고 DAC가 Engine API에 연결되었습니다. 이제 <a href="#/architecture/real">실제 구성</a>을 보거나 <a href="#/easy">Easy Center</a>로 첫 컨테이너를 실행해 보세요.</CatTip>}
-        {end && steps.dac?.status === 'failed' && <ReloginCard />}
-        {s?.engine === 'no-permission' && !end && <ReloginCard />}
+        {(s?.engine === 'no-permission' || (end && steps.dac?.status === 'failed')) && <ReloginCard />}{/* the steps of an ended job are not kept: after a reload only the state itself tells */}
         {state?.sources && <Card title="작성된 저장소 파일" extra={<code className="small">/etc/apt/sources.list.d/docker.sources</code>}><Cmd cmd={state.sources.trim()} prompt={false} wrap={false} /><SourcesExplain /></Card>}
       </div>
       <div className="col" style={{ gap: 16 }}>
