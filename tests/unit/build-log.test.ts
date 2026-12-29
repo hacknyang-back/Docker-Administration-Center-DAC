@@ -20,9 +20,12 @@ const LOG = `#0 building with "default" instance using docker driver
 #7 ERROR: process "/bin/sh -c false" did not complete successfully: exit code: 1
 `;
 describe('parseBuildLog', () => {
+  it('the line that names the builder is no step: it never ends, and "running" stood there for good (v0.4.1)', () => {
+    const s = parseBuildLog(`#0 building with "default" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile\n#1 DONE 0.0s\n`); expect(s.map((x) => x.n)).toEqual([1]);
+  });
   it('extracts steps with cached/done/error', () => {
     const s = parseBuildLog(LOG);
-    expect(s.map((x) => x.n)).toEqual([0, 1, 4, 5, 6, 7]);
+    expect(s.map((x) => x.n)).toEqual([1, 4, 5, 6, 7]);
     expect(s.find((x) => x.n === 5)).toMatchObject({ cached: true, name: '[2/3] WORKDIR /app' });
     expect(s.find((x) => x.n === 6)).toMatchObject({ done: true, sec: 0.2, cached: false });
     expect(s.find((x) => x.n === 7)?.error).toBe(true);
