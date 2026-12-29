@@ -6,6 +6,7 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { run, sh, type RunOpts } from './exec.ts';
 import { ROOT } from './store.ts';
+import { mask } from './mask.ts';
 import { q } from '../../../packages/actions/registry.ts';
 
 /** `owner`: who must own the installed copy (root); `sums`: the files of the last release. One object so the tests can point it elsewhere; nothing outside sets it. */
@@ -65,7 +66,11 @@ export async function runHelper(action: string, arg: string | undefined, passwor
   if (open.length) throw new PrivError(refusal(open), 403);
   const r = await run('sudo', args, { input: mode === 'password' ? password + '\n' : undefined, onData }); // no cancel: an ordinary user may not signal a root process
   if (/incorrect password|암호가 틀|Sorry, try again|잘못된 암호/i.test(r.stderr)) throw new PrivError('sudo 비밀번호가 올바르지 않습니다', 401);
-  if (r.code !== 0) throw new PrivError(`${action} 실패 (exit ${r.code})`, r.code);
+  if (r.code !== 0) {
+    // the helper's own reason (they are in Korean), else the last thing its programs said: "exit 3" alone helps nobody
+    const said = r.stderr.split('\n').map((l) => l.trim()).filter(Boolean).reverse(), why = said.find((l) => /[가-힣]/.test(l)) ?? said[0];
+    throw new PrivError(`${action} 실패${why ? `: ${mask(why).slice(0, 400)}` : ''} (exit ${r.code})`, r.code);
+  }
   return r;
 }
 

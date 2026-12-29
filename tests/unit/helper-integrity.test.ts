@@ -65,6 +65,13 @@ describe("DAC's own helper file (password mode)", () => {
       try { const e = await P.runHelper('check', undefined, 'pw').then(() => '', (x: Error) => x.message); expect(e).toMatch(/다른 계정/); expect(e).not.toMatch(/chmod/); } finally { os.userInfo = me; }
     } finally { P.HELPER.local = local; rmSync(dir, { recursive: true, force: true }); }
   });
+  it('a refusal says why, not only "exit 3" (v0.4.1)', async () => {
+    rmSync(installed); const said = async (err: string, code: number) => { stub('sudo', `read -r _; echo '$ rm -rf x'; printf '%s\\n' ${err} >&2; exit ${code}`); return P.runHelper('uninstall.data', undefined, 'pw').then(() => '', (e: Error) => e.message); };
+    expect(await said(`'docker 서비스가 실행 중입니다. 먼저 중지하세요'`, 3)).toBe('uninstall.data 실패: docker 서비스가 실행 중입니다. 먼저 중지하세요 (exit 3)');
+    expect(await said(`'WARNING: x' 'E: Could not get lock'  ''`, 100)).toBe('uninstall.data 실패: E: Could not get lock (exit 100)');
+    expect(await said(`'Job failed' '재시작 실패 — 백업으로 복구합니다' 'dockerd: a line of the journal'`, 4)).toMatch(/: 재시작 실패 — 백업으로 복구합니다 \(exit 4\)$/);
+    expect(await said(`''`, 1)).toBe('uninstall.data 실패 (exit 1)'); expect(await said(`'proxy http://me:s3cret@host/ refused'`, 1)).not.toContain('s3cret');
+  });
   it('nor one that a shared group could change, or whose folder is open', async () => {
     rmSync(installed); stub('getent', 'echo "students:x:1:"'); // the primary group is one that others are in
     chmodSync(local, 0o775); expect(await P.changeable(local)).toBe(local);
