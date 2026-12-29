@@ -4,7 +4,7 @@ import { BookOpen, Info, Search, Languages, RefreshCw, X, CheckCircle2, XCircle,
 import { useRoute, go, useStatus, refreshStatus, toastStore, paletteOpen, learnPanel, statusLost, engineUp, type Status } from './lib/state';
 import { useT, setLang, L, tr } from './lib/i18n';
 import { get, useApi, readFailures, fmtAgo, cname } from './lib/api';
-import { DockMark, Badge, Cmd, PageSkeleton } from './components/ui';
+import { DockMark, Badge, Callout, Cmd, PageSkeleton } from './components/ui';
 import { ActionHost, JobDrawer } from './components/actions';
 import { Boundary } from './components/Boundary';
 import { loadTrouble } from './components/trouble';
@@ -70,12 +70,13 @@ export default function App() {
         actions={<button className="hn-btn ghost icon" type="button" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')} aria-label={t('c.lang')} title={t('c.lang')}><Languages className="hn-i" /></button>}
         status={<><HostStrip s={status} /><span className="spacer" />{meta && <span className="ver">HackNyang DAC v{meta.version}</span>}</>}>
         <ReadNotice s={status} docker={needsDocker(id) || id === 'dashboard'} />
+        <MissingPlugins s={status} page={id} />
         <Suspense fallback={<PageSkeleton />}>
           <Boundary at={[id, ...route.parts, JSON.stringify(route.query)].join('/')}><Page key={id} route={route} /></Boundary>
         </Suspense>
+        <JobDrawer />
       </HnShell>
       <ActionHost />
-      <JobDrawer />
       <LearnPanel />
       <Palette />
       <Toasts />
@@ -121,6 +122,18 @@ function ReadNotice({ s, docker }: { s: Status | null; docker: boolean }) {
       {all[0] && <div className="small mono ellipsis" title={all.map((f) => `${f.what} · ${f.message}`).join('\n')}>{all[0].what} · {all[0].message}{all.length > 1 ? tr(` 외 ${all.length - 1}건`, ` and ${all.length - 1} more`) : ''}</div>}
     </div>{retry.length > 0 && <button className="btn sm" onClick={() => retry.forEach((f) => f.retry!())}><RefreshCw />{tr('다시 시도', 'Retry')}</button>}</div></div>
   );
+}
+
+/** Compose or Buildx is not installed: on the pages that call them, instead of an error of the docker command that does not say so. */
+const USES: Record<string, string[]> = { compose: ['Compose', 'Buildx'], templates: ['Compose', 'Buildx'], easy: ['Compose', 'Buildx'], install: ['Compose', 'Buildx'], dashboard: ['Compose', 'Buildx'], dockerfile: ['Buildx'], build: ['Buildx'] };
+function MissingPlugins({ s, page }: { s: Status | null; page: string }) {
+  useT();
+  const names = s?.missing?.names.filter((n) => USES[page]?.includes(n)) ?? [];
+  if (!s?.missing || !names.length) return null;
+  const what = { Compose: tr('Compose가 없으면 Compose Studio와 템플릿을 실행할 수 없습니다.', 'Without Compose, Compose Studio and the templates cannot run.'), Buildx: tr('Buildx가 없으면 Build Center에서 빌드할 수 없습니다.', 'Without Buildx, Build Center cannot build.') } as Record<string, string>;
+  return <div className="page" style={{ marginBottom: 12 }}><Callout kind="warn" title={tr(`${names.join('와 ')}가 설치되어 있지 않습니다.`, `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} not installed.`)}>{names.map((n) => what[n]).join(' ')}{' '}
+    {s.missing.cmd ? <>{tr('터미널에서 다음 명령으로 설치하세요. 설치하면 이 안내는 곧 사라집니다.', 'Install with this command in a terminal. This notice goes away soon after.')}<Cmd cmd={s.missing.cmd} /></>
+      : <>{tr('Docker를 설치한 방법에 맞는 설치 안내를 보세요:', 'See the instructions for the way Docker was installed:')} <a href="https://docs.docker.com/compose/install/linux/" target="_blank" rel="noreferrer">docs.docker.com ↗</a></>}</Callout></div>;
 }
 
 /** Host status strip: engine health first (colour + text), then versions as label/value pairs. */

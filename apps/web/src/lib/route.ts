@@ -6,3 +6,5 @@ export function parseRoute(hash: string): { parts: string[]; query: Record<strin
 }
 /** `route('compose', 'a?b=c')` → `compose/a%3Fb%3Dc`, for go() and (after `#/`) for links. */
 export const route = (...parts: string[]) => parts.map(encodeURIComponent).join('/');
+/** The tab that an address names (#/engine/prune); the first one when it names none or one that does not exist. */
+export const tabOf = <T extends string>(parts: string[], tabs: readonly T[]): T => tabs.find((t) => t === parts[1]) ?? tabs[0];

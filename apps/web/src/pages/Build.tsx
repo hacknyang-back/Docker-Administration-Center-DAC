@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Hammer, Trash2, FileCode2, Square } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, get, post, fmtBytes, cliText } from '../lib/api';
+import { diskUse, fmtDocker } from '../lib/df';
 import { tr } from '../lib/i18n';
 import { go } from '../lib/state';
 import { PageHead, Card, NeedDocker, Badge, Field, Cmd, Tabs, RealBadge, KV, Empty } from '../components/ui';
@@ -72,7 +73,7 @@ function BuildRun({ dir }: { dir: string }) {
           {steps.length ? <div className="col" style={{ gap: 3 }}>{steps.map((s) => (
             <div key={s.n} className="row small" style={{ flexWrap: 'nowrap' }}>
               <span className="mono muted" style={{ width: 34 }}>#{s.n}</span>
-              {s.error ? <Badge kind="err">ERROR</Badge> : s.cached ? <Badge kind="ok">CACHED</Badge> : s.done ? <Badge kind="info">{s.sec?.toFixed(1)}s</Badge> : s.lost ? <Badge>{tr('결과 생략', 'result left out')}</Badge> : <Badge kind="warn">실행 중</Badge>}
+              {s.error ? <Badge kind="err">ERROR</Badge> : s.cached ? <Badge kind="ok">CACHED</Badge> : s.done ? <Badge kind="info">{s.sec?.toFixed(1)}s</Badge> : s.lost ? <Badge>{tr('결과 생략', 'result left out')}</Badge> : end ? <Badge>끝나지 않음</Badge> : <Badge kind="warn">실행 중</Badge>}
               {s.name ? <code className="ellipsis" title={s.name}>{s.name}</code> : <span className="muted">{tr('이름 생략', 'name left out')}</span>}</div>))}
             {cut && <p className="small muted">{tr('로그가 길어 가운데를 뺐습니다. 그 부분에만 있던 단계는 이 목록에 없습니다.', 'The log is long and its middle is left out. Steps that were only in that part are not in this list.')}</p>}</div> : <p className="small muted">BuildKit 출력 대기 중…</p>}
           <details className="mt"><summary className="small">전체 로그</summary><LogBox text={log} max={360} /></details>
@@ -96,15 +97,13 @@ function BuildRun({ dir }: { dir: string }) {
 
 function CacheTab() {
   const { data, reload } = useApi<any>('/cli/buildx-du', 0);
-  const { data: df } = useApi<any>('/docker/system/df');
-  const bc = df?.BuildCache ?? [];
-  const total = bc.reduce((a: number, b: any) => a + (b.Size ?? 0), 0);
-  const reclaim = bc.filter((b: any) => !b.InUse).reduce((a: number, b: any) => a + (b.Size ?? 0), 0);
+  const { data: df, reload: reloadDf } = useApi<any>('/docker/system/df'), again = () => { reload(); reloadDf(); };
+  const use = diskUse(df).cache, bytes = (b: number | null) => (!df ? '—' : fmtDocker(b) ?? '확인 불가');
   return (
     <div className="grid g2">
       <Card title="빌드 캐시 사용량" extra={<RealBadge />}>
-        <KV rows={[['항목', df ? bc.length : '—'], ['합계', df ? fmtBytes(total) : '—'], ['회수 가능', df ? fmtBytes(reclaim) : '—']]} />
-        <div className="row mt"><button className="btn danger" onClick={() => runAction('builder.prune', {}).then(reload).catch(() => {})}><Trash2 />사용 안 하는 캐시 정리</button><button className="btn danger ghost" onClick={() => runAction('builder.prune', { all: true }).then(reload).catch(() => {})}>모두 정리 (--all)</button></div>
+        <KV rows={[['항목', use.count ?? '—'], ['합계', bytes(use.size)], ['회수 가능', bytes(use.reclaim)]]} />
+        <div className="row mt"><button className="btn danger" onClick={() => runAction('builder.prune', {}).then(again).catch(() => {})}><Trash2 />사용 안 하는 캐시 정리</button><button className="btn danger ghost" onClick={() => runAction('builder.prune', { all: true }).then(again).catch(() => {})}>모두 정리 (--all)</button></div>
         <Cmd cmd={'docker buildx du\ndocker buildx prune -f'} />
       </Card>
       <Card title="docker buildx du">{data ? <LogBox text={cliText(data) || '(캐시 없음)'} max={360} /> : <span className="small muted">불러오는 중…</span>}</Card>

@@ -1,7 +1,7 @@
 // The parts of the pages that decide what is shown and what is sent, without a browser.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import YAML from 'yaml';
-import { parseRoute, route } from '../../apps/web/src/lib/route.ts';
+import { parseRoute, route, tabOf } from '../../apps/web/src/lib/route.ts';
 import { cmdText, empty, parseDockerRun, shellWords, toCompose } from '../../apps/web/src/lib/dockerRun.ts';
 import { modelView, otherFolders, planProblem, planTarget, planUrl, sameFile, studioPath, type Plan } from '../../apps/web/src/lib/composeModel.ts';
 import { diskOf, stampOf } from '../../apps/web/src/lib/disk.ts';
@@ -15,6 +15,9 @@ describe('addresses', () => {
     for (const d of ['demo?project=victim', 'a/b#c', '100%', '한 글', '/srv/x y']) expect(parseRoute(`#/${route('compose', d)}`)).toEqual({ parts: ['compose', d], query: {} });
     expect(parseRoute(`#/${studioPath('demo?project=victim', { project: 'p&file=x', files: ['/a b.yaml', '/c.yaml'], edit: '/c.yaml' })}`)).toEqual({ parts: ['compose', 'demo?project=victim'], query: { project: 'p&file=x', file: '/a b.yaml,/c.yaml', edit: '/c.yaml' } });
     expect(studioPath('shop', {})).toBe('compose/shop');
+  });
+  it('an address with a tab opens that tab: "자원 정리" on the dashboard led to daemon.json (v0.4.1)', () => {
+    const tabs = ['daemon', 'prune'] as const; expect(tabOf(['engine', 'prune'], tabs)).toBe('prune'); expect(tabOf(['engine'], tabs)).toBe('daemon'); expect(tabOf(['engine', 'constructor'], tabs)).toBe('daemon');
   });
   it('a stray % is no crash', () => { expect(parseRoute('#/images/%')).toEqual({ parts: ['images', '%'], query: {} }); expect(parseRoute('#/a/%E0%A4%A?x=%')).toEqual({ parts: ['a', '%E0%A4%A'], query: { x: '%' } }); expect(parseRoute('')).toEqual({ parts: [], query: {} }); });
 });

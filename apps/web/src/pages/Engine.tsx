@@ -2,21 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, Save, Trash2, CheckCircle2, AlertTriangle, CircleHelp } from 'lucide-react';
 import { lineDiff } from '../../../../packages/lint/diff';
 import { useApi, post, cliText, fmtBytes, cname } from '../lib/api';
-import { useStatus } from '../lib/state';
+import { useStatus, go, engineUp } from '../lib/state';
+import { restartNote } from '../lib/daemon';
+import { tabOf } from '../lib/route';
+import { fmtDocker } from '../lib/df';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, KV, RealBadge, NeedDocker, Field, ErrorState } from '../components/ui';
 import { Editor } from '../components/Editor';
-import { runAction } from '../components/actions';
+import { runAction, waitJob } from '../components/actions';
 import { ACTIONS, LABEL } from '../../../../packages/actions/registry';
 import { CHECKS } from '../lib/securityChecks';
 
 type Tab = 'daemon' | 'logging' | 'security' | 'firewall' | 'context' | 'prune';
 
-export default function Engine() {
-  const [tab, setTab] = useState<Tab>('daemon');
+export default function Engine({ route }: { route: { parts: string[] } }) {
+  const tab = tabOf<Tab>(route.parts, ['daemon', 'logging', 'security', 'firewall', 'context', 'prune']);
   return (
     <div className="page">
       <PageHead page="engine" learn={['daemon-json', 'docker-daemon', 'security-overview']} />
-      <Tabs value={tab} onChange={setTab} tabs={[['daemon', 'daemon.json'], ['logging', '로깅'], ['security', '보안 점검'], ['firewall', '방화벽'], ['context', 'Context'], ['prune', '시스템 정리']]} />
+      <Tabs value={tab} onChange={(v) => go('engine/' + v)} tabs={[['daemon', 'daemon.json'], ['logging', '로깅'], ['security', '보안 점검'], ['firewall', '방화벽'], ['context', 'Context'], ['prune', '시스템 정리']]} />
       <div className="mt">
         {tab === 'daemon' && <Daemon />}
         {tab === 'logging' && <NeedDocker><Logging /></NeedDocker>}
@@ -44,7 +47,16 @@ function Daemon() {
   const diff = useMemo(() => lineDiff(orig.trimEnd(), text.trimEnd()), [orig, text]);
   const changed = diff.some((d) => d.op !== ' ');
   const setKey = (k: string, v: unknown) => { const o = { ...(j ?? {}) }; if (v === undefined) delete o[k]; else o[k] = v; setText(JSON.stringify(o, null, 2) + '\n'); setVal(null); };
-  const apply = () => runAction('daemon.apply', { json: text }, { warning: <>저장 후 <b>docker 서비스가 재시작</b>됩니다. {j?.['live-restore'] ? 'live-restore 가 켜져 있어 컨테이너는 계속 실행됩니다.' : 'live-restore 가 꺼져 있으면 실행 중인 컨테이너가 멈췄다가 재시작 정책에 따라 다시 시작됩니다.'} 이전 파일은 daemon.json.dac-bak.* 로 백업됩니다.</> }).then(() => reload()).catch(() => {});
+  const { data: info, reload: reloadInfo } = useApi<any>(engineUp(s) ? '/docker/info' : null), [busy, setBusy] = useState(false);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const r = await runAction('daemon.apply', { json: text }, { warning: <>저장 후 <b>docker 서비스가 재시작</b>됩니다. {restartNote(info?.LiveRestoreEnabled ?? null, !!j?.['live-restore'])} 이전 파일은 daemon.json.dac-bak.* 로 백업됩니다.</> });
+      if (r?.jobId) await waitJob(r.jobId); // the file is written by the job: read earlier, it is the old one, and the next change would drop what was just applied
+      reload(); reloadInfo();
+    } catch { /* refused or failed: the file is as it was, the text stays to be corrected */ }
+    setBusy(false);
+  };
   if (cur?.error) return <Callout kind="warn">/etc/docker/daemon.json 을 읽을 권한이 없습니다. <Cmd cmd="sudo cat /etc/docker/daemon.json" /></Callout>;
   return (
     <div className="grid g-side">
@@ -55,7 +67,7 @@ function Daemon() {
             <Badge kind={j ? 'ok' : 'err'}>{j ? 'JSON OK' : 'JSON 오류'}</Badge>
             <span className="spacer" />
             <button className="btn" disabled={!j} onClick={async () => setVal(await post('/engine/validate', { json: text }))}><ShieldCheck />검증</button>
-            <button className="btn primary" disabled={!j || !changed || s?.engine === 'not-installed'} onClick={apply}><Save />적용 (sudo)</button>
+            <button className="btn primary" disabled={!j || !changed || busy || s?.engine === 'not-installed'} onClick={apply}><Save />적용 (sudo)</button>
           </div>
           {val && <Callout kind={val.ok ? 'ok' : 'warn'} title={val.ok ? 'DAC 검사 통과' : '확인 필요'}>{val.ok ? '적용 시 dockerd --validate 로 한 번 더 검사합니다.' : <ul>{val.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}</Callout>}
         </Card>
@@ -195,14 +207,14 @@ function Prune() {
   const stopped = (df.Containers ?? []).filter((c: any) => ['exited', 'created', 'dead'].includes(c.State));
   const imgs = (df.Images ?? []).filter((i: any) => i.Containers === 0 && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
   const vols = (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount && (all || /^[0-9a-f]{64}$/.test(v.Name)));
-  const cache = (df.BuildCache ?? []).filter((b: any) => !b.InUse);
+  const cache = (df.BuildCache ?? []).filter((b: any) => !b.InUse && !b.Shared);
   const usedNets = new Set((df.Containers ?? []).flatMap((c: any) => Object.keys(c.NetworkSettings?.Networks ?? {})));
   const freeNets = nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name) && !usedNets.has(n.Name));
-  const sum = (xs: any[], f: (x: any) => number) => xs.reduce((a, x) => a + (f(x) || 0), 0);
-  const rows: [string, string, any[], number, string, Record<string, unknown>][] = [
-    ['중지된 컨테이너', 'container.prune', stopped, sum(stopped, (c) => c.SizeRw), stopped.map((c: any) => c.Names?.[0]?.slice(1)).join(', '), {}],
-    [all ? '사용되지 않는 이미지 (-a)' : 'dangling 이미지', 'image.prune', imgs, sum(imgs, (i) => i.Size), imgs.map((i: any) => i.RepoTags?.[0] ?? i.Id.slice(7, 19)).join(', '), { all }],
-    [all ? '사용되지 않는 볼륨 (--all, 이름 있는 것 포함)' : '익명 볼륨', 'volume.prune', vols, sum(vols, (v) => Math.max(0, v.UsageData?.Size ?? 0)), vols.map((v: any) => v.Name.slice(0, 20)).join(', '), { all }],
+  const sum = (xs: any[], f: (x: any) => number) => xs.reduce<number | null>((a, x) => { const n = f(x); return a === null || !(n >= 0) ? null : a + n; }, 0); // the Engine says -1 for a size it did not compute: not 0
+  const rows: [string, string, any[], number | null, string, Record<string, unknown>][] = [
+    ['중지된 컨테이너', 'container.prune', stopped, sum(stopped, (c) => c.SizeRw ?? 0), stopped.map((c: any) => c.Names?.[0]?.slice(1)).join(', '), {}],
+    [all ? '사용되지 않는 이미지 (-a)' : 'dangling 이미지', 'image.prune', imgs, sum(imgs, (i) => (i.SharedSize >= 0 ? i.Size - i.SharedSize : -1)), imgs.map((i: any) => i.RepoTags?.[0] ?? i.Id.slice(7, 19)).join(', '), { all }],
+    [all ? '사용되지 않는 볼륨 (--all, 이름 있는 것 포함)' : '익명 볼륨', 'volume.prune', vols, sum(vols, (v) => v.UsageData?.Size ?? -1), vols.map((v: any) => v.Name.slice(0, 20)).join(', '), { all }],
     ['사용되지 않는 네트워크', 'network.prune', freeNets, 0, freeNets.map((n) => n.Name).join(', '), {}],
     ['빌드 캐시', 'builder.prune', cache, sum(cache, (b) => b.Size), `${cache.length}개 레코드`, { all }],
   ];
@@ -211,9 +223,10 @@ function Prune() {
       <Card title="정리 미리보기" extra={<RealBadge />}>
         <label className="row small mb"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />공격적 모드 (-a / --all) — 사용되지 않는 태그 이미지와 이름 있는 볼륨까지</label>
         <div className="table-wrap"><table className="t"><thead><tr><th>대상</th><th>개수</th><th>회수</th><th>항목</th><th /></tr></thead><tbody>
-          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{fmtBytes(size)}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
+          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{fmtDocker(size) ?? '확인 불가'}{id === 'image.prune' && size !== null && xs.length > 0 && ' 이상'}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
             <td className="actions"><button className="btn sm danger" disabled={!xs.length} onClick={() => runAction(id, args).then(reload).catch(() => {})}><Trash2 />정리</button></td></tr>)}
         </tbody></table></div>
+        {imgs.length > 0 && <p className="small muted">이미지의 회수는 그 이미지만 쓰는 레이어의 합입니다. 함께 쓰는 레이어까지 지워지면 더 늘어납니다.</p>}
         {all && <Callout kind="warn">--all 볼륨 정리는 컨테이너가 쓰지 않는 <b>모든 데이터</b>를 지웁니다. DB 볼륨이라면 먼저 백업하세요.</Callout>}
       </Card>
       <div className="col" style={{ gap: 16 }}>

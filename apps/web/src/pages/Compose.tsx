@@ -185,14 +185,15 @@ function PlanInfo({ plan, problem, main, unused, given, dir, dirty }: { plan: Pl
 }
 
 function DownDialog({ target, onClose }: { target: Record<string, unknown>; onClose: () => void }) {
-  const [vol, setVol] = useState(false);
+  const [vol, setVol] = useState(false), [busy, setBusy] = useState(false), args = { ...target, volumes: vol };
   return (
-    <Dialog title="docker compose down" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn danger solid" onClick={() => runAction('compose.down', { ...target, volumes: vol }, { drawer: true }).then(onClose).catch(() => {})}>down{vol ? ' --volumes' : ''}</button></>}>
+    <Dialog title="docker compose down" onClose={onClose} footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn danger solid" disabled={busy} onClick={() => { setBusy(true); runAction('compose.down', args, { confirmed: true }).then(onClose).catch(() => setBusy(false)); }}>{vol ? '볼륨까지 삭제하고 내리기' : '내리기 실행'}</button></>}>
       <table className="t"><thead><tr><th /><th>컨테이너</th><th>네트워크</th><th>볼륨(데이터)</th></tr></thead><tbody>
         <tr><td><code>stop</code></td><td>중지(남음)</td><td>남음</td><td className="ok-c">보존</td></tr>
         <tr><td><code>down</code></td><td>삭제</td><td>삭제</td><td className="ok-c">보존</td></tr>
         <tr><td><code>down --volumes</code></td><td>삭제</td><td>삭제</td><td style={{ color: 'var(--err)' }}><b>삭제</b></td></tr></tbody></table>
       <label className="check mt"><input type="checkbox" checked={vol} onChange={(e) => setVol(e.target.checked)} />--volumes: Named Volume 데이터까지 삭제 (DB 데이터 사라짐)</label>
+      <Cmd cmd={ACTIONS['compose.down'].cli(args)} />
     </Dialog>
   );
 }

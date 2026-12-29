@@ -134,8 +134,7 @@ function AptInstall() {
           <p className="small muted mt">DAC 자동 실행을 위해 공식 명령에 <code>-y</code>와 <code>DEBIAN_FRONTEND=noninteractive</code>만 추가합니다. 터미널에서 직접 하려면 아래 명령을 복사하세요. DAC가 결과를 다시 점검합니다.</p>
         </Card>
         {allDone && <CatTip mood="happy"><b>설치 완료!</b> hello-world가 인사했고 DAC가 Engine API에 연결되었습니다. 이제 <a href="#/architecture/real">실제 구성</a>을 보거나 <a href="#/easy">Easy Center</a>로 첫 컨테이너를 실행해 보세요.</CatTip>}
-        {end && steps.dac?.status === 'failed' && <ReloginCard />}
-        {s?.engine === 'no-permission' && !end && <ReloginCard />}
+        {(s?.engine === 'no-permission' || (end && steps.dac?.status === 'failed')) && <ReloginCard />}{/* the steps of an ended job are not kept: after a reload only the state itself tells */}
         {state?.sources && <Card title="작성된 저장소 파일" extra={<code className="small">/etc/apt/sources.list.d/docker.sources</code>}><Cmd cmd={state.sources.trim()} prompt={false} wrap={false} /><SourcesExplain /></Card>}
       </div>
       <div className="col" style={{ gap: 16 }}>
@@ -232,7 +231,7 @@ function Manage() {
             <tr key={u}><td><code>{u}</code></td><td><Badge kind={a === 'active' ? 'ok' : 'err'}>{a || 'unknown'}</Badge></td><td className="small">{e || '—'}</td>
               <td className="actions">{u !== 'docker.socket' && <><button className="btn sm" onClick={() => svc(u, 'start')}>start</button> <button className="btn sm" onClick={() => svc(u, 'restart')}>restart</button> <button className="btn sm danger" onClick={() => svc(u, 'stop')}>stop</button></>}</td></tr>))}
         </tbody></table>
-        <p className="small muted mt"><b>docker.socket</b>은 소켓 활성화 유닛입니다. docker.service를 멈춰도 누군가 socket에 접속하면 systemd가 다시 docker를 깨울 수 있어요. 완전히 멈추려면 둘 다 stop 하세요.</p>
+        <p className="small muted mt"><b>docker.socket</b>은 소켓 활성화 유닛입니다. docker만 멈추면 누군가 socket에 접속하는 순간 systemd가 docker를 다시 켭니다(DAC도 몇 초마다 접속합니다). 그래서 위의 docker stop은 둘을 함께 멈추고, start는 둘을 함께 켭니다.</p>
         <Cmd cmd="sudo systemctl status docker" />
       </Card>
       <Card title="버전 변경 (업그레이드 · 다운그레이드)">

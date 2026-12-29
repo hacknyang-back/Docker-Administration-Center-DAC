@@ -33,6 +33,7 @@ check "check (fixed action) runs"             0  bash /helper.sh check
 check "service: unit outside whitelist"       3  bash /helper.sh service.restart sshd
 check "service: injected unit"                3  bash /helper.sh service.restart 'docker;id'
 check "service: whitelisted unit"             0  bash /helper.sh service.restart docker
+check "service: stop docker takes the socket with it" 0 sh -c 'bash /helper.sh service.stop docker | grep -qF "[stub] systemctl stop docker.socket docker"'
 check "packages: version not offered by apt"  3  bash /helper.sh install.packages '1.0;id'
 check "packages: option-like version"         3  bash /helper.sh install.packages -e
 for i in 1 2 3 4 5 6 7 8 9 10; do

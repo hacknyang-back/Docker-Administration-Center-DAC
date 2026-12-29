@@ -98,6 +98,19 @@ export async function preflight(): Promise<Check[]> {
   ];
 }
 
+/** Compose and Buildx are programs of their own that the docker command calls. `missing`: only when the CLI itself says that it does not know them (no answer is
+ *  not "missing"). The command follows the Docker that is there: Docker's own packages do not go with Ubuntu's docker.io, apt would remove one of them. */
+export async function plugins() {
+  const [c, b] = await Promise.all([run('docker', ['compose', 'version', '--short'], { timeoutMs: 8000 }), run('docker', ['buildx', 'version'], { timeoutMs: 8000 })]);
+  const compose = c.code === 0 ? c.stdout.trim() || null : null, buildx = b.code === 0 ? b.stdout.trim().split(' ')[1] ?? null : null;
+  const unknown = (r: { code: number; stderr: string }) => r.code !== 0 && /unknown (?:shorthand )?flag|unknown command|is not a docker command/i.test(r.stderr);
+  const off = [...(unknown(c) ? ['Compose'] : []), ...(unknown(b) ? ['Buildx'] : [])];
+  if (!off.length) return { compose, buildx, missing: null };
+  const have = (await run('dpkg-query', ['-W', '-f=${Package} ${db:Status-Status}\n', 'docker-ce', 'docker.io'], { timeoutMs: 8000 })).stdout.split('\n');
+  const names: Record<string, string> | null = have.includes('docker-ce installed') ? { Compose: 'docker-compose-plugin', Buildx: 'docker-buildx-plugin' } : have.includes('docker.io installed') ? { Compose: 'docker-compose-v2', Buildx: 'docker-buildx' } : null;
+  return { compose, buildx, missing: { names: off, cmd: names && `sudo apt update && sudo apt install -y ${off.map((n) => names[n]).join(' ')}` } };
+}
+
 /** Desktop / Rootless / group diagnostics (7.6, 7.8, 5.3). */
 export async function diagnostics() {
   const user = os.userInfo().username;

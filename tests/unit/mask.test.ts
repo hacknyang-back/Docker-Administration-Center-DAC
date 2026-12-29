@@ -22,6 +22,17 @@ describe('mask', () => {
     expect(mask('{"env":{"apiKey":"abc"}}')).toBe('{"env":{"apiKey":"••••••"}}');
     expect(mask('MONKEY=banana KEYBOARD=us')).toBe('MONKEY=banana KEYBOARD=us');
   });
+  it('hides the whole password of an address that has an @ in it (v0.4.1)', () => {
+    expect(mask('postgres://app:p@ss@db:5432/x')).toBe('postgres://app:••••••@db:5432/x');
+    expect(mask('redis://:a@b@c@cache/0 next')).toBe('redis://:••••••@cache/0 next');
+    expect(mask('mysql://me@corp.com:pw@x@db/x')).toBe('mysql://me@corp.com:••••••@db/x'); // a user name may have one too
+    expect(mask('https://ghp_abcdefghij0123456789@x@github.com/a')).toBe('https://••••••@github.com/a');
+    // the rest of a line stays, and JSON stays JSON
+    expect(mask('{"url":"http://u:p@h","mail":"a@b"}')).toBe('{"url":"http://u:••••••@h","mail":"a@b"}');
+    expect(JSON.parse(mask(JSON.stringify({ url: 'http://u:p@q"r@h/x', n: 1 })))).toEqual({ url: 'http://u:••••••@h/x', n: 1 });
+    expect(mask('redis://:a@h1/0,redis://:b@h2/0 me@corp.com')).toBe('redis://:••••••@h1/0,redis://:••••••@h2/0 me@corp.com');
+    for (const same of ['http://127.0.0.1:8080/a@b', 'ssh://git@github.com:22/x', 'npm i http://h:80/@scope/x@1', 'me@corp.com', 'http://me@host:8080/']) expect(mask(same)).toBe(same);
+  });
   it('covers quoted values with spaces, URL passwords, docker auth and bearer tokens (review)', () => {
     expect(mask('MYSQL_ROOT_PASSWORD="pa ss" next')).toBe('MYSQL_ROOT_PASSWORD="••••••" next');
     expect(mask('DATABASE_URL=postgres://app:hunter2@db:5432/x')).toBe('DATABASE_URL=postgres://app:••••••@db:5432/x');

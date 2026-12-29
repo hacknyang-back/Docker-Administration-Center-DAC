@@ -102,7 +102,7 @@ async function engine() {
   const PK = ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'];
   const ins = (await api('GET', '/install/state')).j;
   const dpkg = spawnSync('dpkg-query', ['-W', '-f=${Package} ${Status}\n', ...PK], { encoding: 'utf8' }).stdout;
-  check('설치 센터: 패키지 설치 상태 = dpkg-query', PK.every((p) => ins.pkgs?.find((x: any) => x.name === p)?.installed === new RegExp(`^${p} .* installed$`, 'm').test(dpkg)), ins.method);
+  check('설치 센터: 패키지 설치 상태 = dpkg-query', Array.isArray(ins.pkgs) && PK.every((p) => !!ins.pkgs.find((x: any) => x.name === p)?.installed === new RegExp(`^${p} .* installed$`, 'm').test(dpkg)), ins.method);
   check('설치 센터: docker 서비스 상태 = systemctl', ins.service?.docker === spawnSync('systemctl', ['is-active', 'docker'], { encoding: 'utf8' }).stdout.trim(), ins.service?.docker);
   const dg = (await api('GET', '/install/diagnostics')).j;
   check('설치 센터: docker 그룹 진단 = id -nG', dg.group?.member === execFileSync('id', ['-nG'], { encoding: 'utf8' }).trim().split(/\s+/).includes('docker'));
@@ -605,11 +605,10 @@ async function templates() {
     if (!project.startsWith(R)) { check(`${t.dir}: 복사본이 독립 프로젝트`, false, project); continue; }
     projects.add(project);
     if (t.dir === 'mariadb') { const f = join(workspace, name, 'db_root_password.txt'); check('mariadb: 복사 시 secret 파일 생성(0600, 48자)', existsSync(f) && (statSync(f).mode & 0o777) === 0o600 && readFileSync(f, 'utf8').trim().length === 48); }
-    // one-shot templates (verify expects an exited container) are run without --wait, as their README says
-    const oneShot = (t.verify ?? []).some((c: any) => c['container.status']?.status === 'exited');
-    const up = await waitJob(await act('compose.up', { dir: name, wait: !oneShot }), 900000);
+    // with --wait, as the button has it: a container that did its work and ended with 0 is a success too
+    const up = await waitJob(await act('compose.up', { dir: name, wait: true }), 900000);
     const v = (await api('POST', `/templates/${t.dir}/verify`, { copy: name })).j;
-    check(`${t.dir}: up${oneShot ? "" : " --wait"} → ${up?.status} · 템플릿 검증 ${v.ok ? '통과' : '실패'}`, up?.status === 'success' && v.ok,
+    check(`${t.dir}: up --wait → ${up?.status} · 템플릿 검증 ${v.ok ? '통과' : '실패'}`, up?.status === 'success' && v.ok,
       up?.status !== 'success' ? up?.error : v.results?.filter((r: any) => !r.ok).map((r: any) => `${r.cond} → ${r.detail}`).join('; '));
     const down = await waitJob(await act('compose.down', { dir: name, volumes: true, removeOrphans: true }), 300000);
     const left = docker('ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`);
@@ -807,7 +806,7 @@ async function ui() {
   if (foreignLab.length) check('실습 자원 정리 — 실행 보류: 감사 외 DAC 실습 자원 존재', false, foreignLab.join(','));
   else {
     await pg.getByRole('button', { name: '실습 자원 정리' }).click();
-    await pg.getByRole('button', { name: '삭제 실행' }).click();
+    await pg.getByRole('button', { name: '정리 실행' }).click();
     const gone = await until(() => !inspect(`${R}-pz`) && !inspect(`${R}-ex`) && !inspect(`${R}-anon`) && !exists('network', `${R}-pn`), 20000);
     check('UI 확인 창 → 실습 정리: 미리보기의 컨테이너·네트워크와 익명 볼륨 삭제', gone && !!anonVol && !exists('volume', anonVol!), `anon ${anonVol?.slice(0, 12)}`);
   }

@@ -28,7 +28,7 @@ actions:
 verify:
 - container.absent: dac-web
 - container.absent: dac-oom
-explain: 수고했어요! 설치부터 3-Tier 배포, 장애 진단까지 직접 해 봤습니다. 다음은 프로젝트 템플릿으로 실제 스택을 띄워 보거나, Learning Center에서 깊이 있게 공부해 보세요.
+explain: 수고했어요! 설치부터 3-Tier 배포, 장애 진단까지 직접 해 봤습니다. 볼륨(dac-data)과 만든 이미지(dac-app)는 데이터라서 지우지 않고 남겨 두었습니다. 필요 없으면 볼륨·이미지 화면에서 지우세요. 다음은 프로젝트 템플릿으로 실제 스택을 띄워 보거나, Learning Center에서 깊이 있게 공부해 보세요.
 manual: |-
   docker ps -aq --filter label=com.hacknyang.dac.managed=true | xargs -r docker rm -f
   docker system df

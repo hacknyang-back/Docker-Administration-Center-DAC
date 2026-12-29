@@ -4,7 +4,7 @@ import { get } from './api';
 import { parseRoute } from './route';
 import { store } from './store';
 
-export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok'; detail?: string; version?: any; compose: string | null; buildx: string | null; socketPath: string; contextName: string; apiVersion: string | null; group: { exists: boolean; member: boolean; activeInProcess: boolean }; helper: 'installed' | 'password' ; helperInfo?: { problem: 'different' | 'unsafe' | 'not_allowed' | null; release: boolean | null; sha256: string | null }}
+export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' | 'unresponsive' | 'ok'; detail?: string; version?: any; compose: string | null; buildx: string | null; /** Not installed; `cmd` null = no command is known for this Docker. */ missing?: { names: string[]; cmd: string | null } | null; socketPath: string; contextName: string; apiVersion: string | null; group: { exists: boolean; member: boolean; activeInProcess: boolean }; helper: 'installed' | 'password' ; helperInfo?: { problem: 'different' | 'unsafe' | 'not_allowed' | null; release: boolean | null; sha256: string | null }}
 export const statusStore = store<Status | null>(null);
 /** DAC's own server did not answer the last status request: whatever the strip says about the Engine is old. */
 export const statusLost = store(false);

@@ -6,7 +6,7 @@
 
 ```bash
 cd ~/dac-workspace/hello-world
-docker compose up       # 메시지를 출력하고 끝납니다 (--wait 는 계속 실행되는 서비스용이라 여기서는 실패로 끝납니다)
+docker compose up       # 메시지를 출력하고 끝납니다 (터미널에서 --wait 를 붙이면 할 일을 마쳤어도 실패로 끝납니다. DAC의 up 은 종료 코드 0을 보고 성공으로 알립니다)
 docker compose ps -a
 ```
 

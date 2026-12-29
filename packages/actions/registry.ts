@@ -140,7 +140,7 @@ const defs: ActionDef[] = [
   R({ id: 'install.apt', title: { ko: 'Docker Engine 설치 (APT 저장소)', en: 'Install Docker Engine (apt repo)' }, cli: (a) => installScript(a.version, a.from, a.skipGroup), risk: 'change', refs: ['engine-install-ubuntu'], learn: ['install-structure'], job: true }),
   R({ id: 'postinstall.docker-group', title: { ko: 'docker 그룹에 사용자 추가', en: 'Add user to docker group' }, cli: (a) => `sudo groupadd docker\nsudo usermod -aG docker ${a.user ? q(a.user) : '$USER'}\nnewgrp docker   # 또는 로그아웃 후 다시 로그인`, risk: 'change', refs: ['linux-postinstall', 'security-docker-daemon'], learn: ['docker-group'] }),
   R({ id: 'postinstall.fix-dotdocker', title: { ko: '~/.docker 권한 정리', en: 'Fix ~/.docker ownership' }, cli: () => 'sudo chown "$USER":"$USER" /home/"$USER"/.docker -R\nsudo chmod g+rwx "$HOME/.docker" -R', risk: 'change', refs: ['linux-postinstall'] }),
-  ...(['start', 'stop', 'restart', 'enable', 'disable'] as const).map((v) => R({ id: `service.${v}`, title: { ko: `서비스 ${v}`, en: `Service ${v}` }, cli: (a) => `sudo systemctl ${v} ${q(a.unit ?? 'docker')}`, risk: v === 'stop' || v === 'disable' ? 'destructive' : 'change', impact: v === 'stop' ? ['running containers stop (unless live-restore)'] : undefined, refs: ['linux-postinstall', 'daemon-start'], learn: ['docker-daemon'] })),
+  ...(['start', 'stop', 'restart', 'enable', 'disable'] as const).map((v) => R({ id: `service.${v}`, title: { ko: `서비스 ${v}`, en: `Service ${v}` }, /* docker.socket starts Docker again at the next request, DAC's own too: stopped means both */ cli: (a) => `sudo systemctl ${v} ${v === 'stop' && (a.unit ?? 'docker') === 'docker' ? 'docker.socket ' : ''}${q(a.unit ?? 'docker')}`, risk: v === 'stop' || v === 'disable' ? 'destructive' : 'change', impact: v === 'stop' || v === 'restart' ? ['running containers stop (unless live-restore)'] : undefined, refs: ['linux-postinstall', 'daemon-start'], learn: ['docker-daemon'] })),
   R({ id: 'uninstall.purge', title: { ko: 'Docker 패키지 제거', en: 'Uninstall packages' }, cli: () => 'sudo apt purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin docker-ce-rootless-extras', risk: 'destructive', impact: ['Docker programs (data kept)'], refs: ['engine-install-ubuntu-uninstall'] }),
   R({ id: 'uninstall.data', title: { ko: 'Docker 데이터 영구 삭제', en: 'Delete Docker data' }, cli: () => 'sudo rm -rf /var/lib/docker\nsudo rm -rf /var/lib/containerd', risk: 'destructive', impact: ['ALL images, containers, volumes (permanent)'], refs: ['engine-install-ubuntu-uninstall'] }),
   R({ id: 'uninstall.repo', title: { ko: 'APT 저장소 설정 제거', en: 'Remove apt source' }, cli: () => 'sudo rm /etc/apt/sources.list.d/docker.sources\nsudo rm /etc/apt/keyrings/docker.asc', risk: 'change', refs: ['engine-install-ubuntu-uninstall'] }),
@@ -152,6 +152,21 @@ const defs: ActionDef[] = [
 ];
 
 /** The official apt-repo install sequence (7.2) — shown verbatim; the helper runs the same steps. */
+/** The words of the confirm window: the button is called what it does, and the badge and the list name only what this call really touches. */
+export function confirmWords(def: ActionDef, a: A = {}): { run: { ko: string; en: string }; badge: { ko: string; en: string }; impact: string[] } {
+  const v = def.id.split('.')[1], vol = !['compose.down', 'lab.cleanup'].includes(def.id) || a.volumes, impact = (def.impact ?? []).filter((i) => vol || !i.startsWith('volumes')).map((i) => (vol ? i : i.replace('/volumes', '')));
+  if (def.id === 'lab.cleanup' && !vol) impact.push('anonymous volumes'); // `rm -v` takes them with the container
+  const badge = { read: { ko: '조회', en: 'Read only' }, change: { ko: '상태 변경', en: 'Changes state' }, destructive: { ko: '데이터 삭제 · 되돌릴 수 없음', en: 'Deletes data, cannot be undone' } }[def.risk];
+  if (def.risk !== 'destructive') return { run: { ko: '실행', en: 'Run' }, badge, impact };
+  if (def.id === 'volume.restore') return { run: { ko: '복원 실행', en: 'Restore' }, badge: { ko: '볼륨의 파일을 덮어씀 · 되돌릴 수 없음', en: 'Overwrites files in the volume, cannot be undone' }, impact };
+  if (def.id === 'service.stop') return { run: { ko: '중지 실행', en: 'Stop' }, badge: { ko: '실행 중인 컨테이너에 영향', en: 'Affects running containers' }, impact };
+  if (def.id === 'service.disable') return { run: { ko: '자동 시작 끄기', en: 'Disable' }, badge: { ko: '부팅할 때 켜지지 않음 · docker 명령을 쓰면 켜짐', en: 'Not started at boot, but by the first docker command' }, impact };
+  if (def.id === 'uninstall.purge') return { run: { ko: '제거 실행', en: 'Uninstall' }, badge: { ko: '프로그램 제거 · 데이터는 남음', en: 'Removes programs, keeps the data' }, impact };
+  const run = def.id === 'compose.down' ? { ko: '내리기 실행', en: 'Take down' } : ['prune', 'cleanup'].includes(v) ? { ko: '정리 실행', en: 'Clean up' } : { ko: '삭제 실행', en: 'Delete' };
+  if (def.id === 'lab.cleanup' && !vol) return { run, badge: { ko: '이름 있는 볼륨은 남음 · 익명 볼륨은 컨테이너와 함께 삭제', en: 'Keeps named volumes, deletes anonymous ones with their containers' }, impact };
+  return { run, badge: vol ? badge : { ko: '컨테이너와 네트워크 삭제 · 볼륨은 남음', en: 'Removes containers and networks, keeps volumes' }, impact };
+}
+
 export const INSTALL_STEPS: { id: string; helper?: string; title: { ko: string; en: string }; cmd: string; learn: string }[] = [
   { id: 'conflicts', helper: 'install.remove-conflicts', title: { ko: '충돌 패키지 제거', en: 'Remove conflicting packages' }, cmd: 'sudo apt remove $(dpkg --get-selections docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc | cut -f1)', learn: 'Ubuntu 기본 저장소의 docker.io 등은 공식 패키지와 파일이 겹칩니다. 있으면 먼저 지웁니다.' },
   { id: 'update1', helper: 'install.apt-update', title: { ko: '패키지 목록 갱신', en: 'apt update' }, cmd: 'sudo apt update', learn: 'APT가 저장소에서 최신 패키지 목록을 내려받습니다.' },
