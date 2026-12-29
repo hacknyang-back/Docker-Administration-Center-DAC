@@ -11,6 +11,8 @@ TARGET_USER="${SUDO_USER:-}"
 CONFLICTS="docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc"
 PKGS="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
 say() { printf '\n$ %s\n' "$*"; }
+# systemd refuses the 4th start of Docker within a minute, with good settings too. Each of these starts is asked for by a person.
+again() { systemctl reset-failed docker 2>/dev/null || true; }
 
 case "$ACTION" in
   install.remove-conflicts)
@@ -73,6 +75,7 @@ EOF
     verb="${ACTION#service.}"
     case "$ARG" in docker|containerd|docker.socket) ;; *) echo "허용되지 않은 서비스: $ARG" >&2; exit 3 ;; esac
     UNITS=("$ARG"); [ "$verb $ARG" != "stop docker" ] || UNITS=(docker.socket docker) # the socket would start Docker again at the next request
+    case "$verb" in start|restart) again ;; esac
     say "systemctl $verb ${UNITS[*]}"; systemctl "$verb" "${UNITS[@]}"
     systemctl is-active "$ARG" || true; systemctl is-enabled "$ARG" || true ;;
   apt.versions)
@@ -116,11 +119,11 @@ EOF
     MODE=0644 # %N: two backups in one second would leave only the second
     if [ -f /etc/docker/daemon.json ]; then MODE=$(stat -L -c %a /etc/docker/daemon.json); BK="/etc/docker/daemon.json.dac-bak.$(date +%s%N)"; say "cp /etc/docker/daemon.json $BK"; cp /etc/docker/daemon.json "$BK"; fi
     say "install -m $MODE $CAND /etc/docker/daemon.json"; install -m "$MODE" "$CAND" /etc/docker/daemon.json
-    say "systemctl restart docker"
+    say "systemctl restart docker"; again
     if ! systemctl restart docker || ! systemctl is-active --quiet docker; then
       echo "재시작 실패 — 백업으로 복구합니다" >&2
       if [ -n "$BK" ]; then cp "$BK" /etc/docker/daemon.json; else rm -f /etc/docker/daemon.json; fi
-      systemctl reset-failed docker || true; systemctl restart docker || true
+      again; systemctl restart docker || true
       journalctl -u docker --no-pager -n 20 >&2 || true
       exit 4
     fi
@@ -129,7 +132,7 @@ EOF
     BK=$(ls -1t /etc/docker/daemon.json.dac-bak.* 2>/dev/null | head -1 || true)
     [ -n "$BK" ] || { echo "백업 없음" >&2; exit 3; }
     say "cp $BK /etc/docker/daemon.json"; cp "$BK" /etc/docker/daemon.json
-    say "systemctl restart docker"; systemctl restart docker ;;
+    say "systemctl restart docker"; again; systemctl restart docker ;;
   firewall.inspect)
     say "iptables -S DOCKER-USER"; iptables -S DOCKER-USER 2>&1 || true
     say "iptables -t nat -S DOCKER"; iptables -t nat -S DOCKER 2>&1 || true

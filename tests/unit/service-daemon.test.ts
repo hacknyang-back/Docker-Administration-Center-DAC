@@ -13,9 +13,13 @@ describe('stopping Docker (v0.4.1)', () => {
   });
   it('the helper runs what is shown', () => {
     const src = readFileSync(new URL('../../privileged/dac-helper.sh', import.meta.url), 'utf8'), part = src.slice(src.indexOf('  service.start|'), src.indexOf('  apt.versions)'));
-    const run = (verb: string, unit: string) => spawnSync('bash', ['-c', `set -euo pipefail; say() { echo "$ $*"; }; systemctl() { echo "RUN $*"; }; ACTION=service.${verb}; ARG=${unit}; case "$ACTION" in\n${part}\nesac`], { encoding: 'utf8' }).stdout;
+    const run = (verb: string, unit: string) => spawnSync('bash', ['-c', `set -euo pipefail; say() { echo "$ $*"; }; systemctl() { echo "RUN $*"; }\n${src.match(/^again\(\).*$/m)?.[0] ?? ''}\nACTION=service.${verb}; ARG=${unit}; case "$ACTION" in\n${part}\nesac`], { encoding: 'utf8' }).stdout;
     expect(run('stop', 'docker')).toContain('RUN stop docker.socket docker\n'); expect(run('stop', 'docker')).toContain('$ systemctl stop docker.socket docker\n');
     expect(run('stop', 'containerd')).toContain('RUN stop containerd\n'); expect(run('start', 'docker')).toContain('RUN start docker\n');
+    // systemd refuses the 4th start in a minute, however good the settings are: whoever presses the button wants it started
+    for (const v of ['start', 'restart']) expect(run(v, 'docker')).toMatch(new RegExp(`RUN reset-failed docker\\n[^]*RUN ${v} docker\\n`));
+    const apply = src.slice(src.indexOf('  daemon.apply)'), src.indexOf('  firewall.inspect)'));
+    expect(apply).toMatch(/again\n    if ! systemctl restart docker /); expect(apply.match(/again; systemctl restart docker/g)).toHaveLength(2);
   });
 });
 
