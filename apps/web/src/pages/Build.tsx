@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Hammer, Trash2, FileCode2, Square } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, get, post, fmtBytes, cliText } from '../lib/api';
-import { diskUse } from '../lib/df';
+import { diskUse, fmtDocker } from '../lib/df';
 import { tr } from '../lib/i18n';
 import { go } from '../lib/state';
 import { PageHead, Card, NeedDocker, Badge, Field, Cmd, Tabs, RealBadge, KV, Empty } from '../components/ui';
@@ -98,7 +98,7 @@ function BuildRun({ dir }: { dir: string }) {
 function CacheTab() {
   const { data, reload } = useApi<any>('/cli/buildx-du', 0);
   const { data: df } = useApi<any>('/docker/system/df');
-  const use = diskUse(df).cache, bytes = (b: number | null) => (!df ? '—' : b === null ? '확인 불가' : fmtBytes(b));
+  const use = diskUse(df).cache, bytes = (b: number | null) => (!df ? '—' : fmtDocker(b) ?? '확인 불가');
   return (
     <div className="grid g2">
       <Card title="빌드 캐시 사용량" extra={<RealBadge />}>

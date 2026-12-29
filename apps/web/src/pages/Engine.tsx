@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { ShieldCheck, Save, Trash2, CheckCircle2, AlertTriangle, CircleHelp } from 'lucide-react';
 import { lineDiff } from '../../../../packages/lint/diff';
 import { useApi, post, cliText, fmtBytes, cname } from '../lib/api';
-import { useStatus } from '../lib/state';
+import { useStatus, go } from '../lib/state';
+import { tabOf } from '../lib/route';
+import { fmtDocker } from '../lib/df';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, KV, RealBadge, NeedDocker, Field, ErrorState } from '../components/ui';
 import { Editor } from '../components/Editor';
 import { runAction } from '../components/actions';
@@ -11,12 +13,12 @@ import { CHECKS } from '../lib/securityChecks';
 
 type Tab = 'daemon' | 'logging' | 'security' | 'firewall' | 'context' | 'prune';
 
-export default function Engine() {
-  const [tab, setTab] = useState<Tab>('daemon');
+export default function Engine({ route }: { route: { parts: string[] } }) {
+  const tab = tabOf<Tab>(route.parts, ['daemon', 'logging', 'security', 'firewall', 'context', 'prune']);
   return (
     <div className="page">
       <PageHead page="engine" learn={['daemon-json', 'docker-daemon', 'security-overview']} />
-      <Tabs value={tab} onChange={setTab} tabs={[['daemon', 'daemon.json'], ['logging', '로깅'], ['security', '보안 점검'], ['firewall', '방화벽'], ['context', 'Context'], ['prune', '시스템 정리']]} />
+      <Tabs value={tab} onChange={(v) => go('engine/' + v)} tabs={[['daemon', 'daemon.json'], ['logging', '로깅'], ['security', '보안 점검'], ['firewall', '방화벽'], ['context', 'Context'], ['prune', '시스템 정리']]} />
       <div className="mt">
         {tab === 'daemon' && <Daemon />}
         {tab === 'logging' && <NeedDocker><Logging /></NeedDocker>}
@@ -211,7 +213,7 @@ function Prune() {
       <Card title="정리 미리보기" extra={<RealBadge />}>
         <label className="row small mb"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />공격적 모드 (-a / --all) — 사용되지 않는 태그 이미지와 이름 있는 볼륨까지</label>
         <div className="table-wrap"><table className="t"><thead><tr><th>대상</th><th>개수</th><th>회수</th><th>항목</th><th /></tr></thead><tbody>
-          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{size === null ? '확인 불가' : id === 'image.prune' && xs.length ? `${fmtBytes(size)} 이상` : fmtBytes(size)}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
+          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{fmtDocker(size) ?? '확인 불가'}{id === 'image.prune' && size !== null && xs.length > 0 && ' 이상'}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
             <td className="actions"><button className="btn sm danger" disabled={!xs.length} onClick={() => runAction(id, args).then(reload).catch(() => {})}><Trash2 />정리</button></td></tr>)}
         </tbody></table></div>
         {imgs.length > 0 && <p className="small muted">이미지의 회수는 그 이미지만 쓰는 레이어의 합입니다. 함께 쓰는 레이어까지 지워지면 더 늘어납니다.</p>}

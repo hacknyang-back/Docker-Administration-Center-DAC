@@ -21,3 +21,9 @@ export function diskUse(df: any): { images: Use; containers: Use; volumes: Use; 
     cache: own(df?.BuildCacheUsage) ?? list(df?.BuildCache, (all) => { const xs = all.filter((b) => !b.Shared); return { size: sum(xs.map((b) => num(b.Size))), reclaim: sum(xs.filter((b) => !b.InUse).map((b) => num(b.Size))) }; }),
   };
 }
+/** Units of 1000 and four digits, as `docker system df` prints them. DAC's fmtBytes counts in 1024: the same value would look like another one. */
+export const fmtDocker = (b: number | null): string | null => {
+  if (b === null) return null;
+  const u = ['B', 'kB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; }
+  return `${+b.toPrecision(4)} ${u[i]}`;
+};

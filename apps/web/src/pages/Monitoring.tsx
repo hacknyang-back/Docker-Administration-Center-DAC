@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { useApi, useWs, fmtBytes, resumeEvents, cname } from '../lib/api';
-import { diskUse } from '../lib/df';
+import { diskUse, fmtDocker } from '../lib/df';
 import { PageHead, Card, Tabs, Badge, Meter, StateBadge, RealBadge, NeedDocker, Empty, Cmd, Kpi, ErrorState } from '../components/ui';
 import { useStats } from '../components/StatsPanel';
 
@@ -107,14 +107,14 @@ function Events() {
 function Disk() {
   const { data: df, error, reload } = useApi<any>('/docker/system/df', 15000);
   if (!df) return error ? <Card title="docker system df"><ErrorState error={error} onRetry={reload} /></Card> : <Card title="docker system df"><span className="skel" style={{ height: 22 }} /></Card>;
-  const use = diskUse(df), bytes = (b: number | null) => (b === null ? '확인 불가' : fmtBytes(b));
+  const use = diskUse(df), bytes = (b: number | null) => fmtDocker(b) ?? '확인 불가';
   const rows: [string, number | null, number | null, string][] = ([['이미지', use.images, 'images'], ['컨테이너 (쓰기 레이어)', use.containers, 'containers'], ['볼륨', use.volumes, 'volumes'], ['빌드 캐시', use.cache, 'build']] as const).map(([name, u, page]) => [name, u.size, u.reclaim, page]);
   const total = rows.reduce((a, r) => a + (r[1] ?? 0), 0) || 1;
   const COLORS = ['#9333EA', '#2496ED', '#16A34A', '#DB2777'];
   return (
     <Card title="docker system df" extra={<RealBadge />}>
       <div style={{ display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden', background: 'var(--border)' }} role="img" aria-label="유형별 디스크 사용 비율">
-        {rows.map((r, i) => !!r[1] && <div key={r[0]} style={{ width: `${(100 * r[1]) / total}%`, background: COLORS[i] }} title={`${r[0]} ${fmtBytes(r[1])}`} />)}
+        {rows.map((r, i) => !!r[1] && <div key={r[0]} style={{ width: `${(100 * r[1]) / total}%`, background: COLORS[i] }} title={`${r[0]} ${bytes(r[1])}`} />)}
       </div>
       <div className="table-wrap mt"><table className="t"><thead><tr><th>유형</th><th>사용</th><th>회수 가능</th><th /></tr></thead><tbody>
         {rows.map((r, i) => <tr key={r[0]}><td><span className="row" style={{ flexWrap: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 3, background: COLORS[i], flex: 'none' }} />{r[0]}</span></td><td className="mono small">{bytes(r[1])}</td><td className="mono small">{bytes(r[2])}</td><td className="actions">{r[3] !== 'build' ? <a className="btn sm" href={'#/' + r[3]}>보기</a> : <a className="btn sm" href="#/build">보기</a>}</td></tr>)}

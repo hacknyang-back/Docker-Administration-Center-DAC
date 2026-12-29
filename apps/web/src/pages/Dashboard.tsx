@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Cpu, MemoryStick, HardDrive, Network, Clock, Box, Layers, Database, Boxes, ArrowRight, GraduationCap, Server, History as HistoryIcon, Radio } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { useApi, get, fmtBytes, fmtAgo, fmtDur, useWs, resumeEvents } from '../lib/api';
-import { diskUse, type Use } from '../lib/df';
+import { diskUse, fmtDocker, type Use } from '../lib/df';
 import { useStatus, go, engineUp } from '../lib/state';
 import { L, tr, useT } from '../lib/i18n';
 import { PageHead, Card, Kpi, Meter, Spark, Badge, RealBadge, NeedDocker, KV, Section, ErrorState } from '../components/ui';
@@ -78,7 +78,7 @@ function DockerSection() {
     { label: tr('이미지', 'Images'), ...use.images }, { label: tr('컨테이너(쓰기 레이어)', 'Containers (writable layer)'), ...use.containers },
     { label: tr('로컬 볼륨', 'Local volumes'), ...use.volumes }, { label: tr('빌드 캐시', 'Build cache'), ...use.cache },
   ] : [];
-  const maxDf = Math.max(1, ...dfRows.map((r) => r.size ?? 0)), bytes = (b: number | null) => (b === null ? tr('확인 불가', 'unknown') : fmtBytes(b));
+  const maxDf = Math.max(1, ...dfRows.map((r) => r.size ?? 0)), bytes = (b: number | null) => fmtDocker(b) ?? tr('확인 불가', 'unknown');
   const dangling = df ? (df.Images ?? []).filter((i: any) => !i.RepoTags?.length || i.RepoTags?.[0] === '<none>:<none>').length : '—';
   const userNets = nets ? nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name)).length : '—';
   const projects = Array.isArray(compose?.data) ? compose.data : null;
@@ -99,6 +99,7 @@ function DockerSection() {
               <div className="row small"><b>{r.label}</b><span className="muted num">{r.count === null ? '—' : tr(`${r.count}개`, `${r.count}`)}</span><span className="spacer" /><span className="num">{bytes(r.size)}</span><span className="muted num">{tr('회수 가능', 'reclaimable')} {bytes(r.reclaim)}</span></div>
               <div className="meter" style={{ height: 10 }}><i style={{ width: `${(100 * (r.size ?? 0)) / maxDf}%` }} /></div>
             </div>)}
+            {df && <div className="small muted">{tr('터미널의 docker system df와 같은 값입니다. 쓰지 않는 이미지를 모두 지울 때 비는 용량은 자원 정리에서 봅니다.', 'The same values as docker system df. What removing every unused image frees is shown under Clean up.')}</div>}
             {info.Driver === 'overlayfs' && <div className="small muted">{tr('containerd image store를 쓰는 Engine에서는 이미지 데이터가', 'With the containerd image store, image data also lives in')} <code>/var/lib/containerd</code>{tr('에도 저장됩니다.', '.')}</div>}
             <div className="row"><button className="btn sm" onClick={() => go('engine/prune')}>{tr('자원 정리', 'Clean up')}<ArrowRight /></button></div>
           </div>
