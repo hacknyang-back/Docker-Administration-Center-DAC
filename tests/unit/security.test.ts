@@ -157,7 +157,7 @@ describe('failure paths that were code-reviewed only (functional audit PARTIAL),
     fakeSudo('Sorry, try again.', 1);
     await expect(checkPassword('wrong')).resolves.toBe(false);
     fakeSudo('dacuser is not in the sudoers file.', 1);
-    await expect(checkPassword('pw')).rejects.toThrow('check 실패 (exit 1)');
+    await expect(checkPassword('pw')).rejects.toThrow(/dacuser is not in the sudoers file.*(exit 1)/);
   });
 
   it('DEF-13: after the packages step, a dead daemon fails the install; only a socket permission error asks for re-login', async () => {

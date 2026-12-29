@@ -605,11 +605,10 @@ async function templates() {
     if (!project.startsWith(R)) { check(`${t.dir}: 복사본이 독립 프로젝트`, false, project); continue; }
     projects.add(project);
     if (t.dir === 'mariadb') { const f = join(workspace, name, 'db_root_password.txt'); check('mariadb: 복사 시 secret 파일 생성(0600, 48자)', existsSync(f) && (statSync(f).mode & 0o777) === 0o600 && readFileSync(f, 'utf8').trim().length === 48); }
-    // one-shot templates (verify expects an exited container) are run without --wait, as their README says
-    const oneShot = (t.verify ?? []).some((c: any) => c['container.status']?.status === 'exited');
-    const up = await waitJob(await act('compose.up', { dir: name, wait: !oneShot }), 900000);
+    // with --wait, as the button has it: a container that did its work and ended with 0 is a success too
+    const up = await waitJob(await act('compose.up', { dir: name, wait: true }), 900000);
     const v = (await api('POST', `/templates/${t.dir}/verify`, { copy: name })).j;
-    check(`${t.dir}: up${oneShot ? "" : " --wait"} → ${up?.status} · 템플릿 검증 ${v.ok ? '통과' : '실패'}`, up?.status === 'success' && v.ok,
+    check(`${t.dir}: up --wait → ${up?.status} · 템플릿 검증 ${v.ok ? '통과' : '실패'}`, up?.status === 'success' && v.ok,
       up?.status !== 'success' ? up?.error : v.results?.filter((r: any) => !r.ok).map((r: any) => `${r.cond} → ${r.detail}`).join('; '));
     const down = await waitJob(await act('compose.down', { dir: name, volumes: true, removeOrphans: true }), 300000);
     const left = docker('ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`);
