@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, dirname, relative, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { api, engineState, conn, refreshContext, apiPath, gone } from '../adapters/docker.ts';
-import { systemInfo, preflight, diagnostics, cpuPercent } from '../adapters/system.ts';
+import { systemInfo, preflight, plugins, diagnostics, cpuPercent } from '../adapters/system.ts';
 import { run, sh } from '../lib/exec.ts';
 import { execute, wsPath, projectPath, planOf, projectName, dockerCli } from '../actions.ts';
 import { readRegular, textOf, writeInPlace } from '../lib/files.ts';
@@ -25,10 +25,10 @@ let statusCache: { at: number; v: unknown } | null = null;
 async function status(force = false) {
   if (!force && statusCache && Date.now() - statusCache.at < 3000) return statusCache.v;
   await refreshContext().catch(() => {});
-  const [engine, compose, buildx, diag, helper] = await Promise.all([
-    engineState(), sh('docker', ['compose', 'version', '--short']), sh('docker', ['buildx', 'version']), diagnostics(), helperState(),
+  const [engine, { compose, buildx, missing }, diag, helper] = await Promise.all([
+    engineState(), plugins(), diagnostics(), helperState(),
   ]);
-  const v = { engine: engine.state, detail: engine.detail, version: engine.version, compose: compose || null, buildx: buildx.split(' ')[1] ?? null, ...conn(), group: diag.group, helper: helper.mode, helperInfo: helper };
+  const v = { engine: engine.state, detail: engine.detail, version: engine.version, compose, buildx, missing, ...conn(), group: diag.group, helper: helper.mode, helperInfo: helper };
   statusCache = { at: Date.now(), v };
   return v;
 }

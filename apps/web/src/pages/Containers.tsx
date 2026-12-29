@@ -16,6 +16,9 @@ import { XTerm } from '../components/XTerm';
 import { LogStream } from '../components/LogStream';
 import { StatsPanel } from '../components/StatsPanel';
 
+/** A running container is removed without being stopped first: said before, not only by --force in the command. */
+const whileRunning = (on: boolean) => (on ? { warning: tr('실행 중인 컨테이너입니다. 멈추는 신호를 기다리지 않고 바로 끝내고 지웁니다(--force). 이름을 확인하세요.', 'This container is running. It is ended at once and removed (--force). Check its name.') } : {});
+
 export default function Containers({ route }: { route: { parts: string[] } }) {
   return <div className="page"><NeedDocker>{route.parts[1] ? <Detail id={route.parts[1]} tab={route.parts[2]} /> : <List />}</NeedDocker></div>;
 }
@@ -32,10 +35,10 @@ function List() {
   const is = (c: any, k: CFilter) => k === 'all' || (k === 'running' ? c.State === 'running' : k === 'stopped' ? c.State !== 'running' : k === 'compose' ? !!c.Labels?.['com.docker.compose.project'] : !!c.Labels?.['com.hacknyang.dac.managed']);
   const rows = useMemo(() => all.filter((c) => is(c, f) && (cname(c) + c.Image + c.State + (c.Labels?.['com.docker.compose.project'] ?? '')).toLowerCase().includes(q.toLowerCase())), [data, q, f]);
   const { view, pager } = usePaged(rows, 25);
-  const act = async (id: string, a: string, args: any = {}) => { await runAction('container.' + a, { id, name: id, ...args }).catch(() => {}); reload(); };
+  const act = async (id: string, a: string, args: any = {}) => { await runAction('container.' + a, { id, name: id, ...args }, a === 'remove' ? whileRunning(args.force) : {}).catch(() => {}); reload(); };
   // only what the search and filter show: a row ticked earlier and hidden since is not in view when the button is pressed
   const targets = rows.map(cname).filter((n) => sel.has(n)), hidden = all.filter((c) => sel.has(cname(c))).length - targets.length, allOn = rows.length > 0 && targets.length === rows.length;
-  const bulk = async (a: string) => { for (const id of targets) await runAction('container.' + a, { id, name: id, force: true }).catch(() => {}); setSel(new Set([...sel].filter((n) => !targets.includes(n)))); reload(); };
+  const bulk = async (a: string) => { for (const id of targets) { const on = a === 'remove' && all.some((c) => cname(c) === id && ['running', 'paused', 'restarting'].includes(c.State)); await runAction('container.' + a, { id, name: id, force: on }, whileRunning(on)).catch(() => {}); } setSel(new Set([...sel].filter((n) => !targets.includes(n)))); reload(); };
   const count = (k: CFilter) => (data ? all.filter((c) => is(c, k)).length : undefined); // unknown is not 0
   return (
     <>
@@ -196,7 +199,7 @@ function Detail({ id, tab = 'overview' }: { id: string; tab?: string }) {
           {!st.Running && <button className="btn primary" onClick={() => act('start')}><Play />시작</button>}
           <button className="btn" onClick={() => act('restart')}><RotateCw />재시작</button>
           <button className="btn" onClick={() => act('kill', { signal: 'SIGKILL' })}><Zap />Kill</button>
-          <button className="btn danger" onClick={() => runAction('container.remove', { name, force: st.Running }).then(() => go('containers')).catch(() => {})}><Trash2 />삭제</button>
+          <button className="btn danger" onClick={() => runAction('container.remove', { name, force: st.Running }, whileRunning(st.Running)).then(() => go('containers')).catch(() => {})}><Trash2 />삭제</button>
         </>} />
       <Tabs tabs={[['overview', '개요'], ['logs', '로그'], ['terminal', '터미널'], ['stats', '자원'], ['inspect', 'Inspect'], ['fs', '파일·변경'], ['top', '프로세스']]} value={tab as any} onChange={(t) => go(`containers/${name}/${t}`)} />
       {tab === 'overview' && <Overview c={c} reload={reload} />}

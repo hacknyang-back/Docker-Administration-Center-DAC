@@ -67,6 +67,7 @@ export default function Volumes() {
           {sel && <VolDetail name={sel} />}
           <Card title="백업 파일" icon={<Archive size={16} />} extra={<code className="small muted ellipsis" title={dir}>{dir}</code>}>
             {backups?.length === 0 && <p className="small muted">아직 백업이 없습니다. 표의 백업 버튼(보관함 아이콘)으로 만드세요.</p>}
+            {!!backups?.length && <p className="small muted">{sel ? <>복원하면 <b className="mono">{sel}</b> 볼륨의 같은 이름 파일을 덮어씁니다.</> : '복원하려면 왼쪽 표에서 볼륨을 먼저 누르세요.'}</p>}
             {(backups ?? []).map((b) => <div key={b.file} className="row small" style={{ flexWrap: 'nowrap' }}><code className="ellipsis">{b.file}</code><span className="muted nowrap">{fmtBytes(b.size)}</span>
               <button className="btn sm" disabled={!sel} title={sel ? `${sel}에 복원` : '복원할 볼륨을 먼저 선택'} onClick={() => runAction('volume.restore', { name: sel, file: b.file, dir }).catch(() => {})}><RotateCcw />복원</button></div>)}
             <Cmd cmd={ACTIONS['volume.backup'].cli({ name: sel ?? 'dac-data', dir })} />

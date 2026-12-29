@@ -199,6 +199,7 @@ describe('secrets that arrive in pieces', () => {
     expect(await shown(async (log) => { for (const t = Date.now(); Date.now() - t < 980; await sleep(10)) log('.'); await sleep(40); log('DB_PASSW'); log('ORD=hunter2\n'); })).toMatch(/^\.+DB_PASSWORD=••••••\n$/);
   });
   it('a pause between a name and its value, and inside the password of an address', async () => {
+    expect(await shown(async (log) => { log('pg://kim:p@hun', 'out'); await sleep(150); log('ter2@host/\n', 'out'); })).toBe('pg://kim:••••••@host/\n'); // an @ inside the password (v0.4.1)
     expect(await shown(async (log) => { for (const s of ['Bearer ', 'hunter2\n', 'https://kim:hun', 'ter2@host/\n', 'DB_PASSWORD', '=hunter2\n', '{"password"', ': "hunter2"}\n', '{"auth"', ': "hunter2"}\n', 'Authorization: Bearer', ' hunter2\n', 'https://kim', ':hunter2@host/\n']) { log(s); await sleep(200); } }))
       .toBe('Bearer ••••••\nhttps://kim:••••••@host/\nDB_PASSWORD=••••••\n{"password": "••••••"}\n{"auth": "••••••"}\nAuthorization: Bearer ••••••\nhttps://kim:••••••@host/\n');
   });

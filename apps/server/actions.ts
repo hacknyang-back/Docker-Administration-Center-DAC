@@ -10,6 +10,7 @@ import { startJob, getJob, redact, type JobCtx } from './lib/jobs.ts';
 import { clipRaw, growRaw, hideValues, secretName } from './lib/mask.ts';
 import { readRegular } from './lib/files.ts';
 import { composePlan, holdsCompose, type Plan } from './lib/composePlan.ts';
+import { endedWell, settle } from './lib/composeWait.ts';
 import { runHelper, helperMode, checkPassword } from './lib/privileged.ts';
 import { WORKSPACE } from './lib/store.ts';
 
@@ -368,7 +369,14 @@ export const handlers: Record<string, Handler> = {
     const { dir, args } = await composeBase(a, ctx).catch((e) => { if (!a.project || ['up', 'pull', 'build'].includes(v)) throw e; ctx.log(`[DAC] ${e.message}\n[DAC] docker compose -p ${a.project} ${v}\n`); return { dir: '/', args: ['compose', '-p', String(a.project)] }; });
     const extra = v === 'up' ? ['-d', ...(a.build ? ['--build'] : []), ...(a.wait ? ['--wait'] : []), ...(a.forceRecreate ? ['--force-recreate'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])]
       : v === 'down' ? [...(a.volumes ? ['--volumes'] : []), ...(a.removeOrphans ? ['--remove-orphans'] : [])] : [];
-    return dockerCli([...args, v, ...extra], ctx, { cwd: dir });
+    if (v !== 'up' || !a.wait) return dockerCli([...args, v, ...extra], ctx, { cwd: dir });
+    let failed: unknown;
+    const r = await dockerCli([...args, v, ...extra], ctx, { cwd: dir }).catch((e) => { if (!endedWell(e)) throw e; failed = e; });
+    const ps = await dockerCli([...args, 'ps', '-a', '-q', '--orphans=false'], undefined, { cwd: dir, allowFail: true, timeoutMs: 30_000 }), ids = ps.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (ps.code !== 0 || !ids.length) { if (failed) throw failed; return r; } // nothing to look at: what Compose said stands
+    if (failed) ctx.log('[DAC] Compose는 끝난 컨테이너가 하나라도 있으면 실패로 알립니다. 각 컨테이너의 종료 코드와 상태를 직접 확인합니다\n');
+    await settle(ids, (id) => api('GET', `/containers/${enc(id)}/json`), ctx.signal, ctx.log);
+    return r;
   }) as Handler])),
   'registry.login': async (a, ctx) => { need(a, 'username', 'password'); const r = await dockerCli(['login', '-u', a.username, '--password-stdin', ...(a.server ? [a.server] : [])], ctx, { input: a.password }); return { ok: r.code === 0 }; },
   'registry.logout': (a, ctx) => dockerCli(['logout', ...(a.server ? [a.server] : [])], ctx),

@@ -1,7 +1,7 @@
 // Every state-changing GUI action goes through here: preview CLI/API → confirm (risk/privilege) → run → history.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Lock, ShieldAlert, Terminal, X, Square, CheckCircle2, CircleHelp, XCircle, Loader2, LifeBuoy } from 'lucide-react';
-import { ACTIONS, cancelInfo, type A } from '../../../../packages/actions/registry';
+import { ACTIONS, cancelInfo, confirmWords, type A } from '../../../../packages/actions/registry';
 import { clip, leftOut } from '../../../../packages/actions/clip';
 import { get, post, useApi, useWs, ApiError } from '../lib/api';
 import { toast, jobDrawer, statusStore, go, type Status } from '../lib/state';
@@ -9,7 +9,7 @@ import { L, tr } from '../lib/i18n';
 import { Badge, Cmd, Dialog, Callout } from './ui';
 import { matchTrouble } from './trouble';
 
-interface Opts { confirm?: boolean; warning?: ReactNode; typeConfirm?: string; drawer?: boolean; quiet?: boolean }
+interface Opts { confirm?: boolean; /** The caller's own window has shown the command and what it touches: not asked a second time. */ confirmed?: boolean; warning?: ReactNode; typeConfirm?: string; drawer?: boolean; quiet?: boolean }
 interface Pending { id: string; args: A; opts: Opts; resolve: (v: any) => void; reject: (e: any) => void }
 
 let setPending: (p: Pending | null) => void = () => {};
@@ -17,7 +17,7 @@ let setPending: (p: Pending | null) => void = () => {};
 export function runAction<T = any>(id: string, args: A = {}, opts: Opts = {}): Promise<T> {
   const def = ACTIONS[id];
   if (!def) return Promise.reject(new Error('unknown action ' + id));
-  const needs = opts.confirm || def.risk === 'destructive' || def.privilege === 'root';
+  const needs = def.privilege === 'root' || (!opts.confirmed && (opts.confirm || def.risk === 'destructive'));
   if (needs) return new Promise((resolve, reject) => setPending({ id, args, opts, resolve, reject }));
   return exec(id, args, undefined, opts);
 }
@@ -64,7 +64,7 @@ export function ActionHost() {
   const [err, setErr] = useState('');
   setPending = (x) => { setP(x); setPw(''); setTyped(''); setErr(''); setBusy(false); };
   if (!p) return null;
-  const def = ACTIONS[p.id];
+  const def = ACTIONS[p.id], words = confirmWords(def, p.args);
   const helper = statusStore.get()?.helper ?? 'password';
   const needPw = def.privilege === 'root' && helper === 'password';
   const ok = (!needPw || pw.length > 0) && (!p.opts.typeConfirm || typed === p.opts.typeConfirm);
@@ -77,14 +77,14 @@ export function ActionHost() {
   return (
     <Dialog title={L(def.title)} onClose={close} footer={<>
       <button className="btn" onClick={close}>{busy ? tr('닫기 (작업은 계속됨)', 'Close (the action goes on)') : tr('취소', 'Cancel')}</button>
-      <button className={'btn ' + (def.risk === 'destructive' ? 'danger solid' : 'primary')} disabled={!ok || busy} onClick={go_}>{busy ? <Loader2 className="spin" /> : null}{def.risk === 'destructive' ? tr('삭제 실행', 'Delete') : tr('실행', 'Run')}</button>
+      <button className={'btn ' + (def.risk === 'destructive' ? 'danger solid' : 'primary')} disabled={!ok || busy} onClick={go_}>{busy ? <Loader2 className="spin" /> : null}{L(words.run)}</button>
     </>}>
       <div className="row">
         <Badge kind={def.privilege === 'root' ? 'warn' : 'info'} icon={def.privilege === 'root' ? <Lock /> : <Terminal />}>{def.privilege === 'root' ? tr('관리자(root) 권한', 'Administrator (root)') : 'Docker socket'}</Badge>
-        <Badge kind={def.risk === 'destructive' ? 'err' : def.risk === 'change' ? 'warn' : undefined}>{{ read: tr('조회', 'Read only'), change: tr('상태 변경', 'Changes state'), destructive: tr('데이터 삭제 · 되돌릴 수 없음', 'Deletes data, cannot be undone') }[def.risk]}</Badge>
+        <Badge kind={def.risk === 'destructive' ? 'err' : def.risk === 'change' ? 'warn' : undefined}>{L(words.badge)}</Badge>
       </div>
       {p.opts.warning && <Callout kind="warn">{p.opts.warning}</Callout>}
-      {def.impact && <div><div className="small muted">{tr('영향 범위', 'Affects')}</div><div className="row mt" style={{ marginTop: 4 }}>{def.impact.map((i) => <Badge key={i}>{i}</Badge>)}</div></div>}
+      {words.impact.length > 0 && <div><div className="small muted">{tr('영향 범위', 'Affects')}</div><div className="row mt" style={{ marginTop: 4 }}>{words.impact.map((i) => <Badge key={i}>{i}</Badge>)}</div></div>}
       <div><div className="small muted" style={{ marginBottom: 4 }}>{tr('실행될 명령', 'Command to run')}</div><Cmd cmd={def.cli(p.args)} api={def.api?.(p.args)} /></div>
       {needPw && helperWarning(statusStore.get()?.helperInfo)}
       {needPw && <label className="field">{tr('sudo 비밀번호', 'sudo password')}<input className="input" type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && go_()} />
@@ -140,7 +140,7 @@ function Job({ id }: { id: string }) {
   const layers = steps.layers?.title ? (() => { try { return JSON.parse(steps.layers.title!); } catch { return null; } })() : null;
   const hint = useMemo(() => (end?.status === 'failed' ? matchTrouble(end.error ?? '', log) : null), [end, log]);
   return (
-    <aside className="drawer" aria-label={tr('작업 로그', 'Action log')}>
+    <aside className="drawer job" aria-label={tr('작업 로그', 'Action log')}>
       <div className="dh">
         {!end ? <Loader2 className="spin" /> : end.status === 'success' ? <CheckCircle2 color="var(--ok)" /> : unsure ? <CircleHelp color="var(--warn)" /> : <XCircle color="var(--err)" />}
         <b style={{ flex: 1 }}>{L(ACTIONS[action]?.title) || tr('작업', 'Action')} · {!end ? (asked ? tr('중단 요청함, 끝나기를 기다리는 중', 'stop requested, waiting for it to end') : tr('진행 중', 'running'))

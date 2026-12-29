@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Cpu, MemoryStick, HardDrive, Network, Clock, Box, Layers, Database, Boxes, ArrowRight, GraduationCap, Server, History as HistoryIcon, Radio } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { useApi, get, fmtBytes, fmtAgo, fmtDur, useWs, resumeEvents } from '../lib/api';
+import { diskUse, type Use } from '../lib/df';
 import { useStatus, go, engineUp } from '../lib/state';
 import { L, tr, useT } from '../lib/i18n';
 import { PageHead, Card, Kpi, Meter, Spark, Badge, RealBadge, NeedDocker, KV, Section, ErrorState } from '../components/ui';
@@ -73,14 +74,11 @@ function DockerSection() {
   useWs('/events', (e) => e.Type && setEvents((x) => [e, ...x].slice(0, 30)), resumeEvents);
   if (!info && error) return <ErrorState error={error} onRetry={reload} />;
   if (!info) return <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="card kpi"><span className="skel" style={{ width: '50%', height: 12 }} /><span className="skel" style={{ width: '30%', height: 26 }} /></div>)}</div>;
-  const sumSize = (xs: any[] = [], k = 'Size') => xs.reduce((a, x) => a + (x[k] ?? x.UsageData?.Size ?? 0), 0);
-  const dfRows = df ? [
-    { label: tr('이미지', 'Images'), size: df.LayersSize ?? sumSize(df.Images), reclaim: sumSize((df.Images ?? []).filter((i: any) => !i.Containers)), n: df.Images?.length ?? 0 },
-    { label: tr('컨테이너(쓰기 레이어)', 'Containers (writable layer)'), size: sumSize(df.Containers, 'SizeRw'), reclaim: sumSize((df.Containers ?? []).filter((c: any) => c.State !== 'running'), 'SizeRw'), n: df.Containers?.length ?? 0 },
-    { label: tr('로컬 볼륨', 'Local volumes'), size: (df.Volumes ?? []).reduce((a: number, v: any) => a + Math.max(0, v.UsageData?.Size ?? 0), 0), reclaim: (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount).reduce((a: number, v: any) => a + Math.max(0, v.UsageData?.Size ?? 0), 0), n: df.Volumes?.length ?? 0 },
-    { label: tr('빌드 캐시', 'Build cache'), size: sumSize(df.BuildCache), reclaim: sumSize((df.BuildCache ?? []).filter((b: any) => !b.InUse)), n: df.BuildCache?.length ?? 0 },
+  const use = diskUse(df), dfRows: ({ label: string } & Use)[] = df ? [
+    { label: tr('이미지', 'Images'), ...use.images }, { label: tr('컨테이너(쓰기 레이어)', 'Containers (writable layer)'), ...use.containers },
+    { label: tr('로컬 볼륨', 'Local volumes'), ...use.volumes }, { label: tr('빌드 캐시', 'Build cache'), ...use.cache },
   ] : [];
-  const maxDf = Math.max(1, ...dfRows.map((r) => r.size));
+  const maxDf = Math.max(1, ...dfRows.map((r) => r.size ?? 0)), bytes = (b: number | null) => (b === null ? tr('확인 불가', 'unknown') : fmtBytes(b));
   const dangling = df ? (df.Images ?? []).filter((i: any) => !i.RepoTags?.length || i.RepoTags?.[0] === '<none>:<none>').length : '—';
   const userNets = nets ? nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name)).length : '—';
   const projects = Array.isArray(compose?.data) ? compose.data : null;
@@ -94,12 +92,12 @@ function DockerSection() {
         <Kpi icon={<Boxes />} label={tr('Compose 프로젝트', 'Compose projects')} value={projects ? projects.length : '—'} sub={projects ? projects.map((p: any) => p.Name).join(', ') || tr('없음', 'none') : '—'} onClick={() => go('compose')} />
       </div>
       <div className="grid g-side mt">
-        <Card title={tr('Docker 디스크 사용량', 'Docker disk usage')} icon={<HardDrive size={16} />} extra={<code className="small muted">GET /system/df</code>}>
+        <Card title={tr('Docker 디스크 사용량', 'Docker disk usage')} icon={<HardDrive size={16} />} extra={<code className="small muted">docker system df</code>}>
           <div className="col" style={{ gap: 12 }}>
             {!df && [0, 1, 2, 3].map((i) => <span key={i} className="skel" style={{ height: 22 }} />)}
             {dfRows.map((r) => <div key={r.label}>
-              <div className="row small"><b>{r.label}</b><span className="muted num">{tr(`${r.n}개`, `${r.n}`)}</span><span className="spacer" /><span className="num">{fmtBytes(r.size)}</span><span className="muted num">{tr('회수 가능', 'reclaimable')} {fmtBytes(r.reclaim)}</span></div>
-              <div className="meter" style={{ height: 10 }}><i style={{ width: `${(100 * r.size) / maxDf}%` }} /></div>
+              <div className="row small"><b>{r.label}</b><span className="muted num">{r.count === null ? '—' : tr(`${r.count}개`, `${r.count}`)}</span><span className="spacer" /><span className="num">{bytes(r.size)}</span><span className="muted num">{tr('회수 가능', 'reclaimable')} {bytes(r.reclaim)}</span></div>
+              <div className="meter" style={{ height: 10 }}><i style={{ width: `${(100 * (r.size ?? 0)) / maxDf}%` }} /></div>
             </div>)}
             {info.Driver === 'overlayfs' && <div className="small muted">{tr('containerd image store를 쓰는 Engine에서는 이미지 데이터가', 'With the containerd image store, image data also lives in')} <code>/var/lib/containerd</code>{tr('에도 저장됩니다.', '.')}</div>}
             <div className="row"><button className="btn sm" onClick={() => go('engine/prune')}>{tr('자원 정리', 'Clean up')}<ArrowRight /></button></div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { getLang } from './i18n';
 import { store } from './store';
+import { isStreamError } from './stream';
 import { authHeaders, signedOut, wsProtocols } from './session';
 
 export class ApiError extends Error { status: number; code: string; jobId?: string; constructor(m: string, s: number, c: string, j?: string) { super(m); this.status = s; this.code = c; this.jobId = j; } }
@@ -79,10 +80,10 @@ export function useWs(path: string | null, onMsg: (m: any) => void, resume?: (la
       ws.onmessage = (e) => {
         if (stop) return;
         let m: any; try { m = JSON.parse(e.data); } catch { m = e.data; }
-        if (m?.error) broken(m.error); else { at = Date.now(); report(id, null); }
+        if (isStreamError(m)) broken(m.error); else { at = Date.now(); report(id, null); }
         // resumed streams restart at the last message's second: drop what was already delivered in that second
         if (resume && m?.time !== undefined) { if (m.time !== last?.time) edge = new Set(); if (edge.has(e.data)) return; edge.add(e.data); }
-        if (!m?.error && !m?.open) last = m;
+        if (!isStreamError(m) && !m?.open) last = m;
         cb.current(m);
       };
       ws.onclose = (e) => {

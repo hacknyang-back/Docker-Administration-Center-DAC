@@ -807,7 +807,7 @@ async function ui() {
   if (foreignLab.length) check('실습 자원 정리 — 실행 보류: 감사 외 DAC 실습 자원 존재', false, foreignLab.join(','));
   else {
     await pg.getByRole('button', { name: '실습 자원 정리' }).click();
-    await pg.getByRole('button', { name: '삭제 실행' }).click();
+    await pg.getByRole('button', { name: '정리 실행' }).click();
     const gone = await until(() => !inspect(`${R}-pz`) && !inspect(`${R}-ex`) && !inspect(`${R}-anon`) && !exists('network', `${R}-pn`), 20000);
     check('UI 확인 창 → 실습 정리: 미리보기의 컨테이너·네트워크와 익명 볼륨 삭제', gone && !!anonVol && !exists('volume', anonVol!), `anon ${anonVol?.slice(0, 12)}`);
   }

@@ -152,6 +152,19 @@ const defs: ActionDef[] = [
 ];
 
 /** The official apt-repo install sequence (7.2) — shown verbatim; the helper runs the same steps. */
+/** The words of the confirm window: the button is called what it does, and the badge and the list name only what this call really touches. */
+export function confirmWords(def: ActionDef, a: A = {}): { run: { ko: string; en: string }; badge: { ko: string; en: string }; impact: string[] } {
+  const v = def.id.split('.')[1], vol = def.id !== 'compose.down' || a.volumes, impact = (def.impact ?? []).filter((i) => vol || !i.startsWith('volumes'));
+  const badge = { read: { ko: '조회', en: 'Read only' }, change: { ko: '상태 변경', en: 'Changes state' }, destructive: { ko: '데이터 삭제 · 되돌릴 수 없음', en: 'Deletes data, cannot be undone' } }[def.risk];
+  if (def.risk !== 'destructive') return { run: { ko: '실행', en: 'Run' }, badge, impact };
+  if (def.id === 'volume.restore') return { run: { ko: '복원 실행', en: 'Restore' }, badge: { ko: '볼륨의 파일을 덮어씀 · 되돌릴 수 없음', en: 'Overwrites files in the volume, cannot be undone' }, impact };
+  if (def.id === 'service.stop') return { run: { ko: '중지 실행', en: 'Stop' }, badge: { ko: '실행 중인 컨테이너에 영향', en: 'Affects running containers' }, impact };
+  if (def.id === 'service.disable') return { run: { ko: '자동 시작 끄기', en: 'Disable' }, badge: { ko: '부팅할 때 켜지지 않음', en: 'Not started at boot' }, impact };
+  if (def.id === 'uninstall.purge') return { run: { ko: '제거 실행', en: 'Uninstall' }, badge: { ko: '프로그램 제거 · 데이터는 남음', en: 'Removes programs, keeps the data' }, impact };
+  if (def.id === 'compose.down') return { run: { ko: '내리기 실행', en: 'Take down' }, badge: vol ? badge : { ko: '컨테이너와 네트워크 삭제 · 볼륨은 남음', en: 'Removes containers and networks, keeps volumes' }, impact };
+  return { run: ['prune', 'cleanup'].includes(v) ? { ko: '정리 실행', en: 'Clean up' } : { ko: '삭제 실행', en: 'Delete' }, badge, impact };
+}
+
 export const INSTALL_STEPS: { id: string; helper?: string; title: { ko: string; en: string }; cmd: string; learn: string }[] = [
   { id: 'conflicts', helper: 'install.remove-conflicts', title: { ko: '충돌 패키지 제거', en: 'Remove conflicting packages' }, cmd: 'sudo apt remove $(dpkg --get-selections docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc | cut -f1)', learn: 'Ubuntu 기본 저장소의 docker.io 등은 공식 패키지와 파일이 겹칩니다. 있으면 먼저 지웁니다.' },
   { id: 'update1', helper: 'install.apt-update', title: { ko: '패키지 목록 갱신', en: 'apt update' }, cmd: 'sudo apt update', learn: 'APT가 저장소에서 최신 패키지 목록을 내려받습니다.' },

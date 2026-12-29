@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Hammer, Trash2, FileCode2, Square } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, get, post, fmtBytes, cliText } from '../lib/api';
+import { diskUse } from '../lib/df';
 import { tr } from '../lib/i18n';
 import { go } from '../lib/state';
 import { PageHead, Card, NeedDocker, Badge, Field, Cmd, Tabs, RealBadge, KV, Empty } from '../components/ui';
@@ -97,13 +98,11 @@ function BuildRun({ dir }: { dir: string }) {
 function CacheTab() {
   const { data, reload } = useApi<any>('/cli/buildx-du', 0);
   const { data: df } = useApi<any>('/docker/system/df');
-  const bc = df?.BuildCache ?? [];
-  const total = bc.reduce((a: number, b: any) => a + (b.Size ?? 0), 0);
-  const reclaim = bc.filter((b: any) => !b.InUse).reduce((a: number, b: any) => a + (b.Size ?? 0), 0);
+  const use = diskUse(df).cache, bytes = (b: number | null) => (!df ? '—' : b === null ? '확인 불가' : fmtBytes(b));
   return (
     <div className="grid g2">
       <Card title="빌드 캐시 사용량" extra={<RealBadge />}>
-        <KV rows={[['항목', df ? bc.length : '—'], ['합계', df ? fmtBytes(total) : '—'], ['회수 가능', df ? fmtBytes(reclaim) : '—']]} />
+        <KV rows={[['항목', use.count ?? '—'], ['합계', bytes(use.size)], ['회수 가능', bytes(use.reclaim)]]} />
         <div className="row mt"><button className="btn danger" onClick={() => runAction('builder.prune', {}).then(reload).catch(() => {})}><Trash2 />사용 안 하는 캐시 정리</button><button className="btn danger ghost" onClick={() => runAction('builder.prune', { all: true }).then(reload).catch(() => {})}>모두 정리 (--all)</button></div>
         <Cmd cmd={'docker buildx du\ndocker buildx prune -f'} />
       </Card>

@@ -44,6 +44,23 @@ npm ci --no-audit --no-fund --loglevel=error
 say "웹 UI 빌드"
 npm run build --silent
 
+# --- permissions
+# DAC runs one script of this folder as root, and refuses when another account could change it. In a shell whose main group is docker
+# (newgrp docker) a clone belongs to that group and everybody in it may write. Only taken away here, never given.
+me=$(id -un); gid=$(id -g "$me"); IFS=: read -r gname _ _ members < <(getent group "$gid") || true
+mine=(-gid "$gid"); if [ "$gname" != "$me" ] || [ -n "${members//$me/}" ]; then mine=(-false); fi  # a group of one's own is no other account
+open=(! -type l \( -perm -002 -o -perm -020 ! -gid 0 ! \( "${mine[@]}" \) \))
+if [ -n "$(find . "${open[@]}" -print -quit)" ]; then
+  say "이 폴더의 파일을 다른 사용자(그룹)가 바꿀 수 있어 그 권한을 뺐습니다 (chmod -R go-w). 관리자 작업에 필요합니다."
+  chmod -R go-w . || say "경고: 권한을 모두 바꾸지 못했습니다. 이 폴더가 내 것인지 확인하세요: ls -ld '$PWD'"
+fi
+d=$PWD
+while [ "$d" != / ]; do
+  d=$(dirname "$d")
+  [ -z "$(find "$d" -maxdepth 0 ! -perm -1000 "${open[@]}")" ] || say "위 폴더를 다른 사용자가 바꿀 수 있습니다. 그대로 두면 DAC가 관리자 작업을 거절합니다. 해결: chmod go-w $(printf %q "$d")"
+done
+# --- end
+
 mkdir -p "${DAC_WORKSPACE:-$HOME/dac-workspace}"
 # Desktop launcher
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"; mkdir -p "$APPS"

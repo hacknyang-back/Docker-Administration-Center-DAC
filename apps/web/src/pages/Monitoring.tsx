@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { useApi, useWs, fmtBytes, resumeEvents, cname } from '../lib/api';
+import { diskUse } from '../lib/df';
 import { PageHead, Card, Tabs, Badge, Meter, StateBadge, RealBadge, NeedDocker, Empty, Cmd, Kpi, ErrorState } from '../components/ui';
 import { useStats } from '../components/StatsPanel';
 
@@ -106,23 +107,19 @@ function Events() {
 function Disk() {
   const { data: df, error, reload } = useApi<any>('/docker/system/df', 15000);
   if (!df) return error ? <Card title="docker system df"><ErrorState error={error} onRetry={reload} /></Card> : <Card title="docker system df"><span className="skel" style={{ height: 22 }} /></Card>;
-  const rows: [string, number, number, string][] = [
-    ['이미지', (df.Images ?? []).reduce((a: number, i: any) => a + i.Size, 0), (df.Images ?? []).filter((i: any) => !i.Containers).reduce((a: number, i: any) => a + i.Size, 0), 'images'],
-    ['컨테이너 (쓰기 레이어)', (df.Containers ?? []).reduce((a: number, c: any) => a + (c.SizeRw ?? 0), 0), (df.Containers ?? []).filter((c: any) => c.State !== 'running').reduce((a: number, c: any) => a + (c.SizeRw ?? 0), 0), 'containers'],
-    ['볼륨', (df.Volumes ?? []).reduce((a: number, v: any) => a + Math.max(0, v.UsageData?.Size ?? 0), 0), (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount).reduce((a: number, v: any) => a + Math.max(0, v.UsageData?.Size ?? 0), 0), 'volumes'],
-    ['빌드 캐시', (df.BuildCache ?? []).reduce((a: number, b: any) => a + b.Size, 0), (df.BuildCache ?? []).filter((b: any) => !b.InUse).reduce((a: number, b: any) => a + b.Size, 0), 'build'],
-  ];
-  const total = rows.reduce((a, r) => a + r[1], 0) || 1;
+  const use = diskUse(df), bytes = (b: number | null) => (b === null ? '확인 불가' : fmtBytes(b));
+  const rows: [string, number | null, number | null, string][] = ([['이미지', use.images, 'images'], ['컨테이너 (쓰기 레이어)', use.containers, 'containers'], ['볼륨', use.volumes, 'volumes'], ['빌드 캐시', use.cache, 'build']] as const).map(([name, u, page]) => [name, u.size, u.reclaim, page]);
+  const total = rows.reduce((a, r) => a + (r[1] ?? 0), 0) || 1;
   const COLORS = ['#9333EA', '#2496ED', '#16A34A', '#DB2777'];
   return (
     <Card title="docker system df" extra={<RealBadge />}>
       <div style={{ display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden', background: 'var(--border)' }} role="img" aria-label="유형별 디스크 사용 비율">
-        {rows.map((r, i) => r[1] > 0 && <div key={r[0]} style={{ width: `${(100 * r[1]) / total}%`, background: COLORS[i] }} title={`${r[0]} ${fmtBytes(r[1])}`} />)}
+        {rows.map((r, i) => !!r[1] && <div key={r[0]} style={{ width: `${(100 * r[1]) / total}%`, background: COLORS[i] }} title={`${r[0]} ${fmtBytes(r[1])}`} />)}
       </div>
       <div className="table-wrap mt"><table className="t"><thead><tr><th>유형</th><th>사용</th><th>회수 가능</th><th /></tr></thead><tbody>
-        {rows.map((r, i) => <tr key={r[0]}><td><span className="row" style={{ flexWrap: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 3, background: COLORS[i], flex: 'none' }} />{r[0]}</span></td><td className="mono small">{fmtBytes(r[1])}</td><td className="mono small">{fmtBytes(r[2])}</td><td className="actions">{r[3] !== 'build' ? <a className="btn sm" href={'#/' + r[3]}>보기</a> : <a className="btn sm" href="#/build">보기</a>}</td></tr>)}
+        {rows.map((r, i) => <tr key={r[0]}><td><span className="row" style={{ flexWrap: 'nowrap' }}><span style={{ width: 10, height: 10, borderRadius: 3, background: COLORS[i], flex: 'none' }} />{r[0]}</span></td><td className="mono small">{bytes(r[1])}</td><td className="mono small">{bytes(r[2])}</td><td className="actions">{r[3] !== 'build' ? <a className="btn sm" href={'#/' + r[3]}>보기</a> : <a className="btn sm" href="#/build">보기</a>}</td></tr>)}
       </tbody></table></div>
-      <p className="small muted mt">"회수 가능" = 사용 중인 컨테이너가 없는 항목. 정리는 Engine & Security → 시스템 정리에서 미리보기 후 실행합니다.</p>
+      <p className="small muted mt">"회수 가능"은 터미널의 <code>docker system df</code>와 같은 값입니다. 여러 이미지가 함께 쓰는 레이어는 한 번만 셉니다. 정리는 Engine & Security → 시스템 정리에서 미리보기 후 실행합니다.</p>
       <Cmd cmd="docker system df -v" api="GET /system/df" />
     </Card>
   );

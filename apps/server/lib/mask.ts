@@ -17,7 +17,9 @@ export function redact(v: any): any {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEY.test(k) && ['string', 'number'].includes(typeof x) && x !== '' ? '••••••' : redact(x)]));
 }
 const BEARER = /(\bBearer\s+|\bAuthorization"?\s{0,9}[:=]\s{0,9}"?Basic\s+)[\w.~+/=-]+/gi;
-const URL_AUTH = /(:\/\/(?:[^\s:/@]*:(?=[^\s@/])|(?=[^\s:/@]{16,}@)))[^\s@/]+@/g; // scheme://user:password@host, redis://:password@host, https://<access token>@host
+// scheme://user:password@host, redis://:password@host, https://<access token>@host. The host begins after the last @ before a `/` or a space: a password may hold
+// an @, and so may a user name (me@corp.com). A bare `"` after the first @ ends the address (JSON), an escaped one is part of the password
+const URL_AUTH = /(:\/\/(?:[^\s:/]*:(?=[^\s@/])|(?=[^\s:/@]{16,}@)))[^\s@/]+(?:@(?:\\.|[^\s@/"\\])+)*@/g;
 const FLAG = new RegExp(`(--(?:${WORDS})\\s+)("[^"\\n]*"?|'[^'\\n]*'?|[^\\s"'-]\\S*)`, 'gi'); // `--password hunter2`; `--password-stdin` is no secret
 const hide = (_m: string, k: string, v: string) => k + (/^["']/.test(v) ? `${v[0]}••••••${v[0]}` : '••••••');
 const maskText = (s: string) => s
@@ -46,7 +48,7 @@ export function hideValues(values: string[], log: (s: string, from?: 'out' | 'er
 /** Where a secret (its name and value) starts. `_pwd` is only a secret's name with the two characters before it. */
 const startOf = (m: RegExpExecArray) => m.index - (/^(?:pwd|pass(?![a-z]))/i.test(m[0]) ? 2 : 0);
 // at the end of the text: a name, a name and `=`, an opened quote, `Bearer`, or an address without its `@`
-const OPEN_RE = new RegExp(`(?:${NAME}(?:"(?:[^"\\\\]|\\\\[^])*\\\\?|'[^']*)?|(?:--)?(?:(?:${WORDS}|${SHORT})[\\w-]{0,64}|auth)"?[ \\t]*|\\bBearer\\s*|\\bAuthorization"?\\s{0,9}[:=]\\s{0,9}"?(?:Basic\\s*)?|://[^\\s:/@]*(?::[^\\s@/]*)?)$`, 'i');
+const OPEN_RE = new RegExp(`(?:${NAME}(?:"(?:[^"\\\\]|\\\\[^])*\\\\?|'[^']*)?|(?:--)?(?:(?:${WORDS}|${SHORT})[\\w-]{0,64}|auth)"?[ \\t]*|\\bBearer\\s*|\\bAuthorization"?\\s{0,9}[:=]\\s{0,9}"?(?:Basic\\s*)?|://[^\\s/]*)$`, 'i');
 /** Where the secret starts that the text ends in, before its value or inside it: mask() cannot know the rest yet. The length of the text when there is none. */
 export function openSecret(s: string) {
   let at = s.length; const m = OPEN_RE.exec(s); if (m) at = startOf(m);

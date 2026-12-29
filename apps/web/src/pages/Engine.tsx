@@ -195,14 +195,14 @@ function Prune() {
   const stopped = (df.Containers ?? []).filter((c: any) => ['exited', 'created', 'dead'].includes(c.State));
   const imgs = (df.Images ?? []).filter((i: any) => i.Containers === 0 && (all || !i.RepoTags?.length || i.RepoTags[0] === '<none>:<none>'));
   const vols = (df.Volumes ?? []).filter((v: any) => !v.UsageData?.RefCount && (all || /^[0-9a-f]{64}$/.test(v.Name)));
-  const cache = (df.BuildCache ?? []).filter((b: any) => !b.InUse);
+  const cache = (df.BuildCache ?? []).filter((b: any) => !b.InUse && !b.Shared);
   const usedNets = new Set((df.Containers ?? []).flatMap((c: any) => Object.keys(c.NetworkSettings?.Networks ?? {})));
   const freeNets = nets.filter((n) => !['bridge', 'host', 'none'].includes(n.Name) && !usedNets.has(n.Name));
-  const sum = (xs: any[], f: (x: any) => number) => xs.reduce((a, x) => a + (f(x) || 0), 0);
-  const rows: [string, string, any[], number, string, Record<string, unknown>][] = [
-    ['중지된 컨테이너', 'container.prune', stopped, sum(stopped, (c) => c.SizeRw), stopped.map((c: any) => c.Names?.[0]?.slice(1)).join(', '), {}],
-    [all ? '사용되지 않는 이미지 (-a)' : 'dangling 이미지', 'image.prune', imgs, sum(imgs, (i) => i.Size), imgs.map((i: any) => i.RepoTags?.[0] ?? i.Id.slice(7, 19)).join(', '), { all }],
-    [all ? '사용되지 않는 볼륨 (--all, 이름 있는 것 포함)' : '익명 볼륨', 'volume.prune', vols, sum(vols, (v) => Math.max(0, v.UsageData?.Size ?? 0)), vols.map((v: any) => v.Name.slice(0, 20)).join(', '), { all }],
+  const sum = (xs: any[], f: (x: any) => number) => xs.reduce<number | null>((a, x) => { const n = f(x); return a === null || !(n >= 0) ? null : a + n; }, 0); // the Engine says -1 for a size it did not compute: not 0
+  const rows: [string, string, any[], number | null, string, Record<string, unknown>][] = [
+    ['중지된 컨테이너', 'container.prune', stopped, sum(stopped, (c) => c.SizeRw ?? 0), stopped.map((c: any) => c.Names?.[0]?.slice(1)).join(', '), {}],
+    [all ? '사용되지 않는 이미지 (-a)' : 'dangling 이미지', 'image.prune', imgs, sum(imgs, (i) => (i.SharedSize >= 0 ? i.Size - i.SharedSize : -1)), imgs.map((i: any) => i.RepoTags?.[0] ?? i.Id.slice(7, 19)).join(', '), { all }],
+    [all ? '사용되지 않는 볼륨 (--all, 이름 있는 것 포함)' : '익명 볼륨', 'volume.prune', vols, sum(vols, (v) => v.UsageData?.Size ?? -1), vols.map((v: any) => v.Name.slice(0, 20)).join(', '), { all }],
     ['사용되지 않는 네트워크', 'network.prune', freeNets, 0, freeNets.map((n) => n.Name).join(', '), {}],
     ['빌드 캐시', 'builder.prune', cache, sum(cache, (b) => b.Size), `${cache.length}개 레코드`, { all }],
   ];
@@ -211,9 +211,10 @@ function Prune() {
       <Card title="정리 미리보기" extra={<RealBadge />}>
         <label className="row small mb"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />공격적 모드 (-a / --all) — 사용되지 않는 태그 이미지와 이름 있는 볼륨까지</label>
         <div className="table-wrap"><table className="t"><thead><tr><th>대상</th><th>개수</th><th>회수</th><th>항목</th><th /></tr></thead><tbody>
-          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{fmtBytes(size)}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
+          {rows.map(([label, id, xs, size, names, args]) => <tr key={id}><td>{label}</td><td className="mono">{xs.length}</td><td className="mono small nowrap">{size === null ? '확인 불가' : id === 'image.prune' && xs.length ? `${fmtBytes(size)} 이상` : fmtBytes(size)}</td><td className="small muted ellipsis" style={{ maxWidth: 260 }} title={names}>{names || '—'}</td>
             <td className="actions"><button className="btn sm danger" disabled={!xs.length} onClick={() => runAction(id, args).then(reload).catch(() => {})}><Trash2 />정리</button></td></tr>)}
         </tbody></table></div>
+        {imgs.length > 0 && <p className="small muted">이미지의 회수는 그 이미지만 쓰는 레이어의 합입니다. 함께 쓰는 레이어까지 지워지면 더 늘어납니다.</p>}
         {all && <Callout kind="warn">--all 볼륨 정리는 컨테이너가 쓰지 않는 <b>모든 데이터</b>를 지웁니다. DB 볼륨이라면 먼저 백업하세요.</Callout>}
       </Card>
       <div className="col" style={{ gap: 16 }}>
