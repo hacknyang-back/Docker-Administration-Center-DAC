@@ -10,8 +10,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'dac-wait-')), sock = join(tmp, 'engine.s
 let engine: http.Server, m: typeof import('../../apps/server/actions.ts');
 /** What the Engine says about each container, one entry per question; the last one stays. */
 let says: Record<string, object[]> = {};
-const c = (Status: string, more: { code?: number; policy?: string; restarts?: number; health?: string; started?: string } = {}) => ({ Name: '/p-x-1', RestartCount: more.restarts ?? 0, HostConfig: { RestartPolicy: { Name: more.policy ?? 'no' } },
-  Config: { Labels: { 'com.docker.compose.service': 'x' } }, State: { Status, ExitCode: more.code ?? 0, StartedAt: more.started ?? 'a', ...(more.health ? { Health: { Status: more.health } } : {}) } });
+const c = (Status: string, more: { code?: number; policy?: string; restarts?: number; health?: string; started?: string; oneoff?: string } = {}) => ({ Name: '/p-x-1', RestartCount: more.restarts ?? 0, HostConfig: { RestartPolicy: { Name: more.policy ?? 'no' } },
+  Config: { Labels: { 'com.docker.compose.service': 'x', 'com.docker.compose.oneoff': more.oneoff ?? 'False' } }, State: { Status, ExitCode: more.code ?? 0, StartedAt: more.started ?? 'a', ...(more.health ? { Health: { Status: more.health } } : {}) } });
 const up = async (a: object = { wait: true }) => {
   const ac = new AbortController(); let log = '';
   await m.handlers['compose.up']({ dir: 'p', ...a }, { id: 't', log: (s: string) => { log += s; }, step: () => {}, fail: () => {}, signal: ac.signal } as any);
@@ -60,6 +60,9 @@ describe('compose up --wait', () => {
   it('any other error of Compose stays as it is', async () => {
     says = { aa: [c('exited')] };
     for (const e of ['container p-x-1 exited (3)', 'container p-x-1 is unhealthy', 'port is already allocated']) { compose(1, e); await expect(up()).rejects.toThrow(e); }
+  });
+  it('what an earlier `docker compose run` left behind is no part of this up', async () => {
+    says = { aa: [c('running')], bb: [c('exited', { code: 1, oneoff: 'True' })] }; compose(0); expect(await up()).not.toMatch(/코드 1/);
   });
   it('without --wait nothing is waited for', async () => { says = { aa: [c('restarting', { policy: 'always' })] }; compose(0); await up({ wait: false }); expect(says.aa).toHaveLength(1); });
 });

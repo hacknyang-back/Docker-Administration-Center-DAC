@@ -74,7 +74,7 @@ EOF
   service.start|service.stop|service.restart|service.enable|service.disable)
     verb="${ACTION#service.}"
     case "$ARG" in docker|containerd|docker.socket) ;; *) echo "허용되지 않은 서비스: $ARG" >&2; exit 3 ;; esac
-    UNITS=("$ARG"); [ "$verb $ARG" != "stop docker" ] || UNITS=(docker.socket docker) # the socket would start Docker again at the next request
+    UNITS=("$ARG"); [ "$verb $ARG" != "stop docker" ] || ! systemctl cat docker.socket >/dev/null 2>&1 || UNITS=(docker.socket docker) # the socket would start Docker again at the next request
     case "$verb" in start|restart) again ;; esac
     say "systemctl $verb ${UNITS[*]}"; systemctl "$verb" "${UNITS[@]}"
     systemctl is-active "$ARG" || true; systemctl is-enabled "$ARG" || true ;;

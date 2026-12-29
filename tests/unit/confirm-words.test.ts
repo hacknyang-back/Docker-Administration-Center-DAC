@@ -16,8 +16,9 @@ describe('the confirm window', () => {
     expect(w('compose.down').badge.ko).toMatch(/볼륨은 남음/); expect(w('compose.down').impact.join()).not.toMatch(/volume/i);
     expect(w('compose.down', { volumes: true }).badge.ko).toMatch(/데이터 삭제/); expect(w('compose.down', { volumes: true }).impact.join()).toMatch(/volume/i);
   });
-  it('the lab cleanup keeps volumes unless asked, and says so', () => {
-    expect(w('lab.cleanup').badge.ko).toMatch(/볼륨은 남음/); expect(w('lab.cleanup').impact.join()).not.toMatch(/volume/i); expect(w('lab.cleanup', { volumes: true }).impact.join()).toMatch(/volume/i);
+  it('the lab cleanup keeps named volumes unless asked, but deletes the anonymous ones (rm -v), and says both', () => {
+    const o = w('lab.cleanup'); expect(o.badge.ko).toMatch(/이름 있는 볼륨은 남음/); expect(o.badge.ko).toMatch(/익명 볼륨.*삭제/); expect(o.badge.en).toMatch(/anonymous/); expect(o.impact.join()).toMatch(/anonymous volumes/);
+    expect(w('lab.cleanup', { volumes: true }).badge.ko).toMatch(/데이터 삭제/); expect(w('lab.cleanup', { volumes: true }).impact.join()).toMatch(/volume/i);
   });
   it('an action that destroys nothing is just run', () => { expect(w('container.run').run.ko).toBe('실행'); expect(w('daemon.apply').run.ko).toBe('실행'); });
 });

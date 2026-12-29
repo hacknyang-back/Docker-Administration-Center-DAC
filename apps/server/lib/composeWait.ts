@@ -15,6 +15,7 @@ export async function settle(ids: string[], inspect: (id: string) => Promise<any
     const left: string[] = [];
     for (const id of open) {
       const i = await inspect(id), s = i.State ?? {}, name = String(i.Name ?? id).replace(/^\//, ''), restarts = i.RestartCount ?? 0;
+      if (i.Config?.Labels?.['com.docker.compose.oneoff'] === 'True') continue; // left by an earlier `docker compose run`: `ps -a` lists it, `up` does not wait for it
       const again = ['always', 'unless-stopped'].includes(i.HostConfig?.RestartPolicy?.Name); // ending is never the end of its work
       const fail = (why: string) => { throw Object.assign(new Error(`${name}: ${why}`), { exitCode: s.ExitCode || 1 }); };
       let m = seen.get(id);

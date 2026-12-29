@@ -155,6 +155,7 @@ const defs: ActionDef[] = [
 /** The words of the confirm window: the button is called what it does, and the badge and the list name only what this call really touches. */
 export function confirmWords(def: ActionDef, a: A = {}): { run: { ko: string; en: string }; badge: { ko: string; en: string }; impact: string[] } {
   const v = def.id.split('.')[1], vol = !['compose.down', 'lab.cleanup'].includes(def.id) || a.volumes, impact = (def.impact ?? []).filter((i) => vol || !i.startsWith('volumes')).map((i) => (vol ? i : i.replace('/volumes', '')));
+  if (def.id === 'lab.cleanup' && !vol) impact.push('anonymous volumes'); // `rm -v` takes them with the container
   const badge = { read: { ko: '조회', en: 'Read only' }, change: { ko: '상태 변경', en: 'Changes state' }, destructive: { ko: '데이터 삭제 · 되돌릴 수 없음', en: 'Deletes data, cannot be undone' } }[def.risk];
   if (def.risk !== 'destructive') return { run: { ko: '실행', en: 'Run' }, badge, impact };
   if (def.id === 'volume.restore') return { run: { ko: '복원 실행', en: 'Restore' }, badge: { ko: '볼륨의 파일을 덮어씀 · 되돌릴 수 없음', en: 'Overwrites files in the volume, cannot be undone' }, impact };
@@ -162,6 +163,7 @@ export function confirmWords(def: ActionDef, a: A = {}): { run: { ko: string; en
   if (def.id === 'service.disable') return { run: { ko: '자동 시작 끄기', en: 'Disable' }, badge: { ko: '부팅할 때 켜지지 않음 · docker 명령을 쓰면 켜짐', en: 'Not started at boot, but by the first docker command' }, impact };
   if (def.id === 'uninstall.purge') return { run: { ko: '제거 실행', en: 'Uninstall' }, badge: { ko: '프로그램 제거 · 데이터는 남음', en: 'Removes programs, keeps the data' }, impact };
   const run = def.id === 'compose.down' ? { ko: '내리기 실행', en: 'Take down' } : ['prune', 'cleanup'].includes(v) ? { ko: '정리 실행', en: 'Clean up' } : { ko: '삭제 실행', en: 'Delete' };
+  if (def.id === 'lab.cleanup' && !vol) return { run, badge: { ko: '이름 있는 볼륨은 남음 · 익명 볼륨은 컨테이너와 함께 삭제', en: 'Keeps named volumes, deletes anonymous ones with their containers' }, impact };
   return { run, badge: vol ? badge : { ko: '컨테이너와 네트워크 삭제 · 볼륨은 남음', en: 'Removes containers and networks, keeps volumes' }, impact };
 }
 
