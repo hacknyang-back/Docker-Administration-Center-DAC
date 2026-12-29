@@ -232,7 +232,7 @@ function Manage() {
             <tr key={u}><td><code>{u}</code></td><td><Badge kind={a === 'active' ? 'ok' : 'err'}>{a || 'unknown'}</Badge></td><td className="small">{e || '—'}</td>
               <td className="actions">{u !== 'docker.socket' && <><button className="btn sm" onClick={() => svc(u, 'start')}>start</button> <button className="btn sm" onClick={() => svc(u, 'restart')}>restart</button> <button className="btn sm danger" onClick={() => svc(u, 'stop')}>stop</button></>}</td></tr>))}
         </tbody></table>
-        <p className="small muted mt"><b>docker.socket</b>은 소켓 활성화 유닛입니다. docker.service를 멈춰도 누군가 socket에 접속하면 systemd가 다시 docker를 깨울 수 있어요. 완전히 멈추려면 둘 다 stop 하세요.</p>
+        <p className="small muted mt"><b>docker.socket</b>은 소켓 활성화 유닛입니다. docker만 멈추면 누군가 socket에 접속하는 순간 systemd가 docker를 다시 켭니다(DAC도 몇 초마다 접속합니다). 그래서 위의 docker stop은 둘을 함께 멈추고, start는 둘을 함께 켭니다.</p>
         <Cmd cmd="sudo systemctl status docker" />
       </Card>
       <Card title="버전 변경 (업그레이드 · 다운그레이드)">
