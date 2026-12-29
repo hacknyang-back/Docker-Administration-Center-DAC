@@ -102,7 +102,7 @@ async function engine() {
   const PK = ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin'];
   const ins = (await api('GET', '/install/state')).j;
   const dpkg = spawnSync('dpkg-query', ['-W', '-f=${Package} ${Status}\n', ...PK], { encoding: 'utf8' }).stdout;
-  check('설치 센터: 패키지 설치 상태 = dpkg-query', PK.every((p) => ins.pkgs?.find((x: any) => x.name === p)?.installed === new RegExp(`^${p} .* installed$`, 'm').test(dpkg)), ins.method);
+  check('설치 센터: 패키지 설치 상태 = dpkg-query', Array.isArray(ins.pkgs) && PK.every((p) => !!ins.pkgs.find((x: any) => x.name === p)?.installed === new RegExp(`^${p} .* installed$`, 'm').test(dpkg)), ins.method);
   check('설치 센터: docker 서비스 상태 = systemctl', ins.service?.docker === spawnSync('systemctl', ['is-active', 'docker'], { encoding: 'utf8' }).stdout.trim(), ins.service?.docker);
   const dg = (await api('GET', '/install/diagnostics')).j;
   check('설치 센터: docker 그룹 진단 = id -nG', dg.group?.member === execFileSync('id', ['-nG'], { encoding: 'utf8' }).trim().split(/\s+/).includes('docker'));

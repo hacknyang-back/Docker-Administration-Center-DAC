@@ -682,3 +682,46 @@ v0.3.3 위에 [약점 수정](SECURITY_LESSONS.md)과 [새 디자인](verificati
 - **템플릿**: 15개 가운데 10개까지 실행해 8개가 통과했고, 그 뒤 VM을 둔 PC의 디스크가 모자라 멈췄습니다. `mariadb`와 `mysql`은 `up --wait`에서 실패했는데, 다른 VM에서 DAC 없이 `docker compose up --wait`만 실행해도 똑같이 실패합니다. 첫 준비에 263초와 500초가 걸려 상태 검사의 횟수를 넘고, 그 뒤에는 정상이 됩니다. 템플릿은 §19의 클라우드 결과를 씁니다.
 
 **확인하지 못한 것 (NOT RUN)**: Firefox, 창이 있는 Ubuntu 데스크톱에서 `./run.sh`로 브라우저 열기, 로그인이 필요한 레지스트리, 실제 `daemon.json` 적용과 복원, Docker 서비스 중지와 복구, 이 VM에서의 모든 템플릿, 외부 보안 스캐너. 발행한 파일로 하는 설치의 결과는 릴리스 글에 적습니다.
+
+## 22. v0.4.1 릴리스 검증 (2026-12-30)
+
+[수업 리허설](CLASS_REHEARSAL.md)에서 찾은 문제를 고친 버전입니다. 고친 것마다 먼저 실패하는 시험을 쓰고, 고친 뒤 통과하는 것과 진짜 화면에서의 동작을 보았습니다.
+
+환경: Ubuntu 22.04.5 가상 머신, Node.js 26.15, Compose 2.40.3, buildx 0.30.1, Docker Engine 29.1.3(Ubuntu의 `docker.io`), Chromium·Firefox(Playwright). 설치 센터와 전체 정리(prune) 검사는 그 안의 **버리는 Ubuntu 22.04 컨테이너**(systemd, 자기만의 Docker Engine 29.10.2 `docker-ce`, Compose 5.8.1, 실제 sudo)에서 했습니다. 설치 센터는 먼저 있던 Docker를 지우고, prune은 시험이 만들지 않은 것도 지우기 때문입니다.
+
+**마지막 코드로 한 번에 돌린 것**
+
+| 검사 | 결과 | 구분 |
+|---|---|---|
+| 단위 테스트 | 479/479 (v0.4.0은 445개) | 자동 |
+| 타입 검사 · 빌드 · 레퍼런스 ID (`--offline`) · npm audit | 통과 · 통과 · 통과 · 취약점 0 | 자동 |
+| `npm run contrast` | 408쌍 통과 | 자동 |
+| `e2e:layout` · `e2e:faults` | 78/78 · 63/63 | 가짜 Engine, Chromium |
+| `e2e:session` | 28/28. **Firefox**는 처음 돌렸다 | 가짜 Engine, Chromium·Firefox |
+| `e2e:mock`: 폭 1440·420 × 라이트·다크 | 화면 100개 중 문제 0 | 가짜 Engine, Chromium |
+| `security-check` | 79/79 | **실제 Engine** |
+| `helper-root-check.sh` | 37/37 | **실제 Engine**, 컨테이너 안의 실제 root |
+| `e2e:real` (터미널 안의 vim 포함) | 49/49 | **실제 Engine 29.1.3**, Chromium |
+| `e2e:functional`: engine, registry, compose, recovery, templates, monitoring, jobs, easy, content, trouble, sync, ui | 153/153. 템플릿 15종 모두 통과(36/36) | **실제 Engine 29.1.3**, Chromium |
+| `e2e:functional`: containers, images, netvol (prune 포함) | 94/94 | **실제 Engine 29.10.2** |
+
+- **처음 돌렸을 때 통과하지 못한 것 4개.** ① 설치 센터의 패키지 상태 검사는 검사가 틀렸다: `docker.io`만 있는 PC에서는 `dpkg`가 `docker-ce`라는 이름을 모른다. 검사를 고쳤다. ② Easy 구역은 앞선 시험이 남긴 파일 때문에 보류되었다. ③ 화면 구역은 맞는 판의 Chromium이 없었다. ④ 메모리를 넘긴 컨테이너의 `OOMKilled`가 `false`였다. DAC 없이 `docker run`으로 12번 해도 2번은 `false`라서 도커 안에서 도커를 돌린 환경의 탓으로 보았다. 네 구역을 다시 돌려 모두 통과했다.
+
+**고치면서 하나씩 해 본 것**
+
+| 해 본 것 | 결과 | 구분 |
+|---|---|---|
+| `up --wait`: 정상 종료, 늦게 준비되는 것과 섞인 것, 계속 다시 시작하는 것, 0이 아닌 종료, `compose run`이 남긴 것 | 앞의 둘과 마지막은 성공, 가운데 둘은 실패 | **실제 Engine**, Chromium |
+| "회수 가능" 용량을 `docker system df`와 견주기 | API 1.44, 1.52(29.1.3)와 29.10.2에서 값과 단위가 같음 | **실제 Engine** |
+| Compose·Buildx가 없는 PC에서 나온 명령을 그대로 실행 | `docker.io`와 `docker-ce` 모두 설치되고 안내가 사라짐 | **실제 sudo** |
+| `newgrp docker`로 받은 폴더 | 까닭과 `chmod` 명령이 나오고, 실행하면 됨. `install.sh`는 스스로 고침 | **실제 sudo** |
+| 설치 센터: 새 설치, 틀린 비밀번호, 제거, 데이터 삭제, 다시 설치 | 통과. 새 설치 11단계 34초 | 버리는 Ubuntu, **실제 sudo**, Chromium |
+| `daemon.json`: 적용, 없는 키, 틀린 값, 되돌리기, 1분에 여러 번 | 통과. 틀린 값은 원래대로 돌아감 | **실제 sudo**, Chromium |
+| 도커 중지와 복구 | 멈춘 채로 있고, 시작하면 켜짐 | **실제 sudo**, Chromium |
+| Easy Center 20단계, Dockerfile Studio, Build Center, 로컬 레지스트리 push·pull | 통과 | **실제 Engine**, Chromium |
+| 작업 로그 창: 디자인 넷 × 밝기 둘 × 1440·390폭 | 탭 8/8, 버튼 16/16이 눌림 | **실제 Engine**, Chromium·Firefox |
+| v0.4.0의 비밀번호 없는 helper를 쓰던 곳에서 업데이트 | 다르다고 알리고 비밀번호 방식으로 바뀜. `setup-helper.sh`를 다시 실행하면 돌아옴 | 버리는 Ubuntu, **실제 sudo** |
+
+**발행 전 검토**: 처음 보는 검토자가 v0.4.0과의 차이를 한 번 읽고 막을 문제 2개를 찾았습니다(`compose run`이 남긴 컨테이너, 실습 정리의 익명 볼륨 안내). 고친 다음 위의 검사를 돌렸습니다.
+
+**확인하지 못한 것 (NOT RUN)**: snap판 Firefox와 창이 있는 데스크톱에서 브라우저 열기, 로그인이 필요한 레지스트리, 방화벽 화면의 실제 sudo, 컴퓨터를 다시 켠 뒤의 동작, 외부 보안 스캐너. 발행한 파일로 하는 설치의 결과는 릴리스 글에 적습니다.
