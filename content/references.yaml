@@ -785,3 +785,33 @@
   url: https://containerd.io/docs/2.4/getting-started/
   checkedAt: 2026-12-30
   status: stable
+- id: docker-image-concept
+  title: { ko: "이미지란 무엇인가", en: "What is an image?" }
+  url: https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-an-image/
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-image-config
+  title: { ko: "OCI Image Config: 이미지 ID는 규격에 없음", en: "OCI Image Configuration" }
+  url: https://github.com/opencontainers/image-spec/blob/main/config.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: overlayfs-driver
+  title: { ko: "OverlayFS storage driver", en: "OverlayFS storage driver" }
+  url: https://docs.docker.com/engine/storage/drivers/overlayfs-driver/
+  checkedAt: 2026-12-30
+  status: stable
+- id: kernel-overlayfs
+  title: { ko: "리눅스 커널: Overlay Filesystem", en: "Linux kernel: Overlay Filesystem" }
+  url: https://docs.kernel.org/filesystems/overlayfs.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: docker-container-ls
+  title: { ko: "docker container ls (docker ps)", en: "docker container ls" }
+  url: https://docs.docker.com/reference/cli/docker/container/ls/
+  checkedAt: 2026-12-30
+  status: stable
+- id: imagetools-inspect
+  title: { ko: "docker buildx imagetools inspect", en: "docker buildx imagetools inspect" }
+  url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/
+  checkedAt: 2026-12-30
+  status: stable

@@ -1,0 +1,124 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'nginx:alpine']
+examples:
+- id: names
+  kind: ok
+  cmd: |
+    docker image inspect -f '이미지 ID | {{.Id}}' nginx:alpine
+    docker image inspect -f '다이제스트 | {{index .RepoDigests 0}}' nginx:alpine
+    docker image inspect --platform linux/amd64 -f 'amd64의 매니페스트 | {{.Id}}' nginx:alpine
+  save: { id: '^이미지 ID \| (\S+)$', digest: '^다이제스트 \| nginx@(\S+)$', manifest: '^amd64의 매니페스트 \| (\S+)$' }
+  equal: [[id, digest]]
+  differ: [[id, manifest]]
+  varies: [{ what: '태그가 새 이미지로 바뀌면 모두', re: '[0-9a-f]{64}' }]
+- id: history
+  kind: ok
+  cmd: docker image history --format 'table {{.Size}}\t{{.CreatedBy}}' nginx:alpine | head -7
+  expect: ['^\d\S+MB +RUN /bin/sh', '^0B +ENV ', '^0B +CMD \["nginx"']
+  varies: [{ what: 크기와 버전, re: '^\d\S+MB|(?<=VERSION=)\S+|(?<=RELEASE=)\S+' }]
+- id: count
+  kind: ok
+  cmd: |
+    docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine
+    docker image history --format '{{.Size}}' nginx:alpine | grep -vcx 0B
+  save: { layers: '^(\d+)\n', sized: '\n(\d+)$' }
+  equal: [[layers, sized]]
+  varies: [{ what: 레이어 수, re: '^\d+$' }]
+  verifies: [image-layers]
+- id: two
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-a busybox sleep 3600
+    docker run -d --name dacedu-b busybox sleep 3600
+    docker exec dacedu-a sh -c 'echo "# 고침" >> /etc/passwd; rm /etc/shadow; echo 메모 > /memo.txt'
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+- id: diff-a
+  kind: ok
+  cmd: docker diff dacedu-a
+  expect: ['^A /memo\.txt$', '^C /etc/passwd$', '^D /etc/shadow$']
+  varies: [{ what: 줄의 순서, order: true }]
+- id: diff-b
+  kind: ok
+  cmd: |
+    echo "b에서 바뀐 것: $(docker diff dacedu-b | wc -l)개"
+    docker run --rm busybox ls /etc/shadow
+  expect: ['^b에서 바뀐 것: 0개$', '^/etc/shadow$']
+  verifies: [writable-layer]
+- id: size
+  kind: ok
+  cmd: docker ps -s --filter name=dacedu- --format 'table {{.Names}}\t{{.Size}}'
+  expect: ['^dacedu-b +\S+kB \(virtual \S+MB\)$', '^dacedu-a +\S+kB \(virtual \S+MB\)$']
+  varies: [{ what: 크기, re: '[\d.]+(?=[kM]?B)' }, { what: 줄의 순서, order: true }]
+- id: driver
+  kind: ok
+  cmd: docker info --format '{{.Driver}} | {{json .DriverStatus}}'
+  expect: ['^overlayfs \| .*io\.containerd\.snapshotter\.v1']
+  verifies: [containerd-store]
+- id: overlay
+  kind: ok
+  cmd: docker exec dacedu-a head -1 /proc/mounts | tr ',' '\n' | grep dir=
+  expect: ['^lowerdir=/var/lib/containerd/\S+:/\S+$', '^upperdir=/var/lib/containerd/\S+$', '^workdir=']
+  varies: [{ what: 폴더 번호, re: '(?<=snapshots/)\d+' }]
+  verifies: [storage-drivers]
+- id: big
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-big - <<'EOF'
+    FROM busybox
+    RUN dd if=/dev/zero of=/big bs=1M count=20
+    RUN rm /big
+    EOF
+    docker image history --format 'table {{.Size}}\t{{.CreatedBy}}' dacedu-big | head -3
+  expect: ['^\S+kB +RUN /bin/sh -c rm /big', '^21MB +RUN /bin/sh -c dd ']
+  varies: [{ what: 이미지 ID, re: 'sha256:[0-9a-f]{64}' }]
+  verifies: [image-layers]
+- id: small
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-small - <<'EOF'
+    FROM busybox
+    RUN dd if=/dev/zero of=/big bs=1M count=20 && rm /big
+    EOF
+    docker image history --format 'table {{.Size}}\t{{.CreatedBy}}' dacedu-small | head -2
+  expect: ['^\S+kB +RUN /bin/sh -c dd ']
+  varies: [{ what: 이미지 ID, re: 'sha256:[0-9a-f]{64}' }]
+- id: tag
+  kind: answer
+  cmd: |
+    docker tag nginx:alpine dacedu-web:v1
+    docker images --format '{{.Repository}}:{{.Tag}} | {{.ID}}' | grep -E '^(nginx:alpine|dacedu-web:v1) '
+  save: { one: '^nginx:alpine \| (\S+)$', two: '^dacedu-web:v1 \| (\S+)$' }
+  equal: [[one, two]]
+  varies: [{ what: 이미지 ID, re: '(?<=\| )\w+' }, { what: 줄의 순서, order: true }]
+  verifies: [tag-digest]
+- id: tree
+  kind: ok
+  cmd: docker images --tree nginx:alpine 2>/dev/null
+  expect: ['linux/amd64 +\w+ +\d\S+MB', 'linux/arm64/v8 +\w+ +0B']
+  varies: [{ what: 크기와 ID, re: '\b[0-9a-f]{12}\b|[\d.]+(?=MB)' }]
+- id: arm
+  kind: fail
+  cmd: |
+    uname -m
+    docker run --rm --pull never --platform linux/arm64 nginx:alpine true
+  exit: 125
+  expect: ['^x86_64$', 'was found but does not provide the specified platform \(linux/arm64\)']
+  verifies: [multi-platform]
+- id: hub
+  kind: ok
+  cmd: docker buildx imagetools inspect nginx:alpine | grep 'Platform:.*linux'
+  expect: ['linux/amd64$', 'linux/arm64']
+  varies: [{ what: 플랫폼의 목록, order: true }]
+  verifies: [multi-platform, oci]
+- id: df
+  kind: ok
+  cmd: docker system df
+  expect: ['^TYPE +TOTAL +ACTIVE +SIZE +RECLAIMABLE$', '^Images ', '^Build Cache ']
+  varies: [{ what: 모든 숫자, re: '(?<=[a-z] )[ \d][\d.kMGB()% ]*$' }]
+- id: clean
+  kind: ok
+  cmd: |
+    docker rm -f dacedu-a dacedu-b
+    docker rmi dacedu-web:v1 dacedu-big dacedu-small
+  expect: ['^dacedu-a\ndacedu-b$', '^Untagged: dacedu-web:v1$']
+  varies: [{ what: 이미지 ID, re: 'sha256:[0-9a-f]{64}' }]

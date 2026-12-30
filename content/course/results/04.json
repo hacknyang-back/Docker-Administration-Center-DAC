@@ -1,0 +1,189 @@
+{
+ "unit": "04",
+ "date": "2026-12-30",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+ },
+ "examples": {
+  "names": {
+   "kind": "ok",
+   "cmd": "docker image inspect -f '이미지 ID | {{.Id}}' nginx:alpine\ndocker image inspect -f '다이제스트 | {{index .RepoDigests 0}}' nginx:alpine\ndocker image inspect --platform linux/amd64 -f 'amd64의 매니페스트 | {{.Id}}' nginx:alpine",
+   "out": "이미지 ID | sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8\n다이제스트 | nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8\namd64의 매니페스트 | sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e",
+   "exit": 0,
+   "varies": [
+    "태그가 새 이미지로 바뀌면 모두"
+   ]
+  },
+  "history": {
+   "kind": "ok",
+   "cmd": "docker image history --format 'table {{.Size}}\\t{{.CreatedBy}}' nginx:alpine | head -7",
+   "out": "SIZE      CREATED BY\n52.3MB    RUN /bin/sh -c set -x     && apkArch=\"$(cat …\n0B        ENV ACME_VERSION=0.4.2\n0B        ENV NJS_RELEASE=1\n0B        ENV NJS_VERSION=1.0.2\n0B        CMD [\"nginx\" \"-g\" \"daemon off;\"]\n0B        STOPSIGNAL SIGQUIT",
+   "exit": 0,
+   "varies": [
+    "크기와 버전"
+   ]
+  },
+  "count": {
+   "kind": "ok",
+   "cmd": "docker image inspect -f '{{len .RootFS.Layers}}' nginx:alpine\ndocker image history --format '{{.Size}}' nginx:alpine | grep -vcx 0B",
+   "out": "8\n8",
+   "exit": 0,
+   "varies": [
+    "레이어 수"
+   ],
+   "verifies": [
+    "image-layers"
+   ]
+  },
+  "two": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-a busybox sleep 3600\ndocker run -d --name dacedu-b busybox sleep 3600\ndocker exec dacedu-a sh -c 'echo \"# 고침\" >> /etc/passwd; rm /etc/shadow; echo 메모 > /memo.txt'",
+   "out": "ca22986c48eb5319a31bbaff64e3fc7c161565bf073d8d1cb06cffc7e284c821\n7dd05f5ed8f4ad442040095778aff7ade31dc71b936144d88ef1abc35855debf",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "diff-a": {
+   "kind": "ok",
+   "cmd": "docker diff dacedu-a",
+   "out": "C /etc\nC /etc/passwd\nD /etc/shadow\nA /memo.txt",
+   "exit": 0,
+   "varies": [
+    "줄의 순서"
+   ]
+  },
+  "diff-b": {
+   "kind": "ok",
+   "cmd": "echo \"b에서 바뀐 것: $(docker diff dacedu-b | wc -l)개\"\ndocker run --rm busybox ls /etc/shadow",
+   "out": "b에서 바뀐 것: 0개\n/etc/shadow",
+   "exit": 0,
+   "verifies": [
+    "writable-layer"
+   ]
+  },
+  "size": {
+   "kind": "ok",
+   "cmd": "docker ps -s --filter name=dacedu- --format 'table {{.Names}}\\t{{.Size}}'",
+   "out": "NAMES      SIZE\ndacedu-b   4.1kB (virtual 4.61MB)\ndacedu-a   20.5kB (virtual 4.62MB)",
+   "exit": 0,
+   "varies": [
+    "크기",
+    "줄의 순서"
+   ]
+  },
+  "driver": {
+   "kind": "ok",
+   "cmd": "docker info --format '{{.Driver}} | {{json .DriverStatus}}'",
+   "out": "overlayfs | [[\"driver-type\",\"io.containerd.snapshotter.v1\"]]",
+   "exit": 0,
+   "verifies": [
+    "containerd-store"
+   ]
+  },
+  "overlay": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-a head -1 /proc/mounts | tr ',' '\\n' | grep dir=",
+   "out": "lowerdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1760/fs:/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/29/fs\nupperdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1761/fs\nworkdir=/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1761/work",
+   "exit": 0,
+   "varies": [
+    "폴더 번호"
+   ],
+   "verifies": [
+    "storage-drivers"
+   ]
+  },
+  "big": {
+   "kind": "ok",
+   "cmd": "docker build -q -t dacedu-big - <<'EOF'\nFROM busybox\nRUN dd if=/dev/zero of=/big bs=1M count=20\nRUN rm /big\nEOF\ndocker image history --format 'table {{.Size}}\\t{{.CreatedBy}}' dacedu-big | head -3",
+   "out": "sha256:92106314cc06450a95a11761eb52813578373e9dd172b9e303e23cebe5cfbcef\nSIZE      CREATED BY\n4.1kB     RUN /bin/sh -c rm /big # buildkit\n21MB      RUN /bin/sh -c dd if=/dev/zero of=/big bs=1M…",
+   "exit": 0,
+   "varies": [
+    "이미지 ID"
+   ],
+   "verifies": [
+    "image-layers"
+   ]
+  },
+  "small": {
+   "kind": "ok",
+   "cmd": "docker build -q -t dacedu-small - <<'EOF'\nFROM busybox\nRUN dd if=/dev/zero of=/big bs=1M count=20 && rm /big\nEOF\ndocker image history --format 'table {{.Size}}\\t{{.CreatedBy}}' dacedu-small | head -2",
+   "out": "sha256:161cc4504389ec90120e39b1ef7ad69c0cee21f6740d049f9b4cc863089eba03\nSIZE      CREATED BY\n12.3kB    RUN /bin/sh -c dd if=/dev/zero of=/big bs=1M…",
+   "exit": 0,
+   "varies": [
+    "이미지 ID"
+   ]
+  },
+  "tag": {
+   "kind": "answer",
+   "cmd": "docker tag nginx:alpine dacedu-web:v1\ndocker images --format '{{.Repository}}:{{.Tag}} | {{.ID}}' | grep -E '^(nginx:alpine|dacedu-web:v1) '",
+   "out": "dacedu-web:v1 | 25a0ee122bb0\nnginx:alpine | 25a0ee122bb0",
+   "exit": 0,
+   "varies": [
+    "이미지 ID",
+    "줄의 순서"
+   ],
+   "verifies": [
+    "tag-digest"
+   ]
+  },
+  "tree": {
+   "kind": "ok",
+   "cmd": "docker images --tree nginx:alpine 2>/dev/null",
+   "out": "IMAGE                   ID             DISK USAGE   CONTENT SIZE   EXTRA\nnginx:alpine            25a0ee122bb0        103MB         29.7MB        \n├─ linux/amd64          fce2b71d8490        102MB         28.8MB        \n├─ linux/arm/v6         05386f97eed3           0B             0B        \n├─ linux/arm/v7         507fcd96a3c3           0B             0B        \n├─ linux/arm64/v8       a8fb18930226           0B             0B        \n├─ linux/386            09eda7452f92           0B             0B        \n├─ linux/ppc64le        d6ae568cf0dc           0B             0B        \n├─ linux/riscv64        3ad05c65072c           0B             0B        \n└─ linux/s390x          af45f481a274           0B             0B",
+   "exit": 0,
+   "varies": [
+    "크기와 ID"
+   ]
+  },
+  "arm": {
+   "kind": "fail",
+   "cmd": "uname -m\ndocker run --rm --pull never --platform linux/arm64 nginx:alpine true",
+   "out": "x86_64\ndocker: Error response from daemon: image with reference nginx:alpine was found but does not provide the specified platform (linux/arm64)\n\nRun 'docker run --help' for more information",
+   "exit": 125,
+   "verifies": [
+    "multi-platform"
+   ]
+  },
+  "hub": {
+   "kind": "ok",
+   "cmd": "docker buildx imagetools inspect nginx:alpine | grep 'Platform:.*linux'",
+   "out": "  Platform:    linux/amd64\n  Platform:    linux/arm/v6\n  Platform:    linux/arm/v7\n  Platform:    linux/arm64/v8\n  Platform:    linux/386\n  Platform:    linux/ppc64le\n  Platform:    linux/riscv64\n  Platform:    linux/s390x",
+   "exit": 0,
+   "varies": [
+    "플랫폼의 목록"
+   ],
+   "verifies": [
+    "multi-platform",
+    "oci"
+   ]
+  },
+  "df": {
+   "kind": "ok",
+   "cmd": "docker system df",
+   "out": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          19        1         5.598GB   480.6MB (8%)\nContainers      2         2         24.58kB   0B (0%)\nLocal Volumes   0         0         0B        0B\nBuild Cache     110       0         853.1MB   365.1MB",
+   "exit": 0,
+   "varies": [
+    "모든 숫자"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-a dacedu-b\ndocker rmi dacedu-web:v1 dacedu-big dacedu-small",
+   "out": "dacedu-a\ndacedu-b\nUntagged: dacedu-web:v1\nUntagged: dacedu-big:latest\nDeleted: sha256:92106314cc06450a95a11761eb52813578373e9dd172b9e303e23cebe5cfbcef\nUntagged: dacedu-small:latest\nDeleted: sha256:161cc4504389ec90120e39b1ef7ad69c0cee21f6740d049f9b4cc863089eba03",
+   "exit": 0,
+   "varies": [
+    "이미지 ID"
+   ]
+  }
+ }
+}

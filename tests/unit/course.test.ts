@@ -143,6 +143,12 @@ describe('judging a result', () => {
 describe('comparing with the saved result', () => {
   const saved = (out: string): Saved => ({ kind: 'ok', cmd: 'c', out, exit: 0 });
   it('is exact when nothing may vary', () => { const e: Example = { id: 'x', kind: 'ok', cmd: 'c' }; expect(same(e, saved('a'), 'a')).toBe(true); expect(same(e, saved('a'), 'b')).toBe(false); });
+  it('lines may come in another order where the example says so, and only there', () => {
+    const e: Example = { id: 'x', kind: 'ok', cmd: 'c' }, saved: Saved = { kind: 'ok', cmd: 'c', out: 'a\nb', exit: 0 };
+    expect(same(e, saved, 'b\na')).toBe(false);
+    const any = { ...e, varies: [{ what: '줄의 순서', order: true as const }] };
+    expect(same(any, saved, 'b\na')).toBe(true); expect(same(any, saved, 'b\nb')).toBe(false);
+  });
   it('leaves out only the parts that are said to vary', () => {
     const e: Example = { id: 'x', kind: 'ok', cmd: 'c', varies: [{ what: 'IP', re: '\\d+\\.\\d+\\.\\d+\\.\\d+' }] };
     expect(same(e, saved('web 172.18.0.2 open'), 'web 172.19.0.5 open')).toBe(true);

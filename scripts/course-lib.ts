@@ -9,7 +9,7 @@ export interface Example {
   save?: Record<string, string>;  // name → expression: its first group is kept for equal/differ
   equal?: [string, string][];
   differ?: [string, string][];
-  varies?: { what: string; re: string }[]; // these parts may be different every time: not compared, and the page says so
+  varies?: { what: string; re?: string; order?: true }[]; // these parts may be different every time: not compared, and the page says so. order: the lines may come in any order
   wait?: number;                  // seconds before it runs, for a service that has just been started
   verifies?: string[];            // ids of the modules whose text this checks
 }
@@ -36,7 +36,10 @@ export function judge(e: Example, r: { out: string; exit: number }, vars: Record
 
 /** The same output as the saved one, apart from what may vary. */
 export function same(e: Example, saved: Saved, out: string): boolean {
-  const plain = (s: string) => (e.varies ?? []).reduce((t, v) => t.replace(re(v.re, 'gm'), `<${v.what}>`), s).replace(/[ \t]+/g, ' ').trim();
+  const plain = (s: string) => {
+    const t = (e.varies ?? []).reduce((t, v) => v.re ? t.replace(re(v.re, 'gm'), `<${v.what}>`) : t, s).replace(/[ \t]+/g, ' ').trim();
+    return e.varies?.some((v) => v.order) ? t.split('\n').sort().join('\n') : t;
+  };
   return plain(saved.out) === plain(out);
 }
 

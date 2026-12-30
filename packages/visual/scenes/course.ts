@@ -145,3 +145,37 @@ export const courseEngine: Scene = {
     { caption: { ko: 'runc는 끝났습니다. shim이 남아 nginx의 부모가 되고, 출력과 종료 코드를 맡습니다. 부모가 dockerd가 아니라는 것이 중요합니다.', en: 'runc is gone. The shim stays as the parent, not dockerd.' }, hide: ['runc'], on: ['shim', 'p'], flow: ['e9'] },
   ],
 };
+
+export const courseImage: Scene = {
+  id: 'scene-course-image', title: { ko: '이름에서 레이어까지, 그리고 쓰기 레이어', en: 'From a name to layers, and the writable layer' }, w: 900, h: 330,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'name', label: { ko: '① 이름에서 레이어까지', en: '1. From a name to layers' } }, { v: 'cow', label: { ko: '② 쓰기 레이어', en: '2. The writable layer' } }] }],
+  nodes: [
+    { id: 'tag', kind: 'user', x: 20, y: 150, w: 150, h: 56, label: 'nginx:alpine', sub: '이름과 태그', hidden: true },
+    { id: 'idx', kind: 'registry', x: 210, y: 150, w: 160, h: 56, label: 'Image Index', sub: '다이제스트로 가리킴', hidden: true },
+    { id: 'm1', kind: 'image', x: 420, y: 92, w: 180, h: 56, label: '매니페스트: amd64', sub: '이 컴퓨터의 것', hidden: true },
+    { id: 'm2', kind: 'image', x: 420, y: 220, w: 180, h: 56, label: '매니페스트: arm64', sub: '받지 않음', hidden: true },
+    { id: 'cfg', kind: 'file', x: 660, y: 30, w: 210, h: 48, label: 'Config', sub: '시작 명령, 환경 변수', hidden: true },
+    ...['레이어 3: 설정 파일', '레이어 2: nginx', '레이어 1: 알파인 리눅스'].map((label, i): SNode => ({ id: 'l' + (3 - i), kind: 'layer', x: 660, y: 110 + i * 46, w: 210, h: 42, label, hidden: true })),
+    { id: 'wa', kind: 'container', x: 40, y: 30, w: 390, h: 96, label: '', hidden: true }, { id: 'wb', kind: 'container', x: 470, y: 30, w: 390, h: 96, label: '', hidden: true },
+    { id: 'ta', kind: 'note', x: 54, y: 32, w: 390, h: 26, label: '컨테이너 a의 쓰기 레이어', hidden: true }, { id: 'tb', kind: 'note', x: 484, y: 32, w: 390, h: 26, label: '컨테이너 b의 쓰기 레이어', hidden: true },
+    { id: 'c-pw', kind: 'file', x: 52, y: 66, w: 176, h: 48, label: '/etc/passwd', sub: '복사한 뒤 고침 (C)', hidden: true },
+    { id: 'c-sh', kind: 'file', x: 240, y: 66, w: 178, h: 48, label: '/etc/shadow', sub: '지웠다는 표시 (D)', hidden: true },
+    { id: 'im', kind: 'layer', x: 40, y: 206, w: 820, h: 106, label: '', hidden: true }, { id: 'ti', kind: 'note', x: 54, y: 214, w: 820, h: 28, label: '이미지의 레이어 (읽기 전용, 둘이 함께 씀)', hidden: true },
+    { id: 'pw', kind: 'file', x: 250, y: 248, w: 180, h: 48, label: '/etc/passwd', sub: '원래 내용', hidden: true }, { id: 'sh', kind: 'file', x: 470, y: 248, w: 180, h: 48, label: '/etc/shadow', sub: '원래 내용', hidden: true },
+  ],
+  edges: [
+    { id: 'e1', from: 'tag', to: 'idx' }, { id: 'e2', from: 'idx', to: 'm1' }, { id: 'e3', from: 'idx', to: 'm2', dashed: true }, { id: 'e4', from: 'm1', to: 'cfg' }, { id: 'e5', from: 'm1', to: 'l3' },
+    { id: 'cow', from: 'pw', to: 'c-pw' },
+  ],
+  steps: [
+    { when: { view: 'name' }, caption: { ko: '우리가 적는 것은 이름과 태그입니다. 태그는 다른 이미지로 옮겨 붙을 수 있습니다.', en: 'We write a name and a tag. A tag can move.' }, show: ['tag'], on: ['tag'] },
+    { when: { view: 'name' }, caption: { ko: '태그는 지금 어떤 내용을 가리키는지 정해 둔 것입니다. 그 내용의 값이 다이제스트이고, 플랫폼이 여럿이면 Image Index가 나옵니다.', en: 'It points at content, named by its digest: here an image index.' }, show: ['idx'], on: ['tag', 'idx'], flow: ['e1'] },
+    { when: { view: 'name' }, caption: { ko: 'Index에는 플랫폼마다 매니페스트가 있습니다. 이 컴퓨터는 amd64이므로 그것만 받습니다.', en: 'The index lists a manifest for each platform. Only ours is pulled.' }, show: ['m1', 'm2'], on: ['idx', 'm1'], flow: ['e2'] },
+    { when: { view: 'name' }, caption: { ko: '매니페스트에는 설정(config) 하나와 레이어의 차례가 적혀 있습니다. 이미 있는 레이어는 다시 받지 않습니다.', en: 'A manifest names one config and the layers in order.' }, show: ['cfg', 'l1', 'l2', 'l3'], on: ['m1', 'cfg', 'l1', 'l2', 'l3'], flow: ['e4', 'e5'] },
+    { when: { view: 'cow' }, caption: { ko: '이미지 하나로 컨테이너 둘을 켰습니다. 이미지는 함께 쓰고, 쓰기 레이어는 저마다 하나씩입니다. 지금은 비어 있습니다.', en: 'Two containers from one image. Each has an empty writable layer.' }, show: ['im', 'ti', 'pw', 'sh', 'wa', 'wb', 'ta', 'tb'], on: ['wa', 'wb', 'ta', 'tb'] },
+    { when: { view: 'cow' }, caption: { ko: '읽을 때는 위에서부터 찾습니다. 쓰기 레이어에 없으면 이미지의 파일이 보입니다.', en: 'Reads look from the top down, and reach the image.' }, on: ['im', 'ti', 'pw', 'sh'] },
+    { when: { view: 'cow' }, caption: { ko: 'a에서 /etc/passwd를 고칩니다. 먼저 쓰기 레이어로 복사한 뒤 그 사본을 고칩니다. 이것이 Copy-on-Write입니다.', en: 'Changing a file copies it up first: copy-on-write.' }, show: ['c-pw'], on: ['wa', 'ta', 'c-pw', 'pw'], flow: ['cow'] },
+    { when: { view: 'cow' }, caption: { ko: 'a에서 /etc/shadow를 지웁니다. 이미지는 고칠 수 없으므로 "지웠음" 표시만 위에 생깁니다. b에서는 그대로 보입니다.', en: 'Deleting only puts a mark on top. b still sees the file.' }, show: ['c-sh'], on: ['wa', 'ta', 'c-sh', 'sh'] },
+    { when: { view: 'cow' }, caption: { ko: 'a를 지우면 a의 쓰기 레이어가 없어집니다. 이미지와 b는 그대로입니다.', en: 'Removing a removes its writable layer. The image and b stay.' }, hide: ['wa', 'ta', 'c-pw', 'c-sh'], on: ['wb', 'tb', 'im', 'ti', 'pw', 'sh'] },
+  ],
+};
