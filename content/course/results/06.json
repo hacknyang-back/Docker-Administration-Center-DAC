@@ -1,0 +1,288 @@
+{
+ "unit": "06",
+ "date": "2026-12-30",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+  "redis:7-alpine": "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+ },
+ "examples": {
+  "setup": {
+   "kind": "ok",
+   "cmd": "docker network create dacedu-front\ndocker network create --internal dacedu-back\ndocker run -d --name dacedu-web --network dacedu-front nginx:alpine\ndocker run -d --name dacedu-db --network dacedu-back redis:7-alpine\ndocker run -d --name dacedu-app --network dacedu-front --network dacedu-back busybox sleep 3600",
+   "out": "bc63f312d194af91aca7ae88310337f81c196f6e215ed8e6ae7a147bfdaf8144\nff112dc1344be65ee8a943f0012d55979d89cf7093a010fbee5f581cc09085fb\nb6fba44830740803557b0a9fff30551aca7dbb9e9794505830301318c01343d4\n6ec845d06474a2e108b6e572258c739b0b97c8b66a6c7984670318a01390b108\nb4bfdfceb38b72b04c84f03d71ea5bbe1b2d86e5a3685d101abe5863dc74ab99",
+   "exit": 0,
+   "varies": [
+    "ID 다섯 개"
+   ]
+  },
+  "s1-ok": {
+   "kind": "ok",
+   "cmd": "docker ps -f name=dacedu-app --format '{{.Names}} → {{.Networks}}'",
+   "out": "dacedu-app → dacedu-back,dacedu-front",
+   "exit": 0,
+   "varies": [
+    "적힌 순서"
+   ],
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "s1-stuck": {
+   "kind": "ok",
+   "cmd": "docker run --rm --network none busybox ls /sys/class/net",
+   "out": "lo",
+   "exit": 0
+  },
+  "s2-ok": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-app nslookup -type=a dacedu-web | grep -A1 Name",
+   "out": "Name:\tdacedu-web\nAddress: 172.18.0.2",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ],
+   "verifies": [
+    "docker-dns"
+   ]
+  },
+  "s2-stuck": {
+   "kind": "fail",
+   "cmd": "docker run --rm busybox ping -c 1 dacedu-web",
+   "out": "ping: bad address 'dacedu-web'",
+   "exit": 1,
+   "verifies": [
+    "docker-dns"
+   ]
+  },
+  "s3-ok": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-app nc -zv -w 3 dacedu-web 80",
+   "out": "dacedu-web (172.18.0.2:80) open",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ]
+  },
+  "s3-stuck": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-app wget -T 3 -qO- http://dacedu-web:81",
+   "out": "wget: can't connect to remote host (172.18.0.2): Connection refused",
+   "exit": 1,
+   "varies": [
+    "IP"
+   ]
+  },
+  "s4-ok": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-app wget -T 3 -S -qO /dev/null http://dacedu-web 2>&1 | head -1",
+   "out": "  HTTP/1.1 200 OK",
+   "exit": 0
+  },
+  "s4-stuck": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-app nc -zv -w 3 dacedu-db 6379\ndocker exec dacedu-app wget -T 3 -qO- http://dacedu-db:6379",
+   "out": "dacedu-db (172.19.0.2:6379) open\nwget: error getting response",
+   "exit": 1,
+   "varies": [
+    "IP"
+   ]
+  },
+  "s5-ok": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-app wget -T 3 -qO- http://dacedu-web | grep title",
+   "out": "<title>Welcome to nginx!</title>",
+   "exit": 0
+  },
+  "s5-stuck": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-app wget -T 3 -qO- http://dacedu-web/api/users",
+   "out": "wget: server returned error: HTTP/1.1 404 Not Found",
+   "exit": 1
+  },
+  "split-ok": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-app nc -zv -w 3 dacedu-db 6379",
+   "out": "dacedu-db (172.19.0.2:6379) open",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ],
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "split-no": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-web nc -zv -w 3 dacedu-db 6379",
+   "out": "nc: bad address 'dacedu-db'",
+   "exit": 1,
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "split-out": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-db wget -T 3 -qO- http://1.1.1.1",
+   "out": "wget: can't connect to remote host (1.1.1.1): Network unreachable",
+   "exit": 1,
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "pub": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-pub -p 127.0.0.1:18080:80 nginx:alpine\ndocker ps --filter name=dacedu-web --filter name=dacedu-pub --format 'table {{.Names}}\\t{{.Ports}}'\nsleep 1; curl -sI http://127.0.0.1:18080 | head -1",
+   "out": "392957901e22ad4aadef0ee33d4578a58f2b3b5ccbbaeb23db2d536ff7502452\nNAMES        PORTS\ndacedu-pub   127.0.0.1:18080->80/tcp\ndacedu-web   80/tcp\nHTTP/1.1 200 OK",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "ip-same": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-web hostname -i\ndocker restart dacedu-web\ndocker exec dacedu-web hostname -i",
+   "out": "172.18.0.2\ndacedu-web\n172.18.0.2",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ]
+  },
+  "ip-moved": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-web hostname -i\ndocker stop dacedu-web\ndocker run -d --name dacedu-guest --network dacedu-front busybox sleep 3600\ndocker start dacedu-web\ndocker exec dacedu-web hostname -i\ndocker exec dacedu-app wget -T 3 -qO- http://dacedu-web | grep title",
+   "out": "172.18.0.2\ndacedu-web\n912c63a5b73ca682bdb55ca9de32a6dbded9f2fc1304cbd3d023d88e68500055\ndacedu-web\n172.18.0.4\n<title>Welcome to nginx!</title>",
+   "exit": 0,
+   "varies": [
+    "IP",
+    "컨테이너 ID"
+   ],
+   "verifies": [
+    "docker-dns"
+   ]
+  },
+  "localhost": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-app wget -T 3 -qO- http://127.0.0.1",
+   "out": "wget: can't connect to remote host (127.0.0.1): Connection refused",
+   "exit": 1
+  },
+  "by-ip": {
+   "kind": "answer",
+   "cmd": "IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dacedu-db)\ndocker exec dacedu-web nc -zv -w 3 $IP 6379",
+   "out": "nc: 172.19.0.2 (172.19.0.2:6379): Operation timed out",
+   "exit": 1,
+   "varies": [
+    "IP"
+   ],
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "veth": {
+   "kind": "ok",
+   "cmd": "N=$(docker exec dacedu-pub cat /sys/class/net/eth0/iflink)\nip -o link | grep \"^$N:\" | cut -d' ' -f1-11",
+   "out": "1451: vethd442f3e@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP",
+   "exit": 0,
+   "varies": [
+    "번호와 veth 이름"
+   ]
+  },
+  "port": {
+   "kind": "ok",
+   "cmd": "docker port dacedu-pub\nss -ltn 'sport = :18080'",
+   "out": "80/tcp -> 127.0.0.1:18080\nState  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess\nLISTEN 0      4096       127.0.0.1:18080      0.0.0.0:*",
+   "exit": 0
+  },
+  "subnet": {
+   "kind": "ok",
+   "cmd": "docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' dacedu-front",
+   "out": "172.18.0.0/16 172.18.0.1",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ]
+  },
+  "route-web": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-web ip route",
+   "out": "default via 172.18.0.1 dev eth0 \n172.18.0.0/16 dev eth0 scope link  src 172.18.0.4",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ]
+  },
+  "route-db": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-db ip route",
+   "out": "172.19.0.0/16 dev eth0 scope link  src 172.19.0.2",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ],
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "alias": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-alias --network dacedu-front --network-alias site nginx:alpine\nsleep 1; docker exec dacedu-app wget -T 3 -qO- http://site | grep title",
+   "out": "d9b1819052c038bac89cdb5bed0a5ce294538c5eab6efacc9b4d677c9fe2724c\n<title>Welcome to nginx!</title>",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "fw": {
+   "kind": "ok",
+   "cmd": "docker info -f '{{.FirewallBackend.Driver}}'",
+   "out": "iptables",
+   "exit": 0
+  },
+  "m-dns": {
+   "kind": "module",
+   "cmd": "docker exec dacedu-app grep nameserver /etc/resolv.conf\ndocker exec dacedu-app nslookup -type=a docs.docker.com > /dev/null && echo user-defined: outside name resolved\ndocker run --rm busybox nslookup -type=a docs.docker.com > /dev/null && echo default bridge: outside name resolved\ndocker run --rm --network dacedu-front --network-alias dacedu-other busybox nslookup -type=a dacedu-other | grep ^Name",
+   "out": "nameserver 127.0.0.11\nuser-defined: outside name resolved\ndefault bridge: outside name resolved\nName:\tdacedu-other",
+   "exit": 0,
+   "verifies": [
+    "docker-dns"
+   ]
+  },
+  "m-connect": {
+   "kind": "module",
+   "cmd": "docker network connect dacedu-back dacedu-web\ndocker exec dacedu-web nc -zv -w 3 dacedu-db 6379",
+   "out": "dacedu-db (172.19.0.2:6379) open",
+   "exit": 0,
+   "varies": [
+    "IP"
+   ],
+   "verifies": [
+    "network-isolation"
+   ]
+  },
+  "m-compose": {
+   "kind": "module",
+   "cmd": "cat > compose.yaml <<'EOF'\nname: dacedu-names\nservices:\n  web: { image: busybox, command: sleep 600, init: true, networks: [front] }\n  app: { image: busybox, command: sleep 600, init: true, networks: [front, back] }\n  db: { image: busybox, command: sleep 600, init: true, networks: [back] }\nnetworks: { front: , back: { internal: true } }\nEOF\ndocker compose --progress quiet up -d\ndocker compose exec -T web nslookup -type=a app | grep ^Name\ndocker compose exec -T app nslookup -type=a db | grep ^Name\ndocker compose exec -T web ping -c 1 db\ndocker compose --progress quiet down",
+   "out": "Name:\tapp\nName:\tdb\nping: bad address 'db'",
+   "exit": 0,
+   "verifies": [
+    "docker-dns",
+    "network-isolation"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f -v dacedu-web dacedu-app dacedu-db dacedu-pub dacedu-guest dacedu-alias\ndocker network rm dacedu-front dacedu-back",
+   "out": "dacedu-web\ndacedu-app\ndacedu-db\ndacedu-pub\ndacedu-guest\ndacedu-alias\ndacedu-front\ndacedu-back",
+   "exit": 0
+  }
+ }
+}
