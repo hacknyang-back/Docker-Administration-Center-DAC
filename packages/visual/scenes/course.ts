@@ -207,3 +207,28 @@ export const courseLife: Scene = {
     { caption: { ko: 'docker rm: 컨테이너가 없어집니다. "삭제됨"이라는 상태는 없습니다. 물어보면 그런 것이 없다고 답합니다.', en: 'docker rm: the object is gone. "Removed" is not a state.' }, on: ['exited', 'gone'], flow: ['rm'] },
   ],
 };
+
+const dockerfile = ['FROM node:22-alpine', 'WORKDIR /app', 'COPY server.js .', 'ENV, EXPOSE, USER', 'CMD ["node", "server.js"]'];
+export const courseDockerfile: Scene = {
+  id: 'scene-course-dockerfile', title: { ko: '빌드할 때 하는 일, 실행할 때 하는 일', en: 'At build time, and at run time' }, w: 900, h: 330,
+  nodes: [
+    { id: 'zf', kind: 'zone', x: 14, y: 8, w: 250, h: 314, label: 'Dockerfile' }, { id: 'zi', kind: 'zone', x: 318, y: 8, w: 260, h: 314, label: '이미지 (docker build)' }, { id: 'zc', kind: 'zone', x: 632, y: 8, w: 254, h: 314, label: '컨테이너 (docker run)' },
+    ...dockerfile.map((label, i): SNode => ({ id: 'f' + i, kind: 'file', x: 28, y: 40 + i * 54, w: 222, h: 42, label })),
+    { id: 'i0', kind: 'layer', x: 332, y: 40, w: 232, h: 42, label: '알파인 리눅스와 Node.js', sub: '맨 아래 레이어 (베이스 이미지)', hidden: true },
+    { id: 'i1', kind: 'layer', x: 332, y: 94, w: 232, h: 42, label: '/app 폴더', hidden: true },
+    { id: 'i2', kind: 'layer', x: 332, y: 148, w: 232, h: 42, label: 'server.js', hidden: true },
+    { id: 'i3', kind: 'image', x: 332, y: 202, w: 232, h: 96, label: '설정 (config)', sub: '환경 변수, 포트, 사용자, 시작 명령', hidden: true },
+    { id: 'cw', kind: 'container', x: 646, y: 140, w: 226, h: 58, label: '쓰기 레이어', sub: '실행하면서 바뀐 파일', hidden: true },
+    { id: 'cp', kind: 'cli', x: 646, y: 214, w: 226, h: 72, label: 'node server.js', sub: 'PID 1, 사용자 node', hidden: true },
+  ],
+  edges: [{ id: 'e0', from: 'f0', to: 'i0' }, { id: 'e1', from: 'f1', to: 'i1' }, { id: 'e2', from: 'f2', to: 'i2' }, { id: 'e3', from: 'f3', to: 'i3' }, { id: 'e4', from: 'f4', to: 'i3' }, { id: 'r1', from: 'i3', to: 'cp' }, { id: 'r2', from: 'i2', to: 'cw' }],
+  steps: [
+    { caption: { ko: 'docker build는 Dockerfile을 위에서 아래로 읽습니다. FROM은 바탕이 될 이미지입니다.', en: 'docker build reads from the top. FROM is the base.' }, show: ['i0'], on: ['f0', 'i0'], flow: ['e0'] },
+    { caption: { ko: 'WORKDIR은 앞으로 일할 폴더를 정하고, 없으면 만듭니다.', en: 'WORKDIR sets the folder, and makes it.' }, show: ['i1'], on: ['f1', 'i1'], flow: ['e1'] },
+    { caption: { ko: 'COPY는 내 컴퓨터의 파일을 이미지에 넣습니다. RUN도 이때 실행됩니다. 여기까지가 파일을 바꾸는 지시어이고, 레이어가 됩니다.', en: 'COPY puts files in. RUN runs here too. These make layers.' }, show: ['i2'], on: ['f2', 'i2'], flow: ['e2'] },
+    { caption: { ko: 'ENV, EXPOSE, USER는 설정에 적힙니다. EXPOSE는 설명일 뿐 포트를 열지 않습니다.', en: 'ENV, EXPOSE and USER are written in the config.' }, show: ['i3'], on: ['f3', 'i3'], flow: ['e3'] },
+    { caption: { ko: 'CMD도 설정에 적히기만 합니다. 빌드할 때는 실행하지 않습니다.', en: 'CMD is only written down. It does not run at build time.' }, on: ['f4', 'i3'], flow: ['e4'] },
+    { caption: { ko: 'docker run: 이미지 위에 쓰기 레이어를 얹고, 설정에 적힌 사용자와 환경 변수로 CMD를 실행합니다.', en: 'docker run adds a writable layer and runs CMD with those settings.' }, show: ['cw', 'cp'], on: ['i3', 'cp', 'cw'], flow: ['r1', 'r2'] },
+    { caption: { ko: '컨테이너를 몇 번 켜도 빌드는 다시 하지 않습니다. Dockerfile을 고쳤으면 빌드하고, 컨테이너를 새로 만들어야 합니다.', en: 'Running again does not build again. After a change: build, then a new container.' }, on: ['i0', 'i1', 'i2', 'i3', 'cp', 'cw'] },
+  ],
+};

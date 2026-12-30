@@ -840,3 +840,13 @@
   url: https://docs.docker.com/reference/cli/docker/container/create/
   checkedAt: 2026-12-30
   status: stable
+- id: build-secrets
+  title: { ko: "빌드에서 비밀값 쓰기 (build secrets)", en: "Build secrets" }
+  url: https://docs.docker.com/build/building/secrets/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-cache-invalidation
+  title: { ko: "빌드 캐시가 무효가 되는 규칙", en: "Build cache invalidation" }
+  url: https://docs.docker.com/build/cache/invalidation/
+  checkedAt: 2026-12-31
+  status: stable

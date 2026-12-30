@@ -1,0 +1,123 @@
+goal: Dockerfile의 한 줄마다 빌드할 때 하는 일인지 실행할 때 하는 일인지 구분하고, 작은 웹 앱의 이미지를 직접 만들 수 있습니다.
+what: |
+  **Dockerfile**은 이미지를 만드는 방법을 적은 글 파일입니다. `docker build`가 이것을 읽어 이미지를 만들고, `docker run`이 그 이미지로 컨테이너를 켭니다.
+  가장 많이 헷갈리는 것은 **언제 실행되느냐**입니다. `RUN`은 빌드할 때 한 번, `CMD`는 컨테이너를 켤 때마다입니다.
+scene: scene-course-dockerfile
+sections:
+- title: 앱 하나를 이미지로
+  text: 요청이 오면 인사말을 돌려주는 작은 웹 앱입니다. 파일 두 개를 만들고, 빌드하고, 켭니다.
+  cols: 2
+  runs:
+  - { id: files }
+  - { id: build }
+  parts:
+  - ["cat > 파일 <<'EOF'", '`EOF`가 나올 때까지의 줄을 파일에 씁니다. 편집기로 만들어도 됩니다.']
+  - [docker build -q -t dacedu-app:1, '이미지를 만들고 이름을 붙입니다. `-q`는 과정을 빼고 ID만 적습니다.']
+  - ['맨 뒤의 dacedu-app', '**빌드 컨텍스트**(build context)입니다. 이 폴더의 파일만 `COPY`할 수 있습니다. 지금 폴더라면 점(`.`)을 씁니다.']
+  - [docker run -d --init --name, '뒤에서 켭니다. `--init`은 05단원에서 보았습니다.']
+  - ['-p 127.0.0.1:18081:3000', 호스트의 18081번을 컨테이너의 3000번에 잇습니다. 이 컴퓨터에서만 열립니다.]
+  - [curl -s, 웹 주소에 요청을 보내고 응답을 적습니다.]
+  say: '`ENV`에 적은 글이 응답으로 나왔습니다. `USER node`이므로 root가 아닌 사용자로 돕니다. 코드를 고치면 **다시 빌드하고 컨테이너를 새로** 만들어야 바뀝니다.'
+- title: RUN은 빌드할 때, CMD는 켤 때
+  half: true
+  runs:
+  - { id: when }
+  parts:
+  - [--no-cache, 전에 만든 결과를 쓰지 않고 모두 다시 합니다.]
+  - [docker build -, '마지막 `-`는 Dockerfile을 입력에서 읽습니다.']
+  - [date +%T, 지금 시각입니다.]
+  - [docker run --rm, 끝나면 컨테이너를 지웁니다.]
+  say: 두 번 켜도 빌드 시각은 **같고** 실행 시각은 다릅니다. `RUN`의 결과는 이미지에 굳어 있습니다.
+- title: CMD와 ENTRYPOINT
+  half: true
+  runs:
+  - { id: cmd, title: CMD만 있을 때 }
+  - { id: entry, title: ENTRYPOINT가 있을 때 }
+  parts:
+  - [printf, '글을 적습니다. `\n`은 줄바꿈입니다.']
+  say: '`docker run 이미지` 뒤에 적은 것은 **CMD를 통째로 바꿉니다**. `ENTRYPOINT`는 그대로 남고 그 뒤에 붙습니다. 늘 같은 프로그램이면 ENTRYPOINT에, 바꿀 수 있는 기본값은 CMD에 적습니다.'
+- title: 한 줄씩 넣어 보면
+  text: '`FROM busybox`에 한 줄만 더하고, 넣기 전과 넣은 뒤를 견줍니다. 오른쪽은 이미지의 설정에만 적히는 것들입니다.'
+  cols: 2
+  runs:
+  - { id: one, table: [더한 줄, 넣기 전, 넣은 뒤] }
+  - { id: config, table: [지시어, 이미지의 설정] }
+  parts:
+  - ['try() { … }', '되풀이할 일을 묶어 이름을 붙인 것(함수)입니다. `$1`, `$2`는 뒤에 적은 값입니다.']
+  - [let ++n, '1, 2, 3으로 커지는 번호입니다. 이미지마다 이름을 다르게 붙입니다.']
+  - ['${COLOR:-없음}', 변수가 비었으면 `없음`을 적습니다.]
+  - [docker image inspect -f, 이미지의 정보에서 필요한 값만 봅니다.]
+  say: |
+    `ARG`는 **빌드할 때만** 있고 컨테이너에는 없습니다. `ENV`는 남습니다.
+    `EXPOSE`는 어느 포트를 쓰는지의 설명, `STOPSIGNAL`은 `docker stop`이 보낼 신호, `VOLUME`은 볼륨을 붙일 자리, `HEALTHCHECK`는 상태를 확인할 명령, `SHELL`은 셸 형식에서 쓸 셸, `LABEL`은 이름표입니다.
+screens:
+- { to: dockerfile, label: Dockerfile Studio, see: '파일을 열면 줄마다 설명과 고칠 점을 보여 줍니다.' }
+- { to: build, label: Build Center, see: '빌드의 단계와 걸린 시간, `CACHED`를 봅니다. 09단원에서 씁니다.' }
+mistake:
+  title: 비밀번호를 ARG로 넘기면 남지 않는다
+  text: '`ARG`는 컨테이너의 환경 변수에는 없습니다. 그런데 이미지의 이력을 보면 어떨까요?'
+  runs:
+  - { id: arg }
+  - { id: secret, title: 'build secret으로 넘기면: 남지 않습니다', whole: true }
+  parts:
+  - [--build-arg PASSWORD=, '`ARG`에 값을 넘깁니다.']
+  - [docker image history --no-trunc, 이미지를 만든 명령을 줄이지 않고 봅니다.]
+  - [grep -o, 맞는 부분만 적습니다.]
+  - ['--secret id=pw,src=', 빌드하는 동안에만 쓸 파일을 넘깁니다.]
+  - [--mount=type=secret, '그 `RUN` 동안만 `/run/secrets/`에 파일이 보입니다.']
+  say: 이미지를 받은 사람은 누구나 이력을 볼 수 있습니다. `ENV`도 마찬가지입니다. 비밀값은 **build secret**으로 넘깁니다. 이미 올렸다면 지우는 것으로 끝나지 않고, 그 비밀번호를 바꿔야 합니다.
+try:
+- q: 같은 Dockerfile을 두 번 빌드하면 언제나 같은 이미지가 나올까요?
+  a: 아닙니다. 아래는 시각을 적는 줄이 있어 내용이 달라졌습니다. 그런 줄이 없어도 **베이스 태그가 다른 이미지로 옮겨 가거나**, 패키지 저장소의 버전이 오르거나, 복사하는 파일이 바뀌면 달라집니다. 베이스를 `FROM busybox@sha256:…`처럼 다이제스트로 고정하고 패키지 버전을 적으면 차이가 줄어듭니다.
+  runs:
+  - { id: same }
+- interview: true
+  q: RUN, CMD, ENTRYPOINT는 무엇이 다른가요?
+  a: |
+    **RUN**은 이미지를 **빌드할 때** 실행하고 결과가 레이어로 남습니다. **CMD**와 **ENTRYPOINT**는 컨테이너를 **켤 때** 실행할 것을 설정에 적어 둡니다.
+    `docker run` 뒤에 적은 것은 CMD를 바꾸고, ENTRYPOINT가 있으면 그 뒤에 인자로 붙습니다. 둘 다 `["node", "server.js"]`처럼 exec 형식으로 적어야 앱이 PID 1이 되어 종료 신호를 받습니다.
+extras:
+- title: 'shell 형식과 exec 형식'
+  runs:
+  - { id: form, table: [CMD의 형식, PID 1] }
+  - { id: check, title: Docker가 미리 알려 주는 것 }
+  parts:
+  - [/proc/1/comm, PID 1인 프로그램의 이름입니다.]
+  - [docker build --check, '빌드하지 않고 Dockerfile을 검사만 합니다. 고칠 것이 있으면 종료 코드가 1입니다.']
+  - [-f Dockerfile.bad, 읽을 Dockerfile의 이름을 정합니다.]
+  say: '`CMD sleep 3600`은 셸이 PID 1이 되어 `sleep`이 종료 신호를 못 받을 수 있습니다. 이미지의 셸에 따라 다르므로 늘 exec 형식으로 적습니다. 경고 `JSONArgsRecommended`가 이것입니다.'
+- title: .dockerignore로 빼기
+  runs:
+  - { id: ignore }
+  parts:
+  - [.dockerignore, '빌드 컨텍스트에서 뺄 파일을 적습니다. `.git`, `node_modules`, 비밀값이 든 파일을 넣습니다.']
+  say: '`note.log`는 `COPY .`을 해도 들어가지 않았습니다. 보내는 양이 줄고, 비밀 파일이 이미지에 섞이지 않습니다.'
+- title: HEALTHCHECK가 하는 일
+  runs:
+  - { id: health }
+  parts:
+  - [HEALTHCHECK --interval=1s CMD, '1초마다 명령을 실행해 0이면 healthy, 거듭 실패하면 unhealthy로 봅니다.']
+  - [wget -q -O /dev/null, 페이지를 받아 버리고 성공했는지만 봅니다.]
+  say: '`running`은 PID 1이 살아 있다는 뜻이고, `healthy`는 그 명령이 성공했다는 뜻입니다. **무엇을 확인하느냐**가 중요하며 14단원에서 다룹니다.'
+- title: COPY와 ADD
+  text: |
+    둘 다 파일을 넣습니다. `ADD`는 주소에서 받거나 압축 파일을 풀기도 합니다. 그냥 복사라면 뜻이 분명한 `COPY`를 씁니다.
+    `USER`를 쓰기 전에 만든 파일은 root의 것입니다. 앱이 고쳐야 하는 파일은 `COPY --chown=`으로 주인을 정합니다.
+refs: [dockerfile-reference, dockerfile-best-practices, build-context, build-secrets, build-checks, build-checks-reference, man-signal]
+cleanup: clean
+does:
+  files: [앱의 폴더를 만들고 들어갑니다., 웹 서버 코드를 씁니다., Dockerfile을 씁니다.]
+  build: [폴더의 Dockerfile로 이미지를 만듭니다., 그 이미지로 컨테이너를 켭니다., 1초 뒤에 접속해 봅니다.]
+  when: [빌드한 시각을 파일로 남기는 이미지를 만듭니다., 2초 사이를 두고 두 번 켭니다.]
+  cmd: [CMD만 있는 이미지를 만듭니다., 그대로 켭니다., 뒤에 다른 명령을 적어 켭니다.]
+  entry: [ENTRYPOINT와 CMD가 있는 이미지를 만듭니다., 그대로 켭니다., 뒤에 글자만 적어 켭니다.]
+  one: [한 줄을 더해 빌드하고 앞뒤를 견주는 함수입니다., 일하는 폴더를 견줍니다., 사용자 번호를 견줍니다., 환경 변수를 견줍니다., 빌드 인자가 남는지 견줍니다., 파일이 생겼는지 견줍니다.]
+  config: [설정에만 적히는 지시어 여섯 개로 이미지를 만듭니다., 이미지의 설정을 꺼내 봅니다.]
+  arg: [ARG로 비밀번호를 넘겨 빌드합니다., 이미지의 이력에서 비밀번호를 찾습니다.]
+  secret: [비밀값을 파일에 적습니다., 그 파일을 build secret으로 넘겨 빌드합니다., 이미지에 비밀값이 있는지 봅니다., 이력에 남았는지 셉니다.]
+  same: 같은 Dockerfile을 두 번 빌드해 ID를 견줍니다.
+  form: [셸 형식의 CMD로 이미지를 만듭니다., exec 형식의 CMD로 이미지를 만듭니다., 각각 켜서 PID 1을 봅니다.]
+  check: [고칠 점이 있는 Dockerfile을 씁니다., 빌드하지 않고 검사만 합니다.]
+  ignore: [파일 둘과 뺄 목록을 만듭니다., 폴더를 통째로 복사하는 Dockerfile을 씁니다., 빌드하고 들어간 파일을 봅니다.]
+  health: [1초마다 확인하는 이미지를 만듭니다., 컨테이너를 켭니다., 켠 직후의 상태를 봅니다., 3초 뒤의 상태를 봅니다.]
+  clean: 이 단원에서 켠 컨테이너를 지웁니다.

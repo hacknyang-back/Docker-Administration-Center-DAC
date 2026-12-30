@@ -76,16 +76,13 @@ export function prettyCmd(cmd: string, width = 88) {
 /** `wrap={false}`: the command is shown as written; a line that is too long goes on at a space, never inside an option.
  *  `does`: one line for each command, always in sight, that says what it does. */
 export function Cmd({ cmd, api, prompt = true, wrap = true, does }: { cmd: string; api?: string; prompt?: boolean; wrap?: boolean; does?: string[] }) {
-  let inDoc = false;
-  const line = (l: string, i: number) => {
-    const showP = prompt && !inDoc && !l.startsWith('  ') && !/^(#|(done|fi)\b)/.test(l); if (/<<\s*'?EOF/.test(l)) inDoc = true; else if (l.trim() === 'EOF') inDoc = false;
-    return <div key={i}>{showP ? <span className="p">$ </span> : null}{wrap ? l : l.split(/( +)/).map((w, j) => (w.trim() ? <span key={j} className="w">{w}</span> : w))}</div>;
-  };
+  // only the first line of a command gets a prompt: not the body of a loop, a here-document or an open quote
+  const one = (c: string[]) => c.map((l, i) => <div key={i}>{prompt && !i && !l.startsWith('#') ? <span className="p">$ </span> : null}{wrap ? l : l.split(/( +)/).map((w, j) => (w.trim() ? <span key={j} className="w">{w}</span> : w))}</div>);
   return (
     <div className="cmd">
       {api && <div><span className="lbl">[Engine API]</span>{api}</div>}
       {api && <div className="lbl" style={{ marginTop: 4 }}>{tr('[대응 CLI]', '[Equivalent CLI]')}</div>}
-      {does ? commands(cmd).map((c, i) => <div key={i} className="one"><div className="code">{c.map(line)}</div><div className="does">{does[i]}</div></div>) : (wrap ? prettyCmd(cmd) : cmd).split('\n').map(line)}
+      {does ? commands(cmd).map((c, i) => <div key={i} className="one"><div className="code">{one(c)}</div><div className="does">{does[i]}</div></div>) : commands(wrap ? prettyCmd(cmd) : cmd).map((c, i) => <div key={i}>{one(c)}</div>)}
       <CopyBtn text={cmd} />
     </div>
   );

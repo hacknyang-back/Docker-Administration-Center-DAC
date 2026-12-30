@@ -1,0 +1,159 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'debian:bookworm-slim', 'node:22-alpine', 'nginx:alpine']
+examples:
+- id: files
+  kind: ok
+  cmd: |
+    mkdir dacedu-app; cd dacedu-app
+    cat > server.js <<'EOF'
+    require('http').createServer((req, res) => res.end(process.env.MESSAGE + '\n')).listen(3000);
+    EOF
+    cat > Dockerfile <<'EOF'
+    FROM node:22-alpine
+    WORKDIR /app
+    COPY server.js .
+    ENV MESSAGE=안녕
+    EXPOSE 3000
+    USER node
+    CMD ["node", "server.js"]
+    EOF
+  expect: ['^$']
+- id: build
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-app:1 dacedu-app > /dev/null
+    docker run -d --init --name dacedu-app -p 127.0.0.1:18081:3000 dacedu-app:1 > /dev/null
+    sleep 1; curl -s http://127.0.0.1:18081
+  expect: ['^안녕$']
+  verifies: [dockerfile]
+- id: when
+  kind: ok
+  cmd: |
+    docker build -q --no-cache -t dacedu-when - > /dev/null <<'EOF'
+    FROM busybox
+    RUN date +%T > /built.txt
+    CMD echo "빌드 $(cat /built.txt), 실행 $(date +%T)"
+    EOF
+    docker run --rm dacedu-when; sleep 2; docker run --rm dacedu-when
+  save: { b1: '^빌드 (\S+), 실행 \S+\n빌드', b2: '\n빌드 (\S+), 실행', r1: '^빌드 \S+, 실행 (\S+)\n', r2: '\n빌드 \S+, 실행 (\S+)$' }
+  equal: [[b1, b2]]
+  differ: [[r1, r2]]
+  varies: [{ what: 시각, re: '\d\d:\d\d:\d\d' }]
+- id: cmd
+  kind: ok
+  cmd: |
+    printf 'FROM busybox\nCMD ["echo", "기본"]\n' | docker build -q -t dacedu-cmd - > /dev/null
+    docker run --rm dacedu-cmd
+    docker run --rm dacedu-cmd echo 바꿈
+  expect: ['^기본\n바꿈$']
+- id: entry
+  kind: ok
+  cmd: |
+    printf 'FROM busybox\nENTRYPOINT ["echo"]\nCMD ["기본"]\n' | docker build -q -t dacedu-entry - > /dev/null
+    docker run --rm dacedu-entry
+    docker run --rm dacedu-entry 바꿈
+  expect: ['^기본\n바꿈$']
+- id: one
+  kind: ok
+  cmd: |
+    try() {
+      let ++n; printf 'FROM busybox\n%s\n' "$1" | docker build -q -t dacedu-one$n - > /dev/null
+      echo "$1 | $(docker run --rm busybox sh -c "$2") | $(docker run --rm dacedu-one$n sh -c "$2")"
+    }
+    try 'WORKDIR /app' 'pwd'
+    try 'USER 1000' 'id -u'
+    try 'ENV COLOR=red' 'echo ${COLOR:-없음}'
+    try 'ARG COLOR=red' 'echo ${COLOR:-없음}'
+    try 'RUN echo hi > /new' 'ls / | grep -c new'
+  expect: ['^WORKDIR /app \| / \| /app$', '^USER 1000 \| 0 \| 1000$', '^ENV COLOR=red \| 없음 \| red$', '^ARG COLOR=red \| 없음 \| 없음$', '^RUN echo hi > /new \| 0 \| 1$']
+- id: config
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-config - > /dev/null <<'EOF'
+    FROM busybox
+    LABEL team=web
+    EXPOSE 80
+    STOPSIGNAL SIGQUIT
+    VOLUME /data
+    SHELL ["/bin/ash", "-c"]
+    HEALTHCHECK --interval=5s CMD true
+    EOF
+    docker image inspect -f 'LABEL | {{json .Config.Labels}}
+    EXPOSE | {{json .Config.ExposedPorts}}
+    STOPSIGNAL | {{.Config.StopSignal}}
+    VOLUME | {{json .Config.Volumes}}
+    SHELL | {{json .Config.Shell}}
+    HEALTHCHECK | {{json .Config.Healthcheck}}' dacedu-config
+  expect: ['^LABEL \| \{"team":"web"\}$', '^EXPOSE \| \{"80/tcp":\{\}\}$', '^STOPSIGNAL \| SIGQUIT$', '^VOLUME \| \{"/data":\{\}\}$', '^SHELL \| \["/bin/ash","-c"\]$', '^HEALTHCHECK \| \{"Test":\["CMD-SHELL","true"\]']
+- id: arg
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-arg --build-arg PASSWORD=not-a-real-one - > /dev/null <<'EOF'
+    FROM busybox
+    ARG PASSWORD
+    RUN echo "내려받는 척: ${#PASSWORD}글자"
+    EOF
+    docker image history --no-trunc --format '{{.CreatedBy}}' dacedu-arg | grep -o 'PASSWORD=[^ ]*'
+  expect: ['^PASSWORD=not-a-real-one$']
+- id: secret
+  kind: ok
+  cmd: |
+    echo not-a-real-one > password.txt
+    docker build -q -t dacedu-secret --secret id=pw,src=password.txt - > /dev/null <<'EOF'
+    FROM busybox
+    RUN --mount=type=secret,id=pw echo "내려받는 척: $(wc -c < /run/secrets/pw)바이트" > /log.txt
+    EOF
+    docker run --rm dacedu-secret sh -c 'cat /log.txt; ls /run/secrets'
+    echo "이력에 남은 수: $(docker image history --no-trunc dacedu-secret | grep -c not-a-real-one)"
+  expect: ['^내려받는 척: 15바이트$', '^이력에 남은 수: 0$']
+- id: same
+  kind: answer
+  cmd: |
+    for n in 1 2; do
+      printf 'FROM busybox\nRUN date +%%s%%N > /when.txt\n' | docker build -q --no-cache -t dacedu-same$n -
+    done
+  save: { one: '^(sha256:\S+)\n', two: '\n(sha256:\S+)$' }
+  differ: [[one, two]]
+  varies: [{ what: 이미지 ID, re: '[0-9a-f]{64}' }]
+  verifies: [dockerfile]
+- id: form
+  kind: ok
+  cmd: |
+    printf 'FROM debian:bookworm-slim\nCMD sleep 3600\n' | docker build -q -t dacedu-shellform - > /dev/null
+    printf 'FROM debian:bookworm-slim\nCMD ["sleep", "3600"]\n' | docker build -q -t dacedu-execform - > /dev/null
+    for f in shellform execform; do
+      docker run -d --name dacedu-$f dacedu-$f > /dev/null
+      echo "$f | $(docker exec dacedu-$f cat /proc/1/comm)"
+    done
+  expect: ['^shellform \| sh$', '^execform \| sleep$']
+  verifies: [build-checks]
+- id: check
+  kind: fail
+  cmd: |
+    printf 'FROM busybox\nARG TOKEN\nCMD sleep 3600\n' > Dockerfile.bad
+    docker build --check -f Dockerfile.bad .
+  exit: 1
+  expect: ['JSONArgsRecommended', 'SecretsUsedInArgOrEnv']
+  verifies: [build-checks]
+- id: ignore
+  kind: ok
+  cmd: |
+    mkdir dacedu-ctx; cd dacedu-ctx; echo a > app.txt; echo b > note.log; echo '*.log' > .dockerignore
+    printf 'FROM busybox\nCOPY . /src\nCMD ls /src\n' > Dockerfile
+    docker build -q -t dacedu-ctx . > /dev/null; docker run --rm dacedu-ctx
+  expect: ['^Dockerfile\napp\.txt$']
+- id: health
+  kind: ok
+  cmd: |
+    docker build -q -t dacedu-health - > /dev/null <<'EOF'
+    FROM nginx:alpine
+    HEALTHCHECK --interval=1s CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
+    EOF
+    docker run -d --name dacedu-health dacedu-health > /dev/null
+    docker inspect -f '{{.State.Health.Status}}' dacedu-health
+    sleep 3; docker inspect -f '{{.State.Health.Status}}' dacedu-health
+  expect: ['^starting\nhealthy$']
+- id: clean
+  kind: ok
+  cmd: docker rm -f dacedu-app dacedu-health dacedu-shellform dacedu-execform
+  expect: ['^dacedu-app$']
