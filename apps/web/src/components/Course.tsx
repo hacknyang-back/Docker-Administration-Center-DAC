@@ -1,0 +1,138 @@
+// The course (정규 과정): an outline of 17 units, and the page of a unit. The text is in content/course/units, the results were measured by scripts/course-results.ts.
+import { useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, ChevronRight, CircleX, ExternalLink, FlaskConical, MonitorCheck, TerminalSquare } from 'lucide-react';
+import { SCENES } from '../../../../packages/visual/scenes/index';
+import { useApi } from '../lib/api';
+import { go } from '../lib/state';
+import { L } from '../lib/i18n';
+import { Badge, Card, Cmd, Empty, PageHead } from './ui';
+import { Markdown } from './Markdown';
+import { ScenePlayer } from './ScenePlayer';
+
+interface Outline { parts: { no: number; title: string; desc: string }[]; units: { no: string; part: number; title: string; desc: string; modules: string[]; easy: string[]; ready: boolean }[] }
+interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; out: string; exit: number; varies?: string[] }
+interface Shown { id: string; title?: string; table?: string[]; fold?: boolean; whole?: boolean } // fold: the output is folded; whole: the command too
+interface Block { title?: string; text?: string; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
+interface Unit {
+  goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; ok: string; stuck: string; say: string }[] };
+  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning: { parts: [string, string][] };
+}
+type Results = Record<string, Saved>;
+
+export function CourseIndex() {
+  const { data: c } = useApi<Outline>('/content/course');
+  if (!c) return <div className="muted">불러오는 중…</div>;
+  const first = c.units.find((u) => u.ready);
+  return (
+    <>
+      <p className="course-intro">"컨테이너가 무엇인가"에서 시작해 "실행 중인데 왜 안 되지?"를 스스로 찾는 데까지 갑니다. 단원마다 명령과 <b>실제로 나온 결과</b>가 함께 있습니다.</p>
+      <div className="course-parts">{c.parts.map((p) => (
+        <Card key={p.no} pad={false} title={<div className="course-part"><span className="course-no">PART 0{p.no}</span><h2>{p.title}</h2><p>{p.desc}</p></div>}>
+          <ol className="course-list">{c.units.filter((u) => u.part === p.no).map((u) => {
+            const body = <><span className="mono">{u.no}</span><span className="t"><b>{u.title}</b><span>{u.desc}</span></span></>;
+            return <li key={u.no}>{u.ready ? <a href={'#/learn/course/' + u.no}>{body}<ArrowRight aria-hidden="true" /></a> : <div>{body}<Badge>준비 중</Badge></div>}</li>;
+          })}</ol>
+        </Card>))}</div>
+      {first && <Card className="mt"><div className="row"><b>시작하기</b><a className="btn primary" href={'#/learn/course/' + first.no}>{first.no} {first.title}<ArrowRight /></a><span className="small muted">지금 볼 수 있는 첫 단원입니다.</span></div></Card>}
+    </>
+  );
+}
+
+/** A command, what it printed when it was measured, and what of that may be different next time. */
+function Run({ r, x, small }: { r: Saved; x?: Partial<Shown>; small?: boolean }) {
+  const out = x?.table ? <div className="table-wrap"><table className="t"><thead><tr>{x.table.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+    {r.out.split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c.length === x.table!.length).map((c, i) => <tr key={i}>{c.map((v, j) => <td key={j} className={j && j < c.length - 1 ? 'mono small' : ''}>{j === c.length - 1 ? <b className={v === '같음' ? 'same' : ''}>{v === '같음' ? '= 같음' : '≠ ' + v}</b> : v}</td>)}</tr>)}</tbody></table></div>
+    : <pre tabIndex={0}>{r.out}</pre>;
+  return (
+    <div className={'run' + (small ? ' small-run' : '') + (r.exit ? ' failed' : '')}>
+      {x?.title && <h4>{x.title}</h4>}
+      <Cmd cmd={r.cmd} wrap={false} />
+      <div className="run-out">
+        {x?.fold ? <details><summary>결과 보기 <span className="muted">(달라질 수 있음: {r.varies?.join(', ')})</span></summary>{out}</details> : out}
+        {!x?.fold && (r.exit !== 0 || (r.varies && !small)) && <div className="run-note">{r.exit !== 0 && <span className="bad"><CircleX aria-hidden="true" />실패 (종료 코드 {r.exit})</span>}{r.varies && !small && <span>달라질 수 있음: {r.varies.join(', ')}</span>}</div>}
+      </div>
+    </div>
+  );
+}
+function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: number }) {
+  return runs?.length ? <div className={'runs c' + cols}>{runs.map((x) => res[x.id] && (x.whole ? <details key={x.id} className="whole"><summary>{x.title}</summary><Run r={res[x.id]} /></details> : <Run key={x.id} r={res[x.id]} x={x} />))}</div> : null;
+}
+/** What each part of the commands above does: for whoever sees them for the first time. */
+const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
+const Say = ({ children }: { children: string }) => <div className="say"><b>이 결과가 말해 주는 것</b><Markdown text={children} /></div>;
+const Body = ({ b, res }: { b: Block; res: Results }) => b.side
+  ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</div></div></>
+  : <>{b.text && <Markdown text={b.text} />}<Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</>;
+
+function Steps({ s, res }: { s: NonNullable<Unit['steps']>; res: Results }) {
+  return (
+    <Card title={s.title}>
+      <Markdown text={s.text} />
+      <ol className="ladder">{s.rows.map((r, i) => (
+        <li key={r.name}>
+          <div><h4><span className="n">{i + 1}</span>{r.name}</h4><Markdown text={r.say} /></div>
+          <div className="ok"><span className="tag">되면</span><Run r={res[r.ok]} small /></div>
+          <div className="stuck"><span className="tag">{i ? `${i}단계는 되고 여기서 막힌 예` : '켜졌지만 여기서 막힌 예'}</span><Run r={res[r.stuck]} small /></div>
+        </li>))}</ol>
+      <Parts parts={s.parts} />
+    </Card>
+  );
+}
+
+function Fold({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return <details className="card fold"><summary><ChevronRight aria-hidden="true" /><b>{title}</b></summary><div className="card-b">{children}</div></details>;
+}
+
+function Try({ t, n, res }: { t: Unit['try'][number]; n: number; res: Results }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="try">
+      {t.interview ? <Badge kind="info">면접에서 이렇게 물으면</Badge> : <Badge>{n}번 문제</Badge>}
+      <div className="q"><Markdown text={t.q} /></div>
+      <button className="btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '정답 접기' : '정답 보기'}</button>
+      {open && <div className="a"><Markdown text={t.a} /><Runs runs={t.runs} res={res} /><Parts parts={t.parts} /></div>}
+    </div>
+  );
+}
+
+export function CourseUnit({ no }: { no: string }) {
+  const { data: c } = useApi<Outline>('/content/course');
+  const { data, error } = useApi<{ unit: Unit; results: { date: string; env: Record<string, string>; examples: Results } }>(`/content/course/${encodeURIComponent(no)}`);
+  const { data: refs } = useApi<any[]>('/content/references');
+  const { data: mods } = useApi<any[]>('/content/learn');
+  const { data: easy } = useApi<any[]>('/easy');
+  const back = <button className="btn ghost sm" onClick={() => go('learn')}><ArrowLeft />정규 과정 목차</button>;
+  if (error) return <>{back}<Empty title="아직 없는 단원입니다" mood="sad" /></>;
+  if (!data || !c) return <div className="muted">불러오는 중…</div>;
+  const { unit: u, results: r } = data, res = r.examples, i = c.units.findIndex((x) => x.no === no), me = c.units[i];
+  const near = (d: number) => { const x = c.units[i + d]; return x && { ...x, d }; };
+  const step = (x: ReturnType<typeof near>) => !x ? <span /> : x.ready
+    ? <a className={'btn ' + (x.d > 0 ? 'primary' : '')} href={'#/learn/course/' + x.no}>{x.d < 0 && <ArrowLeft />}{x.no} {x.title}{x.d > 0 && <ArrowRight />}</a>
+    : <span className="small muted">{x.d < 0 ? '이전' : '다음'}: {x.no} {x.title} <Badge>준비 중</Badge></span>;
+  return (
+    <div className="course">
+      <PageHead title={<><span className="course-no">PART 0{me.part} · {no}</span>{me.title}</>} desc={<><b>마치면</b> {u.goal}</>} actions={back} />
+      <div className="measured"><TerminalSquare aria-hidden="true" /><span><b>미리 돌린 결과</b> {r.date}, {r.env.os.replace(' LTS', '')}, Docker Engine {r.env.engine}, Compose {r.env.compose.split('+')[0]}, 커널 {r.env.kernel.replace('-generic', '')}, cgroup {r.env.cgroup}. 지금 이 컴퓨터의 값이 아닙니다.</span></div>
+      <Card title="무엇이고 왜 필요한가"><Markdown text={u.what} /></Card>
+      <ScenePlayer scene={SCENES[u.scene]} big />
+      {u.sections.map((b, k) => <Card key={k} title={b.title}><Body b={b} res={res} /></Card>)}
+      {u.steps && <Steps s={u.steps} res={res} />}
+      {u.after?.filter((b) => !b.half).map((b) => <Card key={b.title} title={b.title}><Body b={b} res={res} /></Card>)}
+      {u.after?.some((b) => b.half) && <div className="halves">{u.after.filter((b) => b.half).map((b) => <Card key={b.title} title={b.title}><Body b={b} res={res} /></Card>)}</div>}
+      <div className="halves tools">
+      <Card title="DAC에서 보기" icon={<MonitorCheck size={16} />}><ul className="screens">{u.screens.map((s) => <li key={s.to}><a className="btn sm" href={'#/' + s.to}>{s.label}<ArrowRight /></a><Markdown text={s.see} /></li>)}</ul></Card>
+      <Card className="mistake" title={`자주 하는 실수: ${u.mistake.title}`} icon={<AlertTriangle size={16} />}><Body b={u.mistake} res={res} /></Card>
+      </div>
+      <Card title="해 보기"><div className="tries">{u.try.map((t, k) => <Try key={k} t={t} n={k + 1} res={res} />)}</div></Card>
+      <h3 className="course-more">보충</h3>
+      <div className="halves folds">{u.extras.map((b) => <Fold key={b.title} title={b.title}><Body b={b} res={res} /></Fold>)}
+      <Fold title="실습에서 만든 것 지우기"><Run r={res[u.cleanup]} /><Parts parts={u.cleaning.parts} /></Fold></div>
+      <Card title="더 보기"><div className="more">
+        <div><h4><BookOpen aria-hidden="true" />심화 자료</h4>{me.modules.map((m) => <a key={m} href={'#/learn/' + m}>{mods?.find((x) => x.id === m)?.title ?? m}</a>)}</div>
+        <div><h4><FlaskConical aria-hidden="true" />Easy 실습</h4>{me.easy.map((e) => <a key={e} href={'#/easy/' + e}>Easy {e.slice(5, 7)} {L(easy?.find((x) => x.id === e)?.title)}</a>)}</div>
+        <details><summary><ExternalLink aria-hidden="true" />근거가 된 공식 문서 {u.refs.length}개</summary>{u.refs.map((id) => { const x = refs?.find((y) => y.id === id); return x && <a key={id} href={x.url} target="_blank" rel="noreferrer">{L(x.title)}</a>; })}</details>
+      </div></Card>
+      <nav className="course-nav" aria-label="이전과 다음 단원">{step(near(-1))}{step(near(1))}</nav>
+    </div>
+  );
+}

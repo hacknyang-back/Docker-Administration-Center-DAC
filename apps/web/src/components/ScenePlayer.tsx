@@ -1,8 +1,8 @@
 // Renders a Scene (packages/visual) as SVG with play/pause/prev/next/speed and interactive params.
-import { useEffect, useMemo, useState } from 'react';
-import { Play, Pause, SkipBack, SkipForward, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Play, Pause, SkipBack, SkipForward, RotateCcw, Maximize2, Minimize2 } from 'lucide-react';
 import type { Scene, SNode, Kind } from '../../../../packages/visual/types';
-import { L } from '../lib/i18n';
+import { L, tr } from '../lib/i18n';
 import { ConceptBadge, Cat } from './ui';
 
 const KIND: Record<Kind, { fill: string; stroke: string; ink?: string }> = {
@@ -38,7 +38,11 @@ function edgeGeo(a: SNode, b: SNode, off = 0) {
     anchor: flat ? 'middle' : nx * side > 0 ? 'start' : 'end', base: flat ? (ny * side < 0 ? 'auto' : 'hanging') : 'middle' } as const;
 }
 
-export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scene: Scene; compact?: boolean; onStep?: (i: number) => void; autoPlay?: boolean }) {
+/** `big`: a button that fills the screen (for a projector), and on a phone the drawing keeps a readable size and scrolls to what the step is about. */
+export function ScenePlayer({ scene, compact, onStep, autoPlay = false, big }: { scene: Scene; compact?: boolean; onStep?: (i: number) => void; autoPlay?: boolean; big?: boolean }) {
+  const box = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => { const f = () => setFull(!!box.current && document.fullscreenElement === box.current); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
   const [params, setParams] = useState<Record<string, string>>(() => Object.fromEntries((scene.params ?? []).map((p) => [p.id, p.options[0].v])));
   const steps = useMemo(() => scene.steps.filter((s) => !s.when || Object.entries(s.when).every(([k, v]) => params[k] === v)), [scene, params]);
   const [i, setI] = useState(0);
@@ -63,17 +67,38 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scen
   }, [scene, steps, i]);
   const st = steps[i] ?? steps[0];
   const nodes = Object.fromEntries(scene.nodes.map((n) => [n.id, n]));
+  useEffect(() => {
+    const el = view.current; if (!big || !el || el.scrollWidth <= el.clientWidth) return;
+    const k = el.scrollWidth / scene.w, on = (st?.on ?? []).map((id) => nodes[id]).filter((n) => n && n.kind !== 'zone' && n.kind !== 'kernel').map((n) => ({ l: n.x, r: n.x + center(n).w }));
+    if (!on.length) return;
+    const l = Math.min(...on.map((n) => n.l)), r = Math.max(...on.map((n) => n.r)), last = on[on.length - 1], cut = scene.edges.find((e) => e.blocked && st?.on?.includes(e.id));
+    // all of it if it fits; otherwise the cross of a blocked way, or what the step comes to last
+    const mid = (r - l) * k <= el.clientWidth ? (l + r) / 2 : cut ? (center(nodes[cut.from]).cx + center(nodes[cut.to]).cx) / 2 : i === 0 ? 0 : (last.l + last.r) / 2;
+    el.scrollTo({ left: mid * k - el.clientWidth / 2, behavior: reduced ? 'auto' : 'smooth' });
+  }, [st, full]);
+  useEffect(() => {
+    if (!full) return; // in the full screen the keys turn the pages; a button or a list that has the focus keeps its own
+    const go = (n: number) => { setPlaying(false); setI((x) => Math.max(0, Math.min(steps.length - 1, x + n))); };
+    const f = (e: KeyboardEvent) => {
+      const on = (e.target as HTMLElement).tagName; if (on === 'SELECT' || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1); else if (e.key === 'Home') go(-Infinity); else if (e.key === 'End') go(Infinity);
+      else if (e.key === ' ' && on !== 'BUTTON') { setI((x) => (x >= steps.length - 1 ? 0 : x)); setPlaying((x) => !x); } else return;
+      e.preventDefault();
+    };
+    box.current?.focus(); addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, [full, steps]);
   const dim = (id: string) => st?.on && !st.on.includes(id);
   const edges = scene.edges.filter((e) => vis.v.has(e.id) && vis.v.has(e.from) && vis.v.has(e.to) && nodes[e.from] && nodes[e.to])
-    .map((e) => ({ e, g: edgeGeo(nodes[e.from], nodes[e.to], e.off), on: !!st?.flow?.includes(e.id) }));
+    .map((e) => ({ e, g: edgeGeo(nodes[e.from], nodes[e.to], e.off), on: !!(st?.flow?.includes(e.id) || (e.blocked && st?.on?.includes(e.id))) }));
 
   return (
-    <div className="scene">
-      {!compact && <div className="row" style={{ marginBottom: 6 }}><b>{L(scene.title)}</b><span className="spacer" /><ConceptBadge /></div>}
+    <div className={'scene' + (big ? ' big' : '')} ref={box} tabIndex={big ? -1 : undefined}>
+      {!compact && <div className="row" style={{ marginBottom: 6 }}><b>{L(scene.title)}</b><span className="spacer" /><ConceptBadge />
+        {big && document.fullscreenEnabled && <button className="btn sm" onClick={() => { (full ? document.exitFullscreen() : box.current!.requestFullscreen()).catch(() => {}); }}>{full ? <Minimize2 /> : <Maximize2 />}{full ? tr('끝내기', 'Exit') : tr('크게 보기', 'Full screen')}</button>}</div>}
       {scene.params && <div className="row" style={{ marginBottom: 6 }}>{scene.params.map((p) => (
         <div key={p.id} className="row small" role="group" aria-label={L(p.label)}><span className="muted">{L(p.label)}</span>
           {p.options.map((o) => <button key={o.v} className={'btn sm ' + (params[p.id] === o.v ? 'primary' : '')} onClick={() => setParams({ ...params, [p.id]: o.v })}>{L(o.label)}</button>)}</div>))}</div>}
-      <svg className="stage" viewBox={`0 0 ${scene.w} ${scene.h}`} role="img" aria-label={L(scene.title) + ': ' + L(st?.caption)}>
+      <div className="stage-view" ref={view}><svg className="stage" viewBox={`0 0 ${scene.w} ${scene.h}`} role="img" aria-label={L(scene.title) + ': ' + L(st?.caption)}>
         <defs>
           <marker id={`ah-${scene.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#94A3B8" /></marker>
           <marker id={`ahf-${scene.id}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2496ED" /></marker>
@@ -81,7 +106,9 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scen
         {scene.nodes.filter((n) => n.kind === 'zone' && vis.v.has(n.id)).map((n) => (
           <g key={n.id} opacity={dim(n.id) ? 0.5 : 1}><rect x={n.x} y={n.y} width={n.w} height={n.h} rx="14" fill="var(--surface)" fillOpacity=".5" stroke="var(--border-strong)" strokeDasharray="5 4" />
             <text x={n.x + 12} y={n.y + 18} className="vis-label" style={{ fill: 'var(--muted)' }}>{n.label}</text>{n.sub && <text x={n.x + 12} y={n.y + 32} className="vis-sub">{n.sub}</text>}</g>))}
-        {edges.map(({ e, g, on }) => (
+        {edges.map(({ e, g, on }) => e.blocked ? (
+          <g key={e.id} opacity={on ? 1 : 0.35} style={{ stroke: 'var(--dg-red-tx)' }} strokeWidth="2.5"><line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} strokeDasharray="6 5" /><path d={`M${(g.x1 + g.x2) / 2 - 6},${(g.y1 + g.y2) / 2 - 6} l12,12 m0,-12 l-12,12`} strokeWidth="4" /></g>
+        ) : (
           <line key={e.id} opacity={st?.on && !on ? 0.35 : 1} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={on ? '#2496ED' : '#94A3B8'} strokeWidth={on ? 2.5 : 1.5} className={on && !reduced ? 'flow' : ''} strokeDasharray={e.dashed && !on ? '4 4' : undefined} markerEnd={`url(#${on ? 'ahf' : 'ah'}-${scene.id})`} />
         ))}
         {scene.nodes.filter((n) => n.kind !== 'zone' && vis.v.has(n.id)).map((n) => {
@@ -99,9 +126,9 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scen
           );
         })}
         {edges.filter(({ e }) => e.label).map(({ e, g, on }) => (
-          <text key={e.id} x={g.lx} y={g.ly} textAnchor={g.anchor} dominantBaseline={g.base} className="vis-sub" opacity={st?.on && !on ? 0.5 : 1} style={{ fill: on ? 'var(--dg-blue-tx)' : undefined, stroke: 'var(--surface)', strokeWidth: 3.5, paintOrder: 'stroke' }}>{e.label}</text>
+          <text key={e.id} x={g.lx} y={g.ly - (e.blocked ? 6 : 0)} textAnchor={g.anchor} dominantBaseline={g.base} className="vis-sub" opacity={st?.on && !on ? 0.5 : 1} style={{ fill: on ? (e.blocked ? 'var(--dg-red-tx)' : 'var(--dg-blue-tx)') : undefined, stroke: 'var(--surface)', strokeWidth: 3.5, paintOrder: 'stroke' }}>{e.label}</text>
         ))}
-      </svg>
+      </svg></div>
       <div className="caption" aria-live="polite"><span className="pill">{i + 1}/{steps.length}</span><span>{L(st?.caption)}</span>{st?.cmd && <code className="small" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>{st.cmd}</code>}</div>
       <div className="controls">
         <button className="btn sm icon" onClick={() => { setPlaying(false); setI(Math.max(0, i - 1)); }} aria-label="이전 단계"><SkipBack /></button>
@@ -109,6 +136,7 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false }: { scen
         <button className="btn sm icon" onClick={() => { setPlaying(false); setI(Math.min(steps.length - 1, i + 1)); }} aria-label="다음 단계"><SkipForward /></button>
         <button className="btn sm icon ghost" onClick={() => { setPlaying(false); setI(0); }} aria-label="처음으로"><RotateCcw /></button>
         <div className="dots" aria-hidden="true">{steps.map((_, k) => <i key={k} className={k <= i ? 'on' : ''} />)}</div>
+        {full && <span className="keys"><kbd>←</kbd> <kbd>→</kbd> {tr('단계', 'step')} <kbd>Space</kbd> {tr('재생', 'play')} <kbd>Esc</kbd> {tr('끝내기', 'exit')}</span>}
         <span className="spacer" />
         <label className="small muted row" style={{ gap: 4 }}>속도<select className="input" style={{ height: 26, width: 70 }} value={speed} onChange={(e) => setSpeed(+e.target.value)}><option value={0.5}>0.5×</option><option value={1}>1×</option><option value={1.5}>1.5×</option><option value={2}>2×</option></select></label>
       </div>

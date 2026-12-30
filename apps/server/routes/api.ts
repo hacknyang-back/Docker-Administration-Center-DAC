@@ -309,6 +309,8 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/content/compose-keys', async () => content.composeKeys());
   app.get('/content/daemon-options', async () => content.daemonOptions());
   app.get('/content/learn', async () => content.learnIndex());
+  app.get('/content/course', async () => content.course());
+  app.get('/content/course/:no', async (req, reply) => content.courseUnit((req.params as any).no) ?? reply.code(404).send({ error: 'not found' }));
   app.get('/content/learn/:id', async (req, reply) => {
     const m = content.learnModule((req.params as any).id, String((req.query as any).lang ?? 'ko'));
     return m ?? reply.code(404).send({ error: 'not_found' });

@@ -1,0 +1,24 @@
+# The course (정규 과정): the order of the 17 units, and the modules and Easy steps that each one leads to.
+# A unit is open when content/course/units/<no>.yaml exists. How a unit is made and measured: scripts/course-results.ts
+parts:
+- { no: 1, title: 컨테이너 이론, desc: 컨테이너가 무엇이고 리눅스가 그것을 어떻게 만드는지 배웁니다. }
+- { no: 2, title: 도커 기술과 CLI, desc: 명령을 치고 결과를 읽으면서 도커가 하는 일을 하나씩 확인합니다. }
+- { no: 3, title: '운영, 구조, 보안', desc: '여러 컨테이너를 함께 돌리고, 고장을 찾고, 지킵니다.' }
+units:
+- { no: '01', part: 1, title: 가상화에서 컨테이너까지, desc: 각 기술이 무엇을 풀었나, modules: [docker-overview, vm-vs-container], easy: [easy-00-environment] }
+- { no: '02', part: 1, title: '격리: Namespace와 Cgroups', desc: '무엇이 보이는가, 얼마나 쓰는가', modules: [namespaces], easy: [easy-06-terminal-logs] }
+- { no: '03', part: 1, title: Docker Engine과 OCI, desc: docker run 한 줄이 프로세스가 되기까지, modules: [docker-architecture, docker-cli, docker-daemon, engine-api, oci, context, install-structure, daemon-json], easy: [easy-01-install, easy-02-architecture] }
+- { no: '04', part: 1, title: 이미지와 레이어, desc: '태그, 다이제스트, 쓰기 레이어', modules: [image-layers, writable-layer, storage-drivers, containerd-store, tag-digest, multi-platform], easy: [easy-03-pull] }
+- { no: '05', part: 2, title: 생애주기와 프로세스, desc: '시작, 종료, 종료 코드', modules: [container-lifecycle, pid1-signals, exit-codes, labels], easy: [easy-04-run, easy-07-lifecycle] }
+- { no: '06', part: 2, title: 네트워크, desc: 이름이 풀리는 것과 일이 되는 것은 다르다, modules: [network-drivers, docker-dns, port-mapping, network-isolation, firewall], easy: [easy-05-port-mapping, easy-09-network] }
+- { no: '07', part: 2, title: 저장소와 데이터의 수명, desc: 지우면 무엇이 남나, modules: [volumes], easy: [easy-08-volumes] }
+- { no: '08', part: 2, title: Dockerfile, desc: 빌드할 때 하는 일과 실행할 때 하는 일, modules: [dockerfile, build-checks], easy: [easy-10-dockerfile] }
+- { no: '09', part: 2, title: 빌드 캐시와 이미지 줄이기, desc: 어느 단계가 다시 도나, modules: [build-cache, multi-stage], easy: [easy-11-build, easy-12-cache, easy-13-multistage] }
+- { no: '10', part: 2, title: 레지스트리, desc: 올리고 받고 같은 이미지인지 확인하기, modules: [registry], easy: [easy-14-registry] }
+- { no: '11', part: 3, title: Compose, desc: 원하는 상태를 파일로 적기, modules: [compose-model], easy: [easy-15-compose] }
+- { no: '12', part: 3, title: 한 대에서 3-Tier까지, desc: '하나씩 더하고, 네트워크를 나누고, 다시 배포하기', modules: [network-isolation], easy: [easy-16-multi, easy-17-redeploy] }
+- { no: '13', part: 3, title: 보기와 자원, desc: '로그, 사용량, 제한, 정리', modules: [resource-limits, logging, prune], easy: [easy-18-troubleshoot, easy-19-cleanup] }
+- { no: '14', part: 3, title: 실행 중과 정상은 다르다, desc: 헬스체크가 보는 것과 못 보는 것, modules: [exit-codes], easy: [easy-18-troubleshoot] }
+- { no: '15', part: 3, title: 백업과 복원, desc: 되살려 봐야 백업이다, modules: [volumes], easy: [] }
+- { no: '16', part: 3, title: 보안, desc: '컨테이너의 root, 소켓, 줄이는 설정', modules: [docker-group, rootless, security-overview], easy: [] }
+- { no: '17', part: 3, title: 종합 과제와 면접, desc: '배포하고, 고장 내고, 되살리고, 설명하기', modules: [], easy: [] }

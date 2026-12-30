@@ -3,30 +3,36 @@ import { ArrowLeft, ExternalLink, FlaskConical, Search } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
 import { go } from '../lib/state';
-import { L } from '../lib/i18n';
+import { L, tr } from '../lib/i18n';
 import { PageHead, Card, Badge, Tabs, Empty } from '../components/ui';
 import { Markdown } from '../components/Markdown';
 import { ScenePlayer } from '../components/ScenePlayer';
+import { CourseIndex, CourseUnit } from '../components/Course';
 
 const AREAS: Record<string, string> = { basics: '기초', architecture: '구조', images: '이미지', linux: '리눅스 기술', operations: '컨테이너 운영', network: '네트워크', storage: '저장소', build: '빌드', compose: 'Compose', security: '보안·운영' };
 const LEVEL: Record<string, [string, 'ok' | 'info' | 'warn']> = { beginner: ['입문', 'ok'], intermediate: ['중급', 'info'], advanced: ['고급', 'warn'] };
 
 export default function Learn({ route }: { route: { parts: string[] } }) {
-  return <div className="page">{route.parts[1] ? <Module id={route.parts[1]} /> : <Index />}</div>;
+  return <div className="page">{route.parts[1] === 'course' && route.parts[2] ? <CourseUnit key={route.parts[2]} no={route.parts[2]} /> : route.parts[1] && route.parts[1] !== 'course' ? <Module id={route.parts[1]} /> : <Index />}</div>;
 }
+
+type Tab = 'course' | 'modules' | 'map' | 'glossary';
+let last: Tab = 'course'; // coming back from a module opens the tab it was picked from
 
 function Index() {
   const { data: mods } = useApi<any[]>('/content/learn');
   const { data: gl } = useApi<any[]>('/content/glossary');
-  const [tab, setTab] = useState<'modules' | 'map' | 'glossary'>('modules');
+  const [tab, show] = useState<Tab>(last);
+  const setTab = (t: Tab) => { last = t; show(t); };
   const [q, setQ] = useState('');
   const f = (s: string) => s.toLowerCase().includes(q.toLowerCase());
   const shown = (mods ?? []).filter((m) => !q || f(m.title + m.oneLiner + m.id));
   return (
     <>
       <PageHead page="learn" />
-      <div className="row mb"><Tabs tabs={[['modules', `모듈 (${mods?.length ?? 0})`], ['map', '학습 지도'], ['glossary', `용어집 (${gl?.length ?? 0})`]]} value={tab} onChange={setTab} /><span className="spacer" />
-        <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} /><input className="input" style={{ paddingLeft: 32, width: 240 }} placeholder="검색" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
+      <div className="row mb"><Tabs tabs={[['course', tr('정규 과정', 'Course')], ['modules', `모듈 (${mods?.length ?? 0})`], ['map', '학습 지도'], ['glossary', `용어집 (${gl?.length ?? 0})`]]} value={tab} onChange={setTab} /><span className="spacer" />
+        {tab !== 'course' && tab !== 'map' && <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} /><input className="input" style={{ paddingLeft: 32, width: 240 }} placeholder="검색" value={q} onChange={(e) => setQ(e.target.value)} /></div>}</div>
+      {tab === 'course' && <CourseIndex />}
       {tab === 'modules' && Object.entries(AREAS).map(([a, name]) => {
         const ms = shown.filter((m) => m.area === a);
         return ms.length ? <section key={a} className="mb"><h2>{name}</h2><div className="grid g3">{ms.map((m) => (

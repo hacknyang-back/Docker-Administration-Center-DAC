@@ -72,13 +72,14 @@ export function prettyCmd(cmd: string, width = 88) {
   }).join('\n');
 }
 
+/** `wrap={false}`: the command is shown as written; a line that is too long goes on at a space, never inside an option. */
 export function Cmd({ cmd, api, prompt = true, wrap = true }: { cmd: string; api?: string; prompt?: boolean; wrap?: boolean }) {
   const text = wrap ? prettyCmd(cmd) : cmd;
   return (
     <div className="cmd">
       {api && <div><span className="lbl">[Engine API]</span>{api}</div>}
       {api && <div className="lbl" style={{ marginTop: 4 }}>{tr('[대응 CLI]', '[Equivalent CLI]')}</div>}
-      {(() => { let inDoc = false; return text.split('\n').map((l, i) => { const showP = prompt && !inDoc && !l.startsWith('  ') && !l.startsWith('#'); if (/<<\s*'?EOF/.test(l)) inDoc = true; else if (l.trim() === 'EOF') inDoc = false; return <div key={i}>{showP ? <span className="p">$ </span> : null}{l}</div>; }); })()}
+      {(() => { let inDoc = false; return text.split('\n').map((l, i) => { const showP = prompt && !inDoc && !l.startsWith('  ') && !/^(#|(done|fi)\b)/.test(l); if (/<<\s*'?EOF/.test(l)) inDoc = true; else if (l.trim() === 'EOF') inDoc = false; return <div key={i}>{showP ? <span className="p">$ </span> : null}{wrap ? l : l.split(/( +)/).map((w, j) => (w.trim() ? <span key={j} className="w">{w}</span> : w))}</div>; }); })()}
       <CopyBtn text={cmd} />
     </div>
   );

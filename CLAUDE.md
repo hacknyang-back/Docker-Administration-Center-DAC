@@ -45,6 +45,7 @@ tests/unit          Vitest · tests/e2e/audit.ts 전 화면 감사 · tests/fixt
 | 단위 테스트 | `npm test` |
 | 타입 | `npm run typecheck` |
 | 레퍼런스 URL 검증 | `npm run check-references` (`--offline`: ID만) |
+| 정규 과정의 결과 재기 (실제 Engine) | `npm run course:results -- make 02 06` / `check` (이름이 `dacedu-`인 것만 만들고, 적어 둔 ID만 지움. 이미지는 받지 않음) |
 | Docker 없이 실행 | `npm run mock` → 127.0.0.1:7481 |
 | 화면 감사 | `npm run e2e:mock -- --routes dashboard,containers --widths 1440 --themes light,dark --langs ko,en` |
 | 장애 화면 검사 (가짜 Engine) | `npm run build && npm run e2e:faults` (느림·실패·끊김·응답 없음을 주입. `--only first,later,logs,slow,hang,gone`과 `--port`로 나눠 동시 실행 가능) |

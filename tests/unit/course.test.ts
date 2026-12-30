@@ -1,0 +1,133 @@
+// The course (정규 과정): 17 units over the 39 modules and 20 Easy steps, and results that came from a real Engine. Runs without Docker.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import YAML from 'yaml';
+import { SCENES } from '../../packages/visual/scenes/index';
+import { judge, leaks, same, type Example, type Saved } from '../../scripts/course-lib.ts';
+process.env.DAC_DB = ':memory:';
+const { course, courseUnit, easySteps, learnIndex, references } = await import('../../apps/server/lib/content.ts');
+
+const C = join(import.meta.dirname, '../../content/course');
+const ids = (xs: any[]) => xs.map((x) => x.id);
+const examples = (no: string) => YAML.parse(readFileSync(join(C, 'examples', `${no}.yaml`), 'utf8')) as { images: string[]; examples: Example[] };
+const ready = course().units.filter((u: any) => u.ready).map((u: any) => u.no) as string[];
+/** Every value under a key named `runs`, `ok`, `stuck`, `cleanup` or `setup` names an example. */
+const used = (v: any, out: string[] = []): string[] => {
+  if (Array.isArray(v)) v.forEach((x) => used(x, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (['ok', 'stuck', 'cleanup'].includes(k)) out.push(x as string); else if (k === 'runs') (x as any[]).forEach((r) => out.push(r.id)); else used(x, out); }
+  return out;
+};
+
+/** Every [part of a command, what it does] of a unit. */
+const parts = (v: any): [string, string][] => Array.isArray(v) ? v.flatMap(parts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'parts' ? x : parts(x))) : [];
+
+describe('the outline', () => {
+  const c = course();
+  it('has the 17 units in order, in three parts', () => {
+    expect(c.units.map((u: any) => u.no)).toEqual(Array.from({ length: 17 }, (_, i) => String(i + 1).padStart(2, '0')));
+    expect([1, 2, 3].map((p) => c.units.filter((u: any) => u.part === p).length)).toEqual([4, 6, 7]);
+  });
+  it('leads to every module and to every Easy step, and to none that does not exist', () => {
+    expect([...new Set(c.units.flatMap((u: any) => u.modules))].sort()).toEqual(ids(learnIndex() as any[]).sort());
+    expect(ids(learnIndex() as any[])).toHaveLength(39);
+    expect([...new Set(c.units.flatMap((u: any) => u.easy))].sort()).toEqual(ids(easySteps()).sort());
+  });
+  it('says a unit is ready only when its page is there', () => {
+    expect(ready).toEqual(expect.arrayContaining(['02', '06']));
+    expect(readdirSync(join(C, 'units')).sort()).toEqual(ready.map((n) => n + '.yaml'));
+    expect(courseUnit('01')).toBe(null); expect(courseUnit('99')).toBe(null);
+  });
+  it('the number of a unit is a number, not a path', () => { for (const no of ['../units/02', '02/../06', '2', '', '02.yaml']) expect(courseUnit(no), no).toBe(null); });
+});
+
+describe.each(ready)('unit %s', (no) => {
+  const u = courseUnit(no)!, ex = examples(no);
+  it('has every part of a unit', () => {
+    for (const k of ['goal', 'what', 'scene', 'sections', 'screens', 'mistake', 'extras', 'refs', 'cleanup']) expect(u.unit[k], k).toBeTruthy();
+    expect(u.unit.try).toHaveLength(2); expect(u.unit.try.filter((t: any) => t.interview)).toHaveLength(1);
+    expect(SCENES[u.unit.scene]).toBeTruthy();
+  });
+  it('shows only results that were measured, and shows every one that was meant to be shown', () => {
+    const shown = used(u.unit);
+    expect(shown.filter((x) => !u.results.examples[x])).toEqual([]);
+    expect(ex.examples.filter((e) => e.kind !== 'module' && !shown.includes(e.id)).map((e) => e.id)).toEqual([]);
+    expect(Object.values(u.results.examples).filter((r: any) => r.kind === 'module')).toEqual([]); // the checks of modules are not sent to the page
+  });
+  it('the results are those of the commands in the examples', () => {
+    const saved = JSON.parse(readFileSync(join(C, 'results', `${no}.json`), 'utf8'));
+    expect(Object.keys(saved.examples)).toEqual(ids(ex.examples));
+    for (const e of ex.examples) { const r = saved.examples[e.id]; expect(r.cmd, e.id).toBe(e.cmd.trim()); expect(r.exit, e.id).toBe(e.exit ?? 0); }
+    for (const k of ['engine', 'compose', 'kernel', 'cgroup', 'os']) expect(saved.env[k], k).toBeTruthy();
+    expect(saved.date).toMatch(/^\d{4}-\d\d-\d\d$/);
+    for (const i of ex.images) expect(saved.images[i], i).toMatch(/@sha256:[0-9a-f]{64}$/);
+  });
+  it('commands stay on this computer and on names of their own', () => {
+    for (const e of ex.examples) {
+      expect(e.cmd, e.id).not.toMatch(/\bsudo\b|\bprune\b|systemctl|daemon\.json|--privileged|docker\.sock/);
+      for (const m of e.cmd.matchAll(/--name[= ](\S+)/g)) expect(m[1], e.id).toMatch(/^dacedu-/);
+      for (const m of e.cmd.matchAll(/(?:^|\s)(?:-p|--publish)[= ](\S*:\S+)/g)) expect(m[1], e.id).toMatch(/^127\.0\.0\.1:/);
+    }
+  });
+  it('every command and option is explained, here or in an earlier unit', () => {
+    const told = ready.filter((n) => n <= no).flatMap((n) => parts(courseUnit(n)!.unit)); for (const [k, v] of told) { expect(k).toBeTruthy(); expect(v, k).toBeTruthy(); }
+    const flags = (c: string) => [...` ${c}`.matchAll(/(?<=\s)(--[a-z][\w-]*|-[a-zA-Z]\w*)/g)].map((m) => m[1]);
+    const words = new Set(told.flatMap(([k]) => flags(k))), starts = told.map(([k]) => k), missing = new Set<string>();
+    for (const e of ex.examples) if (e.kind !== 'module') {
+      for (const m of e.cmd.matchAll(/\bdocker ((?:network |container |image |volume )?[a-z]+)/g)) if (!starts.some((k) => k === `docker ${m[1]}` || k.startsWith(`docker ${m[1]} `))) missing.add(`docker ${m[1]}`);
+      for (const f of flags(e.cmd)) if (!words.has(f)) missing.add(f);
+    }
+    expect([...missing]).toEqual([]);
+  });
+  it('links lead somewhere', () => {
+    const refs = ids(references());
+    expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
+    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
+  });
+});
+
+it('a module says "실측" with a date only when an example checked it', () => {
+  const by: Record<string, string> = {};
+  for (const no of ready) for (const [, r] of Object.entries<any>(JSON.parse(readFileSync(join(C, 'results', `${no}.json`), 'utf8')).examples)) for (const m of r.verifies ?? []) by[m] = '';
+  expect((learnIndex() as any[]).filter((m) => m.verified?.runtime).map((m) => m.id).sort()).toEqual(Object.keys(by).sort());
+  for (const m of learnIndex() as any[]) if (m.verified?.runtime) expect(m.verified.runtime).toMatch(/^\d{4}-\d\d-\d\d$/);
+});
+
+describe('judging a result', () => {
+  const ex = (o: Partial<Example>): Example => ({ id: 'x', kind: 'ok', cmd: 'true', ...o });
+  const vars = () => ({}) as Record<string, string>;
+  it('the exit code must be the expected one, also for a failure', () => {
+    expect(judge(ex({}), { out: '', exit: 0 }, vars())).toEqual([]);
+    expect(judge(ex({ exit: 1 }), { out: '', exit: 0 }, vars())).toHaveLength(1);
+    expect(judge(ex({ kind: 'fail', exit: 1 }), { out: '', exit: 1 }, vars())).toEqual([]);
+  });
+  it('text that must be there, text that must not', () => {
+    expect(judge(ex({ expect: ['^PID 1$'] }), { out: 'a\nPID 1\n', exit: 0 }, vars())).toEqual([]);
+    expect(judge(ex({ expect: ['refused'] }), { out: 'open', exit: 0 }, vars())).toHaveLength(1);
+    expect(judge(ex({ reject: ['refused'] }), { out: 'refused', exit: 0 }, vars())).toHaveLength(1);
+  });
+  it('values are kept and compared across examples: the same process, another number', () => {
+    const v = vars();
+    expect(judge(ex({ save: { inside: '^ +(\\d+) root' } }), { out: '    1 root sleep', exit: 0 }, v)).toEqual([]);
+    expect(judge(ex({ save: { outside: '(\\d+)' }, differ: [['inside', 'outside']] }), { out: '4821', exit: 0 }, v)).toEqual([]);
+    expect(judge(ex({ equal: [['inside', 'outside']] }), { out: '', exit: 0 }, v)).toHaveLength(1);
+    expect(judge(ex({ save: { gone: 'nothing(x)' } }), { out: '', exit: 0 }, v)).toHaveLength(1);
+    expect(judge(ex({ equal: [['inside', 'never saved']] }), { out: '', exit: 0 }, v)).toHaveLength(1);
+  });
+});
+
+describe('comparing with the saved result', () => {
+  const saved = (out: string): Saved => ({ kind: 'ok', cmd: 'c', out, exit: 0 });
+  it('is exact when nothing may vary', () => { const e: Example = { id: 'x', kind: 'ok', cmd: 'c' }; expect(same(e, saved('a'), 'a')).toBe(true); expect(same(e, saved('a'), 'b')).toBe(false); });
+  it('leaves out only the parts that are said to vary', () => {
+    const e: Example = { id: 'x', kind: 'ok', cmd: 'c', varies: [{ what: 'IP', re: '\\d+\\.\\d+\\.\\d+\\.\\d+' }] };
+    expect(same(e, saved('web 172.18.0.2 open'), 'web 172.19.0.5 open')).toBe(true);
+    expect(same(e, saved('web 172.18.0.2 open'), 'web 172.19.0.5 refused')).toBe(false);
+  });
+});
+
+it('a result with the name of the user, of the computer or its address is not kept', () => {
+  const me = { user: 'kim', host: 'kim-vm', home: '/home/kim', ips: ['192.168.7.9'] };
+  expect(leaks('root sleep 3600\n172.18.0.2', me)).toEqual([]);
+  expect(leaks('kim 1234 bash', me)).toHaveLength(1); expect(leaks('via 192.168.7.9', me)).toHaveLength(1); expect(leaks('/home/kim/x', me).length).toBeGreaterThan(0); expect(leaks('kimchi', me)).toEqual([]);
+});
