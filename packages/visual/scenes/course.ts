@@ -179,3 +179,31 @@ export const courseImage: Scene = {
     { when: { view: 'cow' }, caption: { ko: 'a를 지우면 a의 쓰기 레이어가 없어집니다. 이미지와 b는 그대로입니다.', en: 'Removing a removes its writable layer. The image and b stay.' }, hide: ['wa', 'ta', 'c-pw', 'c-sh'], on: ['wb', 'tb', 'im', 'ti', 'pw', 'sh'] },
   ],
 };
+
+export const courseLife: Scene = {
+  id: 'scene-course-life', title: { ko: '컨테이너의 상태가 바뀌는 길', en: 'How a container changes state' }, w: 900, h: 286,
+  nodes: [
+    { id: 'none', kind: 'note', x: 14, y: 114, w: 120, h: 30, label: '이미지만 있음' },
+    { id: 'created', kind: 'file', x: 170, y: 100, w: 140, h: 58, label: 'created', sub: '프로세스 없음' },
+    { id: 'running', kind: 'container', x: 400, y: 100, w: 160, h: 58, label: 'running', sub: 'PID 1이 돌고 있음' },
+    { id: 'paused', kind: 'network', x: 400, y: 14, w: 160, h: 52, label: 'paused', sub: '메모리에 그대로 멈춤' },
+    { id: 'exited', kind: 'host', x: 660, y: 100, w: 150, h: 58, label: 'exited', sub: '종료 코드가 남음' },
+    { id: 'restarting', kind: 'network', x: 400, y: 216, w: 160, h: 52, label: 'restarting', sub: '재시작 정책이 기다리는 중' },
+    { id: 'gone', kind: 'zone', x: 660, y: 216, w: 150, h: 52, label: '없음 (상태가 아님)' },
+  ],
+  edges: [
+    { id: 'create', from: 'none', to: 'created' }, { id: 'start', from: 'created', to: 'running', label: 'start' },
+    { id: 'pause', from: 'running', to: 'paused', label: 'pause', off: 22 }, { id: 'unpause', from: 'paused', to: 'running', label: 'unpause', off: 22 },
+    { id: 'end', from: 'running', to: 'exited', label: 'stop', off: 12 }, { id: 'again', from: 'exited', to: 'running', label: 'start', off: 12 },
+    { id: 'retry', from: 'exited', to: 'restarting' }, { id: 'retried', from: 'restarting', to: 'running' }, { id: 'rm', from: 'exited', to: 'gone', label: 'rm' },
+  ],
+  steps: [
+    { caption: { ko: 'docker create: 컨테이너만 만듭니다. 이름, 설정, 쓰기 레이어가 생겼고 프로세스는 없습니다.', en: 'docker create: a container, but no process.' }, on: ['none', 'created'], flow: ['create'] },
+    { caption: { ko: 'docker start: PID 1을 켭니다. docker run은 create와 start를 한 번에 합니다.', en: 'docker start runs PID 1. docker run is create and start.' }, on: ['created', 'running'], flow: ['start'] },
+    { caption: { ko: 'docker pause와 unpause: 프로세스를 끝내지 않고 얼렸다가 풉니다. PID가 그대로입니다.', en: 'pause freezes the processes; they keep their PID.' }, on: ['running', 'paused'], flow: ['pause', 'unpause'] },
+    { caption: { ko: 'PID 1이 끝나면 exited입니다. 스스로 끝나도, stop이나 kill로 끝나도 같습니다. 종료 코드로 까닭을 가립니다.', en: 'When PID 1 ends, the container is exited, whatever the reason.' }, on: ['running', 'exited'], flow: ['end'] },
+    { caption: { ko: 'docker start: 같은 컨테이너를 다시 켭니다. 쓰기 레이어가 남아 있고 PID는 새로 받습니다.', en: 'docker start runs the same container again, with a new PID.' }, on: ['exited', 'running'], flow: ['again'] },
+    { caption: { ko: '재시작 정책(--restart)이 있으면 Engine이 저절로 다시 켭니다. 다시 켜기를 기다리는 동안이 restarting입니다.', en: 'With a restart policy the Engine starts it again: restarting.' }, on: ['exited', 'restarting', 'running'], flow: ['retry', 'retried'] },
+    { caption: { ko: 'docker rm: 컨테이너가 없어집니다. "삭제됨"이라는 상태는 없습니다. 물어보면 그런 것이 없다고 답합니다.', en: 'docker rm: the object is gone. "Removed" is not a state.' }, on: ['exited', 'gone'], flow: ['rm'] },
+  ],
+};

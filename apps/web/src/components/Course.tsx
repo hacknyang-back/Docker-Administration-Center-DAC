@@ -16,7 +16,7 @@ interface Facts { head: string[]; rows: string[][] }
 interface Block { title?: string; text?: string; facts?: Facts; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
 interface Unit {
   goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; means: string; ok: string; stuck: string; say: string }[] };
-  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning: { parts: [string, string][] }; does: Record<string, string | string[]>;
+  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning?: { parts: [string, string][] }; does: Record<string, string | string[]>;
 }
 type Results = Record<string, Saved>;
 
@@ -64,7 +64,7 @@ const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <de
 const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts"><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
 const Say = ({ children }: { children: string }) => <div className="say"><b>이 결과가 말해 주는 것</b><Markdown text={children} /></div>;
 const Body = ({ b, res }: { b: Block; res: Results }) => b.side
-  ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</div></div></>
+  ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><FactTable f={b.facts} /><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</div></div></>
   : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</>;
 
 /** A card for each block; two `half` ones that follow each other share a row. */
@@ -135,7 +135,7 @@ export function CourseUnit({ no }: { no: string }) {
       <Card title="해 보기"><div className="tries">{u.try.map((t, k) => <Try key={k} t={t} n={k + 1} res={res} />)}</div></Card>
       <h3 className="course-more">보충</h3>
       <div className="halves folds">{u.extras.map((b) => <Fold key={b.title} title={b.title}><Body b={b} res={res} /></Fold>)}
-      <Fold title="실습에서 만든 것 지우기"><Run r={res[u.cleanup]} /><Parts parts={u.cleaning.parts} /></Fold></div>
+      <Fold title="실습에서 만든 것 지우기"><Run r={res[u.cleanup]} /><Parts parts={u.cleaning?.parts} /></Fold></div>
       <Card title="더 보기"><div className="more">
         <div><h4><BookOpen aria-hidden="true" />심화 자료</h4>{me.modules.map((m) => <a key={m} href={'#/learn/' + m}>{mods?.find((x) => x.id === m)?.title ?? m}</a>)}</div>
         <div><h4><FlaskConical aria-hidden="true" />Easy 실습</h4>{me.easy.map((e) => <a key={e} href={'#/easy/' + e}>Easy {e.slice(5, 7)} {L(easy?.find((x) => x.id === e)?.title)}</a>)}</div>

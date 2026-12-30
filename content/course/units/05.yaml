@@ -1,0 +1,147 @@
+goal: 컨테이너가 지금 어떤 상태인지, 왜 끝났는지를 종료 코드로 말하고, stop이 오래 걸리는 까닭을 찾을 수 있습니다.
+what: |
+  컨테이너는 **첫 프로세스**(PID 1)가 사는 동안만 켜져 있습니다. 그것이 끝나면 컨테이너도 끝납니다. 이 한 가지로 "왜 바로 꺼졌지?"와 "왜 멈추는 데 10초나 걸리지?"를 모두 설명할 수 있습니다.
+  상태(status)는 `docker ps -a`로, 끝난 까닭은 **종료 코드**(exit code)로 봅니다.
+scene: scene-course-life
+sections:
+- title: 상태를 하나씩 바꿔 보기
+  text: 명령을 하나씩 내리고, 그때마다 상태와 호스트에서 본 PID를 적습니다.
+  side: true
+  runs:
+  - { id: states, table: [명령, 상태, 호스트의 PID] }
+  parts:
+  - [docker create, 컨테이너를 만들기만 하고 켜지 않습니다.]
+  - [docker start, 만들어 둔 컨테이너나 멈춘 컨테이너를 켭니다.]
+  - [docker pause / unpause, 프로세스를 얼리고 풉니다. Cgroups의 기능을 씁니다.]
+  - [docker restart, 멈췄다가 다시 켭니다.]
+  - [docker stop, 끝내 달라고 부탁하고 기다립니다.]
+  - [--init, '작은 프로그램(docker-init)이 PID 1을 맡습니다. 아래에서 다룹니다.']
+  - ['> /dev/null', 출력을 버립니다.]
+  say: |
+    PID가 0이면 **프로세스가 없습니다**. created와 exited가 그렇습니다.
+    `pause`는 PID가 그대로이고, `restart`는 바뀝니다. 새 프로세스를 켰기 때문입니다. 그래도 컨테이너와 쓰기 레이어는 같은 것입니다.
+- title: 'stop이 10초 걸릴 때'
+  half: true
+  runs:
+  - { id: slow, title: PID 1이 sleep }
+  parts:
+  - [docker run -d --name, 이름을 정해 뒤에서 켭니다.]
+  - ['TIMEFORMAT=''%1R초''; time', '`time`은 뒤의 명령이 걸린 시간을 잽니다. 앞의 것은 그 시간을 소수점 한 자리로 적으라는 셸의 설정입니다.']
+  - ['{{.State.OOMKilled}}', 메모리가 모자라 커널이 끝냈는지입니다.]
+  say: '`stop`은 **SIGTERM**(끝내 달라)을 보내고 10초를 기다린 뒤 **SIGKILL**(강제로 끝냄)을 보냅니다. PID 1은 SIGTERM을 스스로 처리하지 않으면 무시하게 되어 있어서, `sleep`은 끝까지 버티다 강제로 끝났습니다. 137 = 128+9(SIGKILL)입니다.'
+- title: --init을 붙이면
+  half: true
+  runs:
+  - { id: init, title: PID 1이 docker-init }
+  say: '이번에는 docker-init이 PID 1이고 `sleep`은 그 자식입니다. docker-init이 신호를 전해 주고, 자식은 PID 1이 아니므로 바로 끝납니다. 143 = 128+15(SIGTERM)입니다. 앱이 SIGTERM을 받아 하던 일을 마치고 끝내는 것(graceful shutdown)이 가장 좋습니다.'
+- title: 왜 끝났나를 숫자로 가린다
+  text: 위의 둘에, 할 일을 마친 것과 오류로 끝난 것과 `kill`한 것을 더해 견줍니다.
+  side: true
+  runs:
+  - { id: ends, table: [컨테이너, 상태] }
+  parts:
+  - [docker kill, 기다리지 않고 바로 SIGKILL을 보냅니다.]
+  - [docker ps -a, '컨테이너의 목록입니다. `-a`는 끝난 것도 봅니다.']
+  - [--filter name=, 이름으로 고릅니다.]
+  - [--format, 보일 칸을 고릅니다.]
+  facts:
+    head: [코드, 뜻]
+    rows:
+    - ['0', 할 일을 마치고 정상으로 끝남]
+    - ['1 등', '프로그램이 정한 오류. 로그를 봅니다.']
+    - ['125', '`docker run`부터 실패(이름 충돌, 잘못된 옵션)']
+    - ['126, 127', '실행할 수 없는 파일, 없는 명령']
+    - ['137', 'SIGKILL로 끝남. **까닭은 여럿**']
+    - ['143', SIGTERM을 받고 끝남]
+  say: '모두 `Exited`이지만 까닭은 다릅니다. 상태만 보지 말고 괄호 안의 숫자를 봅니다.'
+- title: exec로 들어가기와 attach로 붙기
+  half: true
+  runs:
+  - { id: exec }
+  parts:
+  - [-di, '`-d`와 `-i`를 함께 쓴 것입니다. 뒤에서 돌리되 입력을 열어 둔다는 뜻입니다.']
+  - [docker exec -i, '컨테이너 안에서 **새 프로세스**를 켜고 입력을 넘깁니다.']
+  - [docker attach, '이미 도는 **PID 1**의 입력과 출력에 붙습니다.']
+  say: '`exec`로 켠 셸은 끝내도 컨테이너가 그대로입니다. `attach`로 PID 1을 끝내면 **컨테이너가 꺼집니다**. 살펴볼 때는 `docker exec -it`를 씁니다.'
+- title: 저절로 다시 켜기 (--restart)
+  half: true
+  runs:
+  - { id: restart }
+  parts:
+  - ['--restart on-failure:2', '오류(0이 아닌 코드)로 끝나면 두 번까지 다시 켭니다.']
+  - [docker logs, PID 1이 적은 출력을 봅니다.]
+  - ['{{.RestartCount}}', 정책이 다시 켠 횟수입니다.]
+  say: '처음 한 번과 다시 켠 두 번, 모두 세 번입니다. `always`는 언제나, `unless-stopped`는 내가 멈춘 것이 아니면 다시 켭니다. 기본값 `no`는 켜지 않습니다. 다시 켠다고 원인이 고쳐지지는 않습니다.'
+screens:
+- { to: containers, label: 컨테이너, see: '`dacedu-ok`와 `dacedu-slow`의 상태와 종료 코드를 봅니다. 누르면 **로그**와 **Inspect** 탭이 있습니다.' }
+- { to: monitoring, label: 모니터링, see: '시작, 종료, 강제 종료가 이벤트로 남습니다.' }
+mistake:
+  title: 137은 메모리가 모자란 것이다
+  text: '위의 `dacedu-slow`와 `dacedu-kill`은 137이지만 메모리와 상관이 없었습니다(`OOMKilled false`).'
+  say: '137은 **SIGKILL로 끝났다**는 뜻일 뿐입니다. `docker stop`의 10초가 지났거나, 누가 `docker kill`을 했거나, 메모리 한도를 넘었거나입니다. `OOMKilled`, 메모리 한도, 이벤트를 함께 봅니다. 메모리가 모자란 경우는 13단원에서 다룹니다.'
+try:
+- q: '`docker run`을 한 번 더 치면 멈춘 컨테이너가 다시 켜질까요?'
+  a: 아닙니다. `run`은 늘 **새 컨테이너**를 만들려고 합니다. 이름이 같으면 겹친다고 실패합니다(Conflict). 있는 것을 다시 켜는 것은 `docker start`입니다. 이름을 안 적었다면 컨테이너가 하나씩 늘어납니다.
+  runs:
+  - { id: again }
+- interview: true
+  q: 컨테이너를 켜자마자 꺼집니다. 무엇부터 보나요?
+  a: |
+    `docker ps -a`로 **종료 코드**를 봅니다. 0이면 할 일을 마친 것이라 시작 명령이 계속 도는 프로그램인지 봅니다. 1이면 `docker logs`로 오류를 읽습니다. 126이나 127이면 시작 명령과 파일을 봅니다. 137이면 누가 끝냈는지, 메모리를 넘었는지 봅니다.
+    컨테이너는 PID 1이 끝나면 함께 끝난다는 것이 바탕입니다.
+extras:
+- title: 셸을 켰는데 바로 꺼진다
+  runs:
+  - { id: shell }
+  say: '`-d`로 셸을 켜면 입력이 없어서 셸이 바로 끝납니다. 오류가 아니라 0입니다. 안을 보려면 `docker run -it`로 켜거나, 도는 컨테이너에 `docker exec -it`로 들어갑니다.'
+- title: '-i와 -t는 무엇인가'
+  runs:
+  - { id: tty }
+  parts:
+  - [-i, '입력을 열어 둡니다(interactive). 없으면 `cat`이 아무것도 받지 못합니다.']
+  - [-t, '터미널(TTY)을 만들어 줍니다. 셸의 프롬프트와 색, 화살표가 됩니다.']
+  - [--rm, 끝나면 컨테이너를 지웁니다.]
+  - [tty, 지금 터미널의 이름을 적습니다.]
+  say: '첫 줄은 `-i`가 없어 아무것도 나오지 않았습니다. 사람이 셸을 쓸 때는 둘 다 필요해서 `-it`로 씁니다.'
+- title: '좀비 프로세스 (zombie)'
+  runs:
+  - { id: zombie }
+  parts:
+  - ['(sleep 1 &)', '부모가 먼저 끝나는 프로세스를 만듭니다. 고아가 되면 PID 1이 부모가 됩니다.']
+  - [exec sleep 3600, 셸이 `sleep`으로 바뀝니다. PID 1이 `sleep`이 됩니다.]
+  - [ps -o stat, '프로세스의 상태만 봅니다. `Z`가 좀비입니다.']
+  say: '끝난 프로세스는 부모가 종료 코드를 거둘 때까지 목록에 남습니다. 이것이 좀비입니다. PID 1이 거두지 않으면 쌓여서 PID 한도를 채웁니다. docker-init은 거두어 줍니다.'
+- title: Restarting과 Dead
+  runs:
+  - { id: loop }
+  say: '`always`인데 켜자마자 실패하면 켜기를 되풀이하고, 기다리는 사이가 `Restarting`입니다. 이때는 로그와 종료 코드를 봅니다. `docker stop`을 하면 멈춥니다. `Dead`는 지우다가 실패해 일부만 남은 드문 상태입니다. 다시 `docker rm`을 해 봅니다.'
+- title: '"삭제됨"은 상태가 아니다'
+  runs:
+  - { id: gone }
+  parts:
+  - [docker rm -f, '컨테이너를 지웁니다. `-f`는 켜져 있으면 강제로 끝내고 지웁니다.']
+  say: 지우면 컨테이너와 쓰기 레이어가 없어지고, 물어봐도 없다고 답합니다. 멈춘(exited) 것은 이름과 디스크를 계속 차지합니다.
+- title: 라벨로 표시해 두기
+  runs:
+  - { id: labels }
+  parts:
+  - [--label team=web, '컨테이너에 이름표를 붙입니다. `키=값` 모양입니다.']
+  - [--filter label=, 라벨로 고릅니다.]
+  say: 이름 대신 라벨로 묶어 찾을 수 있습니다. DAC와 Compose도 자기가 만든 것을 라벨로 알아봅니다.
+refs: [cli-container-run, cli-container-create, cli-container-start, cli-container-stop, cli-container-kill, cli-container-pause, cli-container-attach, cli-container-exec, restart-policy, man-signal, man-pid-namespaces, man-wait]
+cleanup: clean
+does:
+  states: [만들기만 하고 켜지 않습니다., 만든 뒤의 상태와 PID를 봅니다., 명령을 하나씩 내리고 상태와 PID를 봅니다.]
+  gone: [컨테이너를 지웁니다., 지운 컨테이너를 물어봅니다.]
+  slow: [sleep을 PID 1로 켭니다., 멈추면서 걸린 시간을 잽니다., 종료 코드와 메모리 부족 여부를 봅니다.]
+  init: [docker-init을 PID 1로 켭니다., 멈추면서 걸린 시간을 잽니다., 종료 코드와 메모리 부족 여부를 봅니다.]
+  ends: [할 일을 마치고 끝나는 컨테이너입니다., 없는 파일을 찾다 실패하는 컨테이너입니다., 켠 뒤 바로 강제로 끝냅니다., 다섯 개의 상태를 나란히 봅니다.]
+  exec: [입력을 연 셸을 뒤에서 켭니다., 새 셸로 들어가 끝냅니다., 상태를 봅니다., PID 1에 붙어서 끝냅니다., 상태를 봅니다.]
+  restart: [두 번까지 다시 켜는 정책으로 켭니다., 3초 뒤 출력을 봅니다., 상태와 다시 켠 횟수를 봅니다.]
+  shell: [셸을 뒤에서 켭니다., 1초 뒤의 상태를 봅니다.]
+  again: [같은 이름으로 또 만들려고 합니다., 있는 컨테이너를 다시 켭니다.]
+  loop: [켜자마자 실패하는 것을 늘 다시 켜게 합니다., 5초 뒤의 상태를 봅니다., 멈추고 상태를 봅니다.]
+  zombie: [고아 프로세스를 하나 만드는 컨테이너입니다., 같은 일을 --init과 함께 합니다., 프로세스가 끝나기를 기다립니다., 좀비를 셉니다., --init이 있는 쪽의 좀비를 셉니다.]
+  tty: [입력을 열지 않고 글자를 넘깁니다., 입력을 열고 넘깁니다., 터미널이 있는지 봅니다., 터미널을 만들어 봅니다.]
+  labels: [라벨을 붙여 켭니다., 그 라벨이 붙은 것만 고릅니다.]
+  clean: 이 단원에서 만든 컨테이너를 지웁니다.

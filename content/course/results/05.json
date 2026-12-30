@@ -1,0 +1,162 @@
+{
+ "unit": "05",
+ "date": "2026-12-30",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "debian:bookworm-slim": "debian@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
+  "node:22-alpine": "node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
+  "python:3.13-slim": "python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+ },
+ "examples": {
+  "states": {
+   "kind": "ok",
+   "cmd": "docker create --init --name dacedu-c busybox sleep 3600 > /dev/null\ndocker inspect -f 'create | {{.State.Status}} | {{.State.Pid}}' dacedu-c\nfor c in start pause unpause restart stop; do\n  docker $c dacedu-c > /dev/null\n  docker inspect -f \"$c | {{.State.Status}} | {{.State.Pid}}\" dacedu-c\ndone",
+   "out": "create | created | 0\nstart | running | 588282\npause | paused | 588282\nunpause | running | 588282\nrestart | running | 588460\nstop | exited | 0",
+   "exit": 0,
+   "varies": [
+    "PID"
+   ],
+   "verifies": [
+    "container-lifecycle"
+   ]
+  },
+  "gone": {
+   "kind": "fail",
+   "cmd": "docker rm -f dacedu-c\ndocker inspect dacedu-c",
+   "out": "dacedu-c\n[]\nerror: no such object: dacedu-c",
+   "exit": 1
+  },
+  "slow": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-slow busybox sleep 3600 > /dev/null\nTIMEFORMAT='%1R초'; time docker stop dacedu-slow\ndocker inspect -f '종료 코드 {{.State.ExitCode}}, OOMKilled {{.State.OOMKilled}}' dacedu-slow",
+   "out": "dacedu-slow\n10.2초\n종료 코드 137, OOMKilled false",
+   "exit": 0,
+   "varies": [
+    "초"
+   ],
+   "verifies": [
+    "exit-codes"
+   ]
+  },
+  "init": {
+   "kind": "ok",
+   "cmd": "docker run -d --init --name dacedu-init busybox sleep 3600 > /dev/null\nTIMEFORMAT='%1R초'; time docker stop dacedu-init\ndocker inspect -f '종료 코드 {{.State.ExitCode}}, OOMKilled {{.State.OOMKilled}}' dacedu-init",
+   "out": "dacedu-init\n0.2초\n종료 코드 143, OOMKilled false",
+   "exit": 0,
+   "varies": [
+    "초"
+   ],
+   "verifies": [
+    "pid1-signals"
+   ]
+  },
+  "ends": {
+   "kind": "ok",
+   "cmd": "docker run --name dacedu-ok busybox true\ndocker run --name dacedu-err busybox ls /none\ndocker run -d --init --name dacedu-kill busybox sleep 3600 > /dev/null; docker kill dacedu-kill\ndocker ps -a --filter name=dacedu- --format '{{.Names}} | {{.Status}}'",
+   "out": "ls: /none: No such file or directory\ndacedu-kill\ndacedu-kill | Exited (137) Less than a second ago\ndacedu-err | Exited (1) Less than a second ago\ndacedu-ok | Exited (0) 1 second ago\ndacedu-init | Exited (143) 2 seconds ago\ndacedu-slow | Exited (137) 3 seconds ago",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "exec": {
+   "kind": "ok",
+   "cmd": "docker run -di --name dacedu-sh busybox sh > /dev/null\necho exit | docker exec -i dacedu-sh sh\ndocker inspect -f 'exec에서 exit: {{.State.Status}}' dacedu-sh\necho exit | docker attach dacedu-sh\ndocker inspect -f 'attach에서 exit: {{.State.Status}}' dacedu-sh",
+   "out": "exec에서 exit: running\nattach에서 exit: exited",
+   "exit": 0
+  },
+  "restart": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-retry --restart on-failure:2 busybox sh -c 'echo 켜짐; exit 1' > /dev/null\nsleep 3; docker logs dacedu-retry\ndocker inspect -f '{{.State.Status}}, 다시 켠 횟수 {{.RestartCount}}' dacedu-retry",
+   "out": "켜짐\n켜짐\n켜짐\nexited, 다시 켠 횟수 2",
+   "exit": 0
+  },
+  "shell": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-bare busybox sh\nsleep 1; docker ps -a --filter name=dacedu-bare --format '{{.Status}}'",
+   "out": "07a3d211557b87566706c35fde2a3f57deacd11bae09dc41a47c0e336f442d8b\nExited (0) 1 second ago",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID와 시간"
+   ],
+   "verifies": [
+    "container-lifecycle"
+   ]
+  },
+  "again": {
+   "kind": "answer",
+   "cmd": "docker run -d --name dacedu-ok busybox true\ndocker start dacedu-ok",
+   "out": "docker: Error response from daemon: Conflict. The container name \"/dacedu-ok\" is already in use by container \"3b5d03cc0c7650c543993bf4377bfafdcb4cc88f305d506381468b7de8b55ea5\". You have to remove (or rename) that container to be able to reuse that name.\n\nRun 'docker run --help' for more information\ndacedu-ok",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "loop": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-loop --restart always busybox false\nsleep 5; docker ps -a --filter name=dacedu-loop --format '{{.Status}}'\ndocker stop dacedu-loop; docker inspect -f '{{.State.Status}}' dacedu-loop",
+   "out": "ebcdd4a5e748fb84fa5ad132603241b59e63630d6722ddf178e9459d1a6c8c6f\nRestarting (1) Less than a second ago\ndacedu-loop\nexited",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID와 시간"
+   ]
+  },
+  "zombie": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-z busybox sh -c '(sleep 1 &); exec sleep 3600' > /dev/null\ndocker run -d --init --name dacedu-noz busybox sh -c '(sleep 1 &); exec sleep 3600' > /dev/null\nsleep 2\necho \"init 없이: 좀비 $(docker exec dacedu-z ps -o stat | grep -c Z)개\"\necho \"--init: 좀비 $(docker exec dacedu-noz ps -o stat | grep -c Z)개\"",
+   "out": "init 없이: 좀비 1개\n--init: 좀비 0개",
+   "exit": 0,
+   "verifies": [
+    "pid1-signals"
+   ]
+  },
+  "tty": {
+   "kind": "ok",
+   "cmd": "echo 안녕 | docker run --rm busybox cat\necho 안녕 | docker run --rm -i busybox cat\ndocker run --rm busybox tty\ndocker run --rm -t busybox tty",
+   "out": "안녕\nnot a tty\n/dev/pts/0",
+   "exit": 0
+  },
+  "labels": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-lab --label team=web busybox true > /dev/null\ndocker ps -a --filter label=team=web --format '{{.Names}} | {{.Label \"team\"}}'",
+   "out": "dacedu-lab | web",
+   "exit": 0,
+   "verifies": [
+    "labels"
+   ]
+  },
+  "m-pid1": {
+   "kind": "module",
+   "cmd": "for i in busybox debian:bookworm-slim node:22-alpine python:3.13-slim; do\n  docker run -d --name dacedu-p2 --entrypoint /bin/sh $i -c 'sleep 60' > /dev/null\n  sleep 1; echo \"$i | $(docker exec dacedu-p2 cat /proc/1/comm)\"\n  docker rm -f dacedu-p2 > /dev/null\ndone",
+   "out": "busybox | sleep\ndebian:bookworm-slim | sh\nnode:22-alpine | sleep\npython:3.13-slim | sh",
+   "exit": 0,
+   "verifies": [
+    "pid1-signals"
+   ]
+  },
+  "m-codes": {
+   "kind": "module",
+   "cmd": "docker run --rm busybox /etc/passwd 2> /dev/null; echo $?\ndocker run --rm busybox nosuch 2> /dev/null; echo $?\ndocker run --rm --bad busybox 2> /dev/null; echo $?",
+   "out": "126\n127\n125",
+   "exit": 0,
+   "verifies": [
+    "exit-codes"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-slow dacedu-init dacedu-kill dacedu-ok dacedu-err dacedu-sh dacedu-retry dacedu-bare dacedu-loop dacedu-z dacedu-noz dacedu-lab",
+   "out": "dacedu-slow\ndacedu-init\ndacedu-kill\ndacedu-ok\ndacedu-err\ndacedu-sh\ndacedu-retry\ndacedu-bare\ndacedu-loop\ndacedu-z\ndacedu-noz\ndacedu-lab",
+   "exit": 0
+  }
+ }
+}

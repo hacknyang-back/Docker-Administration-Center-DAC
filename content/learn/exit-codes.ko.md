@@ -14,7 +14,7 @@ refs:
 - cli-container-run
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-30'
 ---
 ## 왜 필요한가요?
 
@@ -34,4 +34,4 @@ docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' <name>
 
 ## 흔한 실수와 오해
 
-- 137을 무조건 OOM으로 단정 (docker kill 도 137)
+- 137을 무조건 OOM으로 단정 (docker kill도 137이고, docker stop의 유예 시간이 지나도 137)

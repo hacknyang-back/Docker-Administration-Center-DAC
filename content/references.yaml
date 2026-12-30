@@ -815,3 +815,28 @@
   url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/
   checkedAt: 2026-12-30
   status: stable
+- id: restart-policy
+  title: { ko: "컨테이너를 저절로 다시 켜기 (재시작 정책)", en: "Start containers automatically" }
+  url: https://docs.docker.com/engine/containers/start-containers-automatically/
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-signal
+  title: { ko: "signal(7): 신호의 목록과 기본 동작", en: "signal(7)" }
+  url: https://man7.org/linux/man-pages/man7/signal.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-wait
+  title: { ko: "wait(2): 좀비 프로세스", en: "wait(2)" }
+  url: https://man7.org/linux/man-pages/man2/wait.2.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: cli-container-attach
+  title: { ko: "docker container attach", en: "docker container attach" }
+  url: https://docs.docker.com/reference/cli/docker/container/attach/
+  checkedAt: 2026-12-30
+  status: stable
+- id: cli-container-create
+  title: { ko: "docker container create", en: "docker container create" }
+  url: https://docs.docker.com/reference/cli/docker/container/create/
+  checkedAt: 2026-12-30
+  status: stable

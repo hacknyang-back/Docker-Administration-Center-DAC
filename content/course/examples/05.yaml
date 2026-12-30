@@ -1,0 +1,139 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'debian:bookworm-slim', 'node:22-alpine', 'python:3.13-slim', 'nginx:alpine']
+examples:
+- id: states
+  kind: ok
+  cmd: |
+    docker create --init --name dacedu-c busybox sleep 3600 > /dev/null
+    docker inspect -f 'create | {{.State.Status}} | {{.State.Pid}}' dacedu-c
+    for c in start pause unpause restart stop; do
+      docker $c dacedu-c > /dev/null
+      docker inspect -f "$c | {{.State.Status}} | {{.State.Pid}}" dacedu-c
+    done
+  save: { before: '^pause \| paused \| (\d+)$', same: '^unpause \| running \| (\d+)$', after: '^restart \| running \| (\d+)$' }
+  equal: [[before, same]]
+  differ: [[before, after]]
+  expect: ['^create \| created \| 0$', '^start \| running \| [1-9]\d*$', '^stop \| exited \| 0$']
+  varies: [{ what: PID, re: '[1-9]\d*$' }]
+  verifies: [container-lifecycle]
+- id: gone
+  kind: fail
+  cmd: |
+    docker rm -f dacedu-c
+    docker inspect dacedu-c
+  exit: 1
+  expect: ['^dacedu-c$', '^error: no such object: dacedu-c$']
+- id: slow
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-slow busybox sleep 3600 > /dev/null
+    TIMEFORMAT='%1R초'; time docker stop dacedu-slow
+    docker inspect -f '종료 코드 {{.State.ExitCode}}, OOMKilled {{.State.OOMKilled}}' dacedu-slow
+  expect: ['^10\.\d초$', '^종료 코드 137, OOMKilled false$']
+  varies: [{ what: 초, re: '^[\d.]+(?=초)' }]
+  verifies: [exit-codes]
+- id: init
+  kind: ok
+  cmd: |
+    docker run -d --init --name dacedu-init busybox sleep 3600 > /dev/null
+    TIMEFORMAT='%1R초'; time docker stop dacedu-init
+    docker inspect -f '종료 코드 {{.State.ExitCode}}, OOMKilled {{.State.OOMKilled}}' dacedu-init
+  expect: ['^[01]\.\d초$', '^종료 코드 143, OOMKilled false$']
+  varies: [{ what: 초, re: '^[\d.]+(?=초)' }]
+  verifies: [pid1-signals]
+- id: ends
+  kind: ok
+  cmd: |
+    docker run --name dacedu-ok busybox true
+    docker run --name dacedu-err busybox ls /none
+    docker run -d --init --name dacedu-kill busybox sleep 3600 > /dev/null; docker kill dacedu-kill
+    docker ps -a --filter name=dacedu- --format '{{.Names}} | {{.Status}}'
+  expect: ['^ls: /none: No such file', '^dacedu-kill \| Exited \(137\)', '^dacedu-err \| Exited \(1\)', '^dacedu-ok \| Exited \(0\)', '^dacedu-init \| Exited \(143\)', '^dacedu-slow \| Exited \(137\)']
+  varies: [{ what: 지난 시간, re: '(?<=\) ).* ago$' }]
+- id: exec
+  kind: ok
+  cmd: |
+    docker run -di --name dacedu-sh busybox sh > /dev/null
+    echo exit | docker exec -i dacedu-sh sh
+    docker inspect -f 'exec에서 exit: {{.State.Status}}' dacedu-sh
+    echo exit | docker attach dacedu-sh
+    docker inspect -f 'attach에서 exit: {{.State.Status}}' dacedu-sh
+  expect: ['^exec에서 exit: running$', '^attach에서 exit: exited$']
+- id: restart
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-retry --restart on-failure:2 busybox sh -c 'echo 켜짐; exit 1' > /dev/null
+    sleep 3; docker logs dacedu-retry
+    docker inspect -f '{{.State.Status}}, 다시 켠 횟수 {{.RestartCount}}' dacedu-retry
+  expect: ['^켜짐\n켜짐\n켜짐$', '^exited, 다시 켠 횟수 2$']
+- id: shell
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-bare busybox sh
+    sleep 1; docker ps -a --filter name=dacedu-bare --format '{{.Status}}'
+  expect: ['^Exited \(0\)']
+  varies: [{ what: 컨테이너 ID와 시간, re: '^[0-9a-f]{64}$|(?<=\) ).* ago$' }]
+  verifies: [container-lifecycle]
+- id: again
+  kind: answer
+  cmd: |
+    docker run -d --name dacedu-ok busybox true
+    docker start dacedu-ok
+  exit: 0
+  expect: ['Conflict\. The container name "/dacedu-ok" is already in use', '^dacedu-ok$']
+  varies: [{ what: 컨테이너 ID, re: '[0-9a-f]{64}' }]
+- id: loop
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-loop --restart always busybox false
+    sleep 5; docker ps -a --filter name=dacedu-loop --format '{{.Status}}'
+    docker stop dacedu-loop; docker inspect -f '{{.State.Status}}' dacedu-loop
+  expect: ['^Restarting \(1\)', '^dacedu-loop\nexited$']
+  varies: [{ what: 컨테이너 ID와 시간, re: '^[0-9a-f]{64}$|(?<=\) ).* ago$' }]
+- id: zombie
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-z busybox sh -c '(sleep 1 &); exec sleep 3600' > /dev/null
+    docker run -d --init --name dacedu-noz busybox sh -c '(sleep 1 &); exec sleep 3600' > /dev/null
+    sleep 2
+    echo "init 없이: 좀비 $(docker exec dacedu-z ps -o stat | grep -c Z)개"
+    echo "--init: 좀비 $(docker exec dacedu-noz ps -o stat | grep -c Z)개"
+  expect: ['^init 없이: 좀비 1개$', '^--init: 좀비 0개$']
+  verifies: [pid1-signals]
+- id: tty
+  kind: ok
+  cmd: |
+    echo 안녕 | docker run --rm busybox cat
+    echo 안녕 | docker run --rm -i busybox cat
+    docker run --rm busybox tty
+    docker run --rm -t busybox tty
+  expect: ['^안녕\nnot a tty\n/dev/pts/0\s*$']
+- id: labels
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-lab --label team=web busybox true > /dev/null
+    docker ps -a --filter label=team=web --format '{{.Names}} | {{.Label "team"}}'
+  expect: ['^dacedu-lab \| web$']
+  verifies: [labels]
+- id: m-pid1
+  kind: module
+  cmd: |
+    for i in busybox debian:bookworm-slim node:22-alpine python:3.13-slim; do
+      docker run -d --name dacedu-p2 --entrypoint /bin/sh $i -c 'sleep 60' > /dev/null
+      sleep 1; echo "$i | $(docker exec dacedu-p2 cat /proc/1/comm)"
+      docker rm -f dacedu-p2 > /dev/null
+    done
+  expect: ['^busybox \| sleep$', '^debian:bookworm-slim \| sh$', '^node:22-alpine \| sleep$', '^python:3.13-slim \| sh$']
+  verifies: [pid1-signals]
+- id: m-codes
+  kind: module
+  cmd: |
+    docker run --rm busybox /etc/passwd 2> /dev/null; echo $?
+    docker run --rm busybox nosuch 2> /dev/null; echo $?
+    docker run --rm --bad busybox 2> /dev/null; echo $?
+  expect: ['^126\n127\n125$']
+  verifies: [exit-codes]
+- id: clean
+  kind: ok
+  cmd: docker rm -f dacedu-slow dacedu-init dacedu-kill dacedu-ok dacedu-err dacedu-sh dacedu-retry dacedu-bare dacedu-loop dacedu-z dacedu-noz dacedu-lab
+  expect: ['^dacedu-slow$', '^dacedu-lab$']
