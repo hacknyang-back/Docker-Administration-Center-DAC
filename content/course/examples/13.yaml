@@ -17,7 +17,7 @@ examples:
   verifies: [resource-limits]
 - id: top
   kind: ok
-  cmd: docker top dacedu-busy -o pid,ppid,comm
+  cmd: docker top dacedu-busy -o pid,ppid,comm | tr -s ' '
   expect: ['docker-init$', ' sh$']
   varies: [{ what: PID, re: '\d+' }]
 - id: logs
@@ -31,12 +31,13 @@ examples:
   cmd: |
     docker restart -t 1 dacedu-busy > /dev/null
     docker events --since 30s --until $(($(date +%s) + 1)) --filter container=dacedu-busy --format '{{.Action}}' | tail -5
-  expect: ['^kill\n(kill\n)?die\nstop\nstart\nrestart$']
+  expect: ['^kill$', '^die$', '^stop$', 'start\nrestart$']
+  varies: [{ what: stop과 die의 순서, order: true }]
 - id: oom
   kind: ok
   cmd: |
-    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail' > /dev/null
-    docker run --name dacedu-oom0 --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail; exit 0' > /dev/null
+    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail' > /dev/null 2>&1
+    docker run --name dacedu-oom0 --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail; exit 0' > /dev/null 2>&1
     docker run -d --name dacedu-kill busybox sleep 60 > /dev/null; docker kill dacedu-kill > /dev/null
     docker inspect -f '{{.Name}} | {{.State.Status}} | {{.State.ExitCode}} | {{.State.OOMKilled}}' dacedu-oom dacedu-oom0 dacedu-kill
   expect: ['^/dacedu-oom \| exited \| 137 \| (true|false)$', '^/dacedu-oom0 \| exited \| 0 \| (true|false)$', '^/dacedu-kill \| exited \| 137 \| false$']
@@ -52,10 +53,13 @@ examples:
   kind: ok
   cmd: |
     printf 'FROM nginx:alpine\nRUN echo hi > /new\n' | docker build -q -t dacedu-share - > /dev/null
-    docker system df -v --format '{{range .Images}}{{if or (eq .Repository "dacedu-share") (and (eq .Repository "nginx") (eq .Tag "alpine"))}}{{.Repository}} | {{.Size}} | {{.SharedSize}} | {{.UniqueSize}}
-    {{end}}{{end}}' | grep B
-  expect: ['^nginx \| ', '^dacedu-share \| ']
-  varies: [{ what: 크기와 순서, re: '[\d.]+ ?[kMG]?B', order: true }]
+    layers() { docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}' $1 | grep sha256; }
+    layers nginx:alpine > base.txt
+    for i in nginx:alpine dacedu-share; do
+      echo "$i | $(docker images --format '{{.Size}}' $i) | $(layers $i | wc -l) | $(layers $i | grep -cFf base.txt)"
+    done
+  expect: ['^nginx:alpine \| \d+MB \| 8 \| 8$', '^dacedu-share \| \d+MB \| 9 \| 8$']
+  varies: [{ what: 크기, re: '\d+(?=MB)' }]
 - id: df
   kind: ok
   cmd: docker system df
@@ -65,9 +69,9 @@ examples:
   kind: ok
   cmd: |
     docker volume create dacedu-unused > /dev/null
-    echo '멈춘 컨테이너:'; docker ps -a --filter status=exited --filter name=dacedu- --format '  {{.Names}} ({{.Status}})'
-    echo '아무도 안 쓰는 볼륨:'; docker volume ls --filter dangling=true --filter name=dacedu- --format '  {{.Name}}'
-  expect: ['^  dacedu-kill \(Exited \(137\)', '^  dacedu-unused$']
+    echo '멈춘 컨테이너:'; docker ps -a --filter status=exited --filter name=dacedu- --format '{{.Names}} ({{.Status}})'
+    echo '아무도 안 쓰는 볼륨:'; docker volume ls --filter dangling=true --filter name=dacedu- --format '{{.Name}}'
+  expect: ['^dacedu-kill \(Exited \(137\)', '^dacedu-unused$']
   varies: [{ what: 지난 시간, re: '(?<=\(\d+\) ).*(?=\)$)' }]
 - id: filelog
   kind: ok
@@ -80,12 +84,12 @@ examples:
   kind: answer
   cmd: for i in 1 2 3; do docker stats --no-stream --format '{{.CPUPerc}} | {{.MemUsage}}' dacedu-busy; done
   expect: ['^(4\d|5\d)\.\d\d% .*\n(4\d|5\d)\.\d\d% .*\n(4\d|5\d)\.\d\d% ']
-  varies: [{ what: 모든 숫자, re: '[\d.]+(?=%|[kM]iB /)' }]
+  varies: [{ what: 모든 숫자, re: '[\d.]+(?=%|[KkM]iB /)' }]
 - id: swap
   kind: ok
   cmd: |
     docker run --rm --memory 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c'
-    docker run --rm --memory 16m --memory-swap 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c' 2>&1 | sed 's/^/스왑 없이: /'
+    docker run --rm --memory 16m --memory-swap 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c' 2> /dev/null | sed 's/^/스왑 없이: /'
   expect: ['^25165824$', '^스왑 없이: 0$']
   verifies: [resource-limits]
 - id: update
@@ -102,9 +106,9 @@ examples:
     docker run -d --name dacedu-local --log-driver local --log-opt max-size=1m --log-opt max-file=3 busybox echo 안녕 > /dev/null
     docker run -d --name dacedu-nolog --log-driver none busybox echo 안녕 > /dev/null; sleep 1
     for c in dacedu-web dacedu-local dacedu-nolog; do
-      echo "$c | $(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' $c) | $(docker logs --tail 1 $c 2>&1 | cut -c1-60)"
+      echo "$c | $(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' $c) | $(docker logs --tail 1 $c 2>&1 | cut -c1-90)"
     done
-  expect: ['^dacedu-web \| json-file \{\} \| ', '^dacedu-local \| local \{.*"max-size":"1m".*\} \| 안녕$', '^dacedu-nolog \| none \{\} \| .*does not support reading']
+  expect: ['^dacedu-web \| json-file \{\} \| ', '^dacedu-local \| local \{.*"max-size":"1m".*\} \| 안녕$', '^dacedu-nolog \| none \{\} \| .*configured logging driver does not support']
   varies: [{ what: IP와 시각, re: '(?<=json-file \{\} \| ).*' }]
   verifies: [logging]
 - id: clean

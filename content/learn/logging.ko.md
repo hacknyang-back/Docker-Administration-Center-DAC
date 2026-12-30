@@ -15,7 +15,7 @@ refs:
 - cli-container-logs
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-31'
 ---
 ## 왜 필요한가요?
 

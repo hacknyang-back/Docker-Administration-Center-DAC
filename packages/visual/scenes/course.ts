@@ -357,3 +357,25 @@ export const courseTiers: Scene = {
     { when: { view: 'again' }, caption: { ko: '방문 수는 app이 아니라 db에 있습니다. 그래서 app을 바꿔도 이어집니다.', en: 'The visits live in db, so they go on.' }, on: ['app2', 'db', 'vol'], flow: ['ad2', 'dv'] },
   ],
 };
+
+const wells: [string, string, string, SNode['kind'], string][] = [['proc', '프로세스', '무엇이 돌고 있나', 'app', 'docker top'], ['cg', 'cgroup', '얼마나 쓰나', 'kernel', 'docker stats'], ['out', '표준 출력', '무엇이라고 적었나', 'file', 'docker logs'], ['ev', 'dockerd', '무슨 일이 있었나', 'daemon', 'docker events'], ['disk', '디스크', '얼마나 차지하나', 'volume', 'docker system df']];
+export const courseWatch: Scene = {
+  id: 'scene-course-watch', title: { ko: '어디를 보면 무엇을 아나', en: 'Where to look for what' }, w: 900, h: 280,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'look', label: { ko: '① 보는 곳 다섯', en: '1. Five places to look' } }, { v: 'oom', label: { ko: '② 메모리를 넘기면', en: '2. Over the memory limit' } }] }],
+  nodes: [
+    ...wells.map(([id, label, sub, kind], i): SNode => ({ id, kind, x: 14 + i * 178, y: 60, w: 160, h: 60, label, sub, hidden: true })),
+    ...wells.map(([id, , , , cmd], i): SNode => ({ id: id + 'c', kind: 'cli', x: 14 + i * 178, y: 180, w: 160, h: 48, label: cmd, hidden: true })),
+    { id: 'box', kind: 'zone', x: 30, y: 10, w: 470, h: 230, label: '컨테이너 (메모리 제한 32MB)', hidden: true }, { id: 'p1', kind: 'app', x: 60, y: 60, w: 180, h: 60, label: 'sh (PID 1)', hidden: true }, { id: 'ch', kind: 'app', x: 290, y: 60, w: 180, h: 60, label: 'tail (자식)', sub: '64MB를 담으려 함', hidden: true }, { id: 'chx', kind: 'zone', x: 290, y: 60, w: 180, h: 60, label: 'SIGKILL로 끝남', hidden: true },
+    { id: 'ker', kind: 'kernel', x: 610, y: 60, w: 200, h: 60, label: '커널', sub: 'OOM Killer', hidden: true }, { id: 'r1', kind: 'note', x: 60, y: 150, w: 420, h: 34, label: 'sh가 자식의 코드를 그대로 돌려주면: 137', hidden: true }, { id: 'r2', kind: 'note', x: 60, y: 190, w: 420, h: 34, label: 'sh가 exit 0으로 끝나면: 0', hidden: true }, { id: 'r3', kind: 'note', x: 610, y: 150, w: 270, h: 34, label: '둘 다 원인은 메모리 부족', hidden: true },
+  ],
+  edges: [...wells.map(([id]) => ({ id: 'e' + id, from: id, to: id + 'c' })), { id: 'fork', from: 'p1', to: 'ch' }, { id: 'kill', from: 'ker', to: 'chx' }],
+  steps: [
+    { when: { view: 'look' }, caption: { ko: '컨테이너 하나를 두고 볼 곳이 다섯입니다. 저마다 다른 질문에 답합니다.', en: 'Five places, five questions.' }, show: ['proc', 'cg', 'out', 'ev', 'disk'], on: ['proc', 'cg', 'out', 'ev', 'disk'] },
+    { when: { view: 'look' }, caption: { ko: 'docker top은 프로세스를, docker stats는 cgroup이 센 CPU와 메모리를 보여 줍니다. 지금의 값입니다.', en: 'top and stats: right now.' }, show: ['procc', 'cgc'], on: ['proc', 'cg', 'procc', 'cgc'], flow: ['eproc', 'ecg'] },
+    { when: { view: 'look' }, caption: { ko: 'docker logs는 표준 출력에 적은 글만 보여 줍니다. docker events는 시작, 종료, OOM 같은 일을 시각과 함께 보여 줍니다. 지나간 일입니다.', en: 'logs and events: what has happened.' }, show: ['outc', 'evc'], on: ['out', 'ev', 'outc', 'evc'], flow: ['eout', 'eev'] },
+    { when: { view: 'look' }, caption: { ko: 'docker system df는 이미지, 컨테이너, 볼륨, 빌드 캐시가 차지한 디스크를 보여 줍니다.', en: 'system df: the disk.' }, show: ['diskc'], on: ['disk', 'diskc'], flow: ['edisk'] },
+    { when: { view: 'oom' }, caption: { ko: '컨테이너 안에 프로세스가 둘입니다. 자식인 tail이 제한보다 많은 메모리를 쓰려고 합니다.', en: 'The child wants more than the limit.' }, show: ['box', 'p1', 'ch'], on: ['p1', 'ch'], flow: ['fork'], mark: { ch: 'warn' } },
+    { when: { view: 'oom' }, caption: { ko: '제한을 넘으면 커널이 그 안의 프로세스 하나를 골라 SIGKILL로 끝냅니다. 여기서는 자식이 끝났고 PID 1은 살아 있습니다.', en: 'The kernel kills one process inside: here the child.' }, hide: ['ch'], show: ['chx', 'ker'], on: ['ker', 'chx'], flow: ['kill'] },
+    { when: { view: 'oom' }, caption: { ko: '컨테이너의 종료 코드는 PID 1의 것입니다. 그래서 메모리가 모자랐어도 137일 수도, 0일 수도 있습니다. OOMKilled와 제한값을 함께 봅니다.', en: 'The exit code is that of PID 1: 137 or 0.' }, show: ['r1', 'r2', 'r3'], on: ['p1', 'r1', 'r2', 'r3'] },
+  ],
+};
