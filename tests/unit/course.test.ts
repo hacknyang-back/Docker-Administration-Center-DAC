@@ -37,7 +37,7 @@ describe('the outline', () => {
   it('says a unit is ready only when its page is there', () => {
     expect(ready).toEqual(expect.arrayContaining(['02', '06']));
     expect(readdirSync(join(C, 'units')).sort()).toEqual(ready.map((n) => n + '.yaml'));
-    expect(courseUnit('01')).toBe(null); expect(courseUnit('99')).toBe(null);
+    for (const no of [...course().units.filter((u) => !u.ready).map((u) => u.no), '99']) expect(courseUnit(no), no).toBe(null);
   });
   it('the number of a unit is a number, not a path', () => { for (const no of ['../units/02', '02/../06', '2', '', '02.yaml']) expect(courseUnit(no), no).toBe(null); });
 });
@@ -92,7 +92,7 @@ describe.each(ready)('unit %s', (no) => {
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
-    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
+    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
 });
 

@@ -83,3 +83,35 @@ export const courseNetwork: Scene = {
     { when: { view: 'split' }, caption: { ko: '안 되는 통신: db → 인터넷. back은 --internal이라 밖으로 나가는 길이 없습니다.', en: 'Does not work: db → internet. back is --internal.' }, show: ['c-net'], hide: ['cx'], on: ['c-db', 'c-back', 'c-net', 'cy'] },
   ],
 };
+
+/** One stack of layers, from the bottom up. */
+const stack = (id: string, x: number, w: number, h: number, bottom: number, layers: [kind: SNode['kind'], label: string, sub?: string][]): SNode[] =>
+  layers.map(([kind, label, sub], i) => ({ id: `${id}${i}`, kind, x, y: bottom - (i + 1) * (h + 8), w, h, label, sub, hidden: true }));
+const seat = stack('a', 260, 380, 58, 366, [
+  ['host', '내 컴퓨터: Windows', '하드웨어와 그 위의 운영체제'], ['firewall', 'VMware', 'Type 2 하이퍼바이저'], ['kernel', '가상머신: Ubuntu 22.04', '게스트 OS. 자기 리눅스 커널이 있음'],
+  ['daemon', 'Docker Engine', 'Ubuntu 위에서 도는 프로그램'], ['container', '컨테이너들', 'Ubuntu의 커널을 함께 쓰는 프로세스'],
+]);
+const col = (k: string, x: number, layers: [SNode['kind'], string, string?][]) => stack(k, x + 10, 260, 50, 352, layers);
+const three = [
+  ...col('p', 20, [['host', '하드웨어'], ['kernel', '운영체제', '커널 하나'], ['app', '라이브러리와 앱', '모두 함께 씀']]),
+  ...col('v', 310, [['host', '하드웨어'], ['firewall', '하이퍼바이저', 'Type 2면 아래에 호스트 OS도 있음'], ['kernel', '게스트 OS', '가상머신마다 커널이 따로'], ['app', '라이브러리와 앱', '가상머신마다']]),
+  ...col('c', 600, [['host', '하드웨어'], ['kernel', '운영체제', '커널 하나를 함께 씀'], ['daemon', 'Docker Engine', '만들고 관리함'], ['container', '컨테이너마다', '라이브러리와 앱']]),
+];
+const zones: SNode[] = ([['zp', '물리 서버', 20], ['zv', '가상머신', 310], ['zc', '컨테이너', 600]] as const).map(([id, label, x]) => ({ id, kind: 'zone', x, y: 8, w: 280, h: 354, label, hidden: true }));
+const ids = (k: string, n: number) => Array.from({ length: n }, (_, i) => k + i);
+export const courseLayers: Scene = {
+  id: 'scene-course-layers', title: { ko: '층으로 견주기', en: 'Layer by layer' }, w: 900, h: 372,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'seat', label: { ko: '① 내 자리', en: '1. Your seat' } }, { v: 'three', label: { ko: '② 셋을 나란히', en: '2. Side by side' } }] }],
+  nodes: [...seat, ...zones, ...three], edges: [],
+  steps: [
+    { when: { view: 'seat' }, caption: { ko: '맨 아래는 내 컴퓨터입니다. Windows가 하드웨어를 관리합니다.', en: 'At the bottom: your computer and Windows.' }, show: ['a0'], on: ['a0'] },
+    { when: { view: 'seat' }, caption: { ko: 'VMware는 Windows 위에 설치한 프로그램이고, 가상의 컴퓨터를 만들어 줍니다. 운영체제 위에서 도는 하이퍼바이저라서 Type 2입니다.', en: 'VMware makes virtual computers. It runs on an operating system: type 2.' }, show: ['a1'], on: ['a1'] },
+    { when: { view: 'seat' }, caption: { ko: '그 가상의 컴퓨터에 Ubuntu를 설치했습니다. 여기서부터 커널이 리눅스입니다. 컨테이너가 쓰는 것도 이 커널입니다.', en: 'Ubuntu is installed in it. From here on the kernel is Linux.' }, show: ['a2'], on: ['a2'] },
+    { when: { view: 'seat' }, caption: { ko: 'Docker Engine은 Ubuntu 위에서 도는 프로그램입니다. 새 운영체제도, 새 하이퍼바이저도 아닙니다.', en: 'Docker Engine is a program on Ubuntu, not another operating system.' }, show: ['a3'], on: ['a3'] },
+    { when: { view: 'seat' }, caption: { ko: '컨테이너는 Docker Engine이 켠 프로세스입니다. 커널은 Ubuntu의 것을 함께 씁니다.', en: 'Containers are processes. They share the kernel of Ubuntu.' }, show: ['a4'], on: ['a4', 'a2'] },
+    { when: { view: 'three' }, caption: { ko: '물리 서버(Bare Metal): 운영체제 하나 위에서 모든 앱이 라이브러리와 자원을 함께 씁니다.', en: 'Bare metal: one operating system for every application.' }, show: ['zp', ...ids('p', 3)], on: ids('p', 3) },
+    { when: { view: 'three' }, caption: { ko: '가상머신: 하이퍼바이저가 하드웨어를 나누고, 가상머신마다 운영체제와 커널이 따로 있습니다.', en: 'Virtual machines: each has an operating system and a kernel of its own.' }, show: ['zv', ...ids('v', 4)], on: ids('v', 4) },
+    { when: { view: 'three' }, caption: { ko: '컨테이너: 커널은 하나이고, 컨테이너마다 라이브러리와 앱만 따로입니다.', en: 'Containers: one kernel, and libraries and applications of their own.' }, show: ['zc', ...ids('c', 4)], on: ids('c', 4) },
+    { when: { view: 'three' }, caption: { ko: '커널만 견주면 이렇습니다. 가상머신은 저마다 하나씩, 컨테이너는 모두 함께 하나. 격리는 가상머신이 더 강하고, 컨테이너는 부팅이 없어 가볍습니다.', en: 'Compare the kernels: one for each virtual machine, one for all containers.' }, on: ['p1', 'v2', 'c1'] },
+  ],
+};

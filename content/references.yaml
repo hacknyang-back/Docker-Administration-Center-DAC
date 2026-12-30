@@ -705,3 +705,43 @@
   url: https://docs.docker.com/engine/containers/runmetrics/
   checkedAt: 2026-12-30
   status: stable
+- id: docker-what-container
+  title: { ko: "컨테이너란 무엇인가 (VM과 견주기)", en: "What is a container?" }
+  url: https://docs.docker.com/learn/content/what-is-a-container/
+  checkedAt: 2026-12-30
+  status: stable
+- id: redhat-hypervisor
+  title: { ko: "하이퍼바이저란: Type 1과 Type 2 (Red Hat)", en: "What is a hypervisor? (Red Hat)" }
+  url: https://www.redhat.com/en/topics/virtualization/what-is-a-hypervisor
+  checkedAt: 2026-12-30
+  status: stable
+- id: kvm-home
+  title: { ko: "KVM: 리눅스 커널의 가상화", en: "KVM" }
+  url: https://linux-kvm.org/page/Main_Page
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-chroot
+  title: { ko: "chroot(2): 보안을 위한 것이 아님", en: "chroot(2)" }
+  url: https://man7.org/linux/man-pages/man2/chroot.2.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: freebsd-jails
+  title: { ko: "FreeBSD 핸드북: Jails", en: "FreeBSD Handbook: Jails" }
+  url: https://docs.freebsd.org/en/books/handbook/jails/
+  checkedAt: 2026-12-30
+  status: stable
+- id: lxc-intro
+  title: { ko: "LXC 소개", en: "LXC introduction" }
+  url: https://linuxcontainers.org/lxc/introduction/
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-overview
+  title: { ko: "OCI: 세 가지 규격", en: "About the Open Container Initiative" }
+  url: https://opencontainers.org/about/overview/
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-overview
+  title: { ko: "Kubernetes 개요", en: "Kubernetes overview" }
+  url: https://kubernetes.io/docs/concepts/overview/
+  checkedAt: 2026-12-30
+  status: stable

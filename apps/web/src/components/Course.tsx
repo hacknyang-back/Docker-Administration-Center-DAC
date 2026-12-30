@@ -12,7 +12,8 @@ import { ScenePlayer } from './ScenePlayer';
 interface Outline { parts: { no: number; title: string; desc: string }[]; units: { no: string; part: number; title: string; desc: string; modules: string[]; easy: string[]; ready: boolean }[] }
 interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; does?: string[]; out: string; exit: number; varies?: string[] }
 interface Shown { id: string; title?: string; table?: string[]; fold?: boolean; whole?: boolean } // fold: the output is folded; whole: the command too
-interface Block { title?: string; text?: string; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
+interface Facts { head: string[]; rows: string[][] }
+interface Block { title?: string; text?: string; facts?: Facts; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
 interface Unit {
   goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; means: string; ok: string; stuck: string; say: string }[] };
   screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning: { parts: [string, string][] }; does: Record<string, string | string[]>;
@@ -40,8 +41,9 @@ export function CourseIndex() {
 
 /** A command, what it printed when it was measured, and what of that may be different next time. */
 function Run({ r, x, small }: { r: Saved; x?: Partial<Shown>; small?: boolean }) {
+  const cells = (l: string) => l.trim().split(l.includes(' | ') ? /\s*\|\s*/ : /\s+/), last = (v: string) => (v === '같음' ? <b className="same">= 같음</b> : v === '다름' ? <b>≠ 다름</b> : v);
   const out = x?.table ? <div className="table-wrap"><table className="t"><thead><tr>{x.table.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-    {r.out.split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c.length === x.table!.length).map((c, i) => <tr key={i}>{c.map((v, j) => <td key={j} className={j && j < c.length - 1 ? 'mono small' : ''}>{j === c.length - 1 ? <b className={v === '같음' ? 'same' : ''}>{v === '같음' ? '= 같음' : '≠ ' + v}</b> : v}</td>)}</tr>)}</tbody></table></div>
+    {r.out.split('\n').map(cells).filter((c) => c.length === x.table!.length).map((c, i) => <tr key={i}>{c.map((v, j) => <td key={j} className={j ? 'mono small' : ''}>{last(v)}</td>)}</tr>)}</tbody></table></div>
     : <pre tabIndex={0}>{r.out}</pre>;
   return (
     <div className={'run' + (small ? ' small-run' : '') + (r.exit ? ' failed' : '')}>
@@ -59,10 +61,18 @@ function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: nu
 }
 /** What each part of the commands above does: for whoever sees them for the first time. */
 const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
+const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts"><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
 const Say = ({ children }: { children: string }) => <div className="say"><b>이 결과가 말해 주는 것</b><Markdown text={children} /></div>;
 const Body = ({ b, res }: { b: Block; res: Results }) => b.side
   ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</div></div></>
-  : <>{b.text && <Markdown text={b.text} />}<Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</>;
+  : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</>;
+
+/** A card for each block; two `half` ones that follow each other share a row. */
+function Cards({ blocks, res }: { blocks: Block[]; res: Results }) {
+  const card = (b: Block) => <Card key={b.title} title={b.title}><Body b={b} res={res} /></Card>, out: ReactNode[] = [];
+  for (let i = 0; i < blocks.length; i++) out.push(blocks[i].half && blocks[i + 1]?.half ? <div key={blocks[i].title} className="halves">{card(blocks[i])}{card(blocks[++i])}</div> : card(blocks[i]));
+  return <>{out}</>;
+}
 
 function Steps({ s, res }: { s: NonNullable<Unit['steps']>; res: Results }) {
   return (
@@ -115,10 +125,9 @@ export function CourseUnit({ no }: { no: string }) {
       <div className="measured"><TerminalSquare aria-hidden="true" /><span><b>미리 돌린 결과</b> {r.date}, {r.env.os.replace(' LTS', '')}, Docker Engine {r.env.engine}, Compose {r.env.compose.split('+')[0]}, 커널 {r.env.kernel.replace('-generic', '')}, cgroup {r.env.cgroup}. 지금 이 컴퓨터의 값이 아닙니다.</span></div>
       <Card title="무엇이고 왜 필요한가"><Markdown text={u.what} /></Card>
       <ScenePlayer scene={SCENES[u.scene]} big />
-      {u.sections.map((b, k) => <Card key={k} title={b.title}><Body b={b} res={res} /></Card>)}
+      <Cards blocks={u.sections} res={res} />
       {u.steps && <Steps s={u.steps} res={res} />}
-      {u.after?.filter((b) => !b.half).map((b) => <Card key={b.title} title={b.title}><Body b={b} res={res} /></Card>)}
-      {u.after?.some((b) => b.half) && <div className="halves">{u.after.filter((b) => b.half).map((b) => <Card key={b.title} title={b.title}><Body b={b} res={res} /></Card>)}</div>}
+      {u.after && <Cards blocks={u.after} res={res} />}
       <div className="halves tools">
       <Card title="DAC에서 보기" icon={<MonitorCheck size={16} />}><ul className="screens">{u.screens.map((s) => <li key={s.to}><a className="btn sm" href={'#/' + s.to}>{s.label}<ArrowRight /></a><Markdown text={s.see} /></li>)}</ul></Card>
       <Card className="mistake" title={`자주 하는 실수: ${u.mistake.title}`} icon={<AlertTriangle size={16} />}><Body b={u.mistake} res={res} /></Card>

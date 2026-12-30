@@ -15,7 +15,7 @@ refs:
 - engine-overview
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-30'
 ---
 ## 왜 필요한가요?
 
@@ -23,8 +23,8 @@ verified:
 
 ## 핵심 원리
 
-- VM: 하이퍼바이저 위에 게스트 OS 전체(커널 포함)를 부팅 → 수 GB, 수십 초
-- 컨테이너: 호스트 커널 위에서 namespaces로 격리, cgroups로 자원 제한 → 수 MB, 1초 미만
+- VM: 하이퍼바이저 위에 게스트 OS 전체(커널 포함)를 부팅. 그만큼 메모리와 디스크를 쓰고 켜지는 데 시간이 걸림
+- 컨테이너: 호스트 커널 위에서 namespaces로 격리, cgroups로 자원 제한. 부팅이 없어 프로세스 하나를 켜듯 시작
 - 그래서 리눅스 컨테이너는 리눅스 커널이 필요합니다 (Mac/Windows의 Docker Desktop은 내부에 리눅스 VM을 둡니다)
 - 격리 강도는 VM이 더 강합니다. 컨테이너는 커널 취약점을 공유합니다.
 
@@ -32,10 +32,10 @@ verified:
 
 ```bash
 uname -r                      # 호스트 커널
-docker run --rm alpine uname -r   # 컨테이너 안에서도 같은 커널!
+docker run --rm busybox uname -r  # 컨테이너 안에서도 같은 커널!
 ```
 
 ## 흔한 실수와 오해
 
 - 컨테이너마다 다른 커널 버전을 쓸 수 있다고 생각하기
-- alpine 이미지 = alpine 커널이라고 생각하기 (사용자 공간만 alpine)
+- debian 이미지 = debian 커널이라고 생각하기 (파일과 프로그램만 debian)
