@@ -1,0 +1,104 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'nginx:alpine']
+examples:
+- id: parts
+  kind: ok
+  cmd: docker version --format '{{range .Server.Components}}{{.Name}} | {{.Version}}{{println}}{{end}}'
+  expect: ['^Engine +\| 29\.', '^containerd +\| \S+', '^runc +\| \S+', '^docker-init +\| \S+']
+  varies: [{ what: 버전, re: '(?<=\| )\S+' }]
+- id: run
+  kind: ok
+  cmd: |
+    S=$(date +%s)
+    docker run -d --name dacedu-web nginx:alpine
+    docker events --since $S --until $(($(date +%s) + 1)) --format '{{.Type}} {{.Action}}'
+  expect: ['^container create\nnetwork connect\ncontainer start$']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+- id: tree
+  kind: ok
+  cmd: |
+    P=$(docker inspect -f '{{.State.Pid}}' dacedu-web)
+    SHIM=$(ps -o ppid= -p $P | tr -d ' ')
+    ps -o pid,ppid,comm -p 1 -p $SHIM -p $P
+    echo "지금 도는 runc: $(ps -eo comm= | grep -cx runc)개"
+  save: { shim: '^ *(\d+) +1 containerd-shim$', parent: '^ *\d+ +(\d+) nginx$' }
+  equal: [[shim, parent]]
+  expect: ['^ +1 +0 systemd$', '^지금 도는 runc: 0개$']
+  varies: [{ what: PID, re: '\d{3,}' }]
+- id: sock
+  kind: ok
+  cmd: |
+    ls -l /var/run/docker.sock
+    curl -s --unix-socket /var/run/docker.sock http://localhost/version | grep -o '"ApiVersion":"[^"]*"' | head -1
+  expect: ['^srw-rw---- 1 root docker ', '"ApiVersion":"1\.\d+"']
+  varies: [{ what: 날짜와 API 버전, re: '(?<=docker ).*(?= /var)|(?<=:")[\d.]+' }]
+- id: api
+  kind: ok
+  cmd: docker version --format 'CLI {{.Client.APIVersion}}, Engine {{.Server.MinAPIVersion}}~{{.Server.APIVersion}}'
+  expect: ['^CLI 1\.\d+, Engine 1\.\d+~1\.\d+$']
+  varies: [{ what: API 버전, re: '1\.\d+' }]
+- id: old
+  kind: fail
+  cmd: DOCKER_API_VERSION=1.24 docker ps
+  exit: 1
+  expect: ['client version 1\.24 is too old\. Minimum supported API version is 1\.\d+']
+  varies: [{ what: 가장 낮은 버전, re: '(?<=version is )[\d.]+' }]
+- id: e-image
+  kind: fail
+  cmd: docker run --rm --pull never dacedu-none
+  exit: 125
+  expect: ['Error response from daemon: No such image: dacedu-none:latest']
+- id: e-runc
+  kind: fail
+  cmd: docker run --rm busybox nosuch
+  exit: 127
+  expect: ['OCI runtime create failed: runc create failed:.*"nosuch": executable file not found']
+- id: host
+  kind: fail
+  cmd: |
+    export DOCKER_HOST=unix:///tmp/none.sock
+    docker ps
+  exit: 1
+  expect: ['^failed to connect to the docker API at unix:///tmp/none\.sock']
+- id: host-fix
+  kind: ok
+  cmd: |
+    docker context ls --format '{{.Name}} | {{.DockerEndpoint}}'
+    docker ps --filter name=dacedu-web --format '{{.Names}}'
+  expect: ['^default \| unix:///var/run/docker\.sock$', '^dacedu-web$']
+- id: live
+  kind: answer
+  cmd: docker info --format '{{.LiveRestoreEnabled}}'
+  expect: ['^false$']
+- id: info
+  kind: ok
+  cmd: |
+    docker info --format '
+    저장 방식 | {{.Driver}}
+    런타임 | {{.DefaultRuntime}}
+    cgroup | v{{.CgroupVersion}}, {{.CgroupDriver}}
+    데이터 폴더 | {{.DockerRootDir}}'
+  expect: ['^저장 방식 \| \w+', '^런타임 \| runc$', '^cgroup \| v2, systemd$', '^데이터 폴더 \| /var/lib/docker$']
+- id: m-cli
+  kind: module
+  cmd: |
+    docker ps --filter name=dacedu-web --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+    docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dacedu-web
+    docker inspect -f '{{.NetworkSettings.IPAddress}}' dacedu-web 2>&1 | grep -o 'no entry for key "IPAddress"'
+  expect: ['^dacedu-web +Up', '^\d+\.\d+\.\d+\.\d+$', '^no entry for key "IPAddress"$']
+  varies: [{ what: 시간과 IP, re: 'Up [^\t]*?  |^\d+\.\d+\.\d+\.\d+$' }]
+  verifies: [docker-cli]
+- id: m-api
+  kind: module
+  cmd: |
+    docker version > /dev/null && echo version ok
+    curl -s --unix-socket /var/run/docker.sock http://localhost/version | grep -c ApiVersion
+    docker version --format "{{.Server.APIVersion}}"
+    docker context ls > /dev/null && echo context ok
+  expect: ['^version ok$', '^1$', '^1\.\d+$', '^context ok$']
+  varies: [{ what: API 버전, re: '^1\.\d+$' }]
+  verifies: [docker-architecture, engine-api, context]
+- id: clean
+  kind: ok
+  cmd: docker rm -f dacedu-web
+  expect: ['^dacedu-web$']

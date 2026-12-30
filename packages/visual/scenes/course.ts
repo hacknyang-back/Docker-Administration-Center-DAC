@@ -115,3 +115,33 @@ export const courseLayers: Scene = {
     { when: { view: 'three' }, caption: { ko: '커널만 견주면 이렇습니다. 가상머신은 저마다 하나씩, 컨테이너는 모두 함께 하나. 격리는 가상머신이 더 강하고, 컨테이너는 부팅이 없어 가볍습니다.', en: 'Compare the kernels: one for each virtual machine, one for all containers.' }, on: ['p1', 'v2', 'c1'] },
   ],
 };
+
+export const courseEngine: Scene = {
+  id: 'scene-course-engine', title: { ko: 'docker run 한 줄이 프로세스가 되기까지', en: 'From docker run to a process' }, w: 900, h: 330,
+  nodes: [
+    { id: 'z', kind: 'zone', x: 190, y: 8, w: 700, h: 314, label: 'Docker 호스트 (Ubuntu)' },
+    { id: 'cli', kind: 'cli', x: 14, y: 50, w: 150, h: 56, label: 'docker CLI', sub: 'docker run nginx' },
+    { id: 'sock', kind: 'socket', x: 206, y: 50, w: 150, h: 56, label: 'Engine API', sub: '/var/run/docker.sock' },
+    { id: 'd', kind: 'daemon', x: 392, y: 50, w: 170, h: 56, label: 'dockerd', sub: '이미지, 네트워크, 볼륨' },
+    { id: 'c', kind: 'containerd', x: 600, y: 50, w: 270, h: 56, label: 'containerd', sub: '이미지 저장, 컨테이너의 생애' },
+    { id: 'img', kind: 'image', x: 206, y: 150, w: 150, h: 56, label: '이미지', sub: '없으면 레지스트리에서', hidden: true },
+    { id: 'net', kind: 'network', x: 392, y: 150, w: 170, h: 56, label: '네트워크', sub: 'veth, IP', hidden: true },
+    { id: 'shim', kind: 'shim', x: 600, y: 150, w: 150, h: 56, label: 'containerd-shim', sub: '컨테이너마다 하나', hidden: true },
+    { id: 'runc', kind: 'runc', x: 770, y: 150, w: 100, h: 56, label: 'runc', sub: '만들고 끝남', hidden: true },
+    { id: 'p', kind: 'container', x: 600, y: 256, w: 270, h: 52, label: 'nginx 프로세스', sub: '안에서는 PID 1', hidden: true },
+  ],
+  edges: [
+    { id: 'e1', from: 'cli', to: 'sock' }, { id: 'e2', from: 'sock', to: 'd' }, { id: 'e3', from: 'd', to: 'c' }, { id: 'e4', from: 'd', to: 'img' }, { id: 'e5', from: 'd', to: 'net' },
+    { id: 'e6', from: 'c', to: 'shim' }, { id: 'e7', from: 'shim', to: 'runc' }, { id: 'e8', from: 'runc', to: 'p' }, { id: 'e9', from: 'shim', to: 'p' },
+  ],
+  steps: [
+    { caption: { ko: 'CLI는 명령을 HTTP 요청으로 바꿔 소켓 파일로 보냅니다. 컨테이너를 만드는 것은 CLI가 아닙니다.', en: 'The CLI turns the command into an HTTP request on the socket.' }, on: ['cli', 'sock'], flow: ['e1'] },
+    { caption: { ko: 'dockerd(데몬)가 요청을 받습니다. DAC도 같은 소켓으로 같은 API를 부릅니다.', en: 'dockerd answers the API. DAC calls the same one.' }, on: ['sock', 'd'], flow: ['e2'] },
+    { caption: { ko: '첫째, 이미지를 찾습니다. 이 컴퓨터에 없으면 레지스트리에서 받습니다.', en: 'First the image: pulled when it is not here.' }, show: ['img'], on: ['d', 'img'], flow: ['e4'] },
+    { caption: { ko: '둘째, 컨테이너를 만듭니다(create). 쓰기 레이어와 설정이 생겼고 프로세스는 아직 없습니다.', en: 'Second, the container is created. There is no process yet.' }, on: ['d', 'c'], flow: ['e3'] },
+    { caption: { ko: '셋째, 네트워크에 붙입니다. veth를 만들고 IP를 줍니다.', en: 'Third, it is connected to a network.' }, show: ['net'], on: ['d', 'net'], flow: ['e5'] },
+    { caption: { ko: '넷째, 켭니다(start). containerd가 shim을 띄우고, shim이 runc를 부릅니다.', en: 'Fourth, start: containerd starts a shim, and the shim calls runc.' }, show: ['shim', 'runc'], on: ['c', 'shim', 'runc'], flow: ['e6', 'e7'] },
+    { caption: { ko: 'runc는 커널에 Namespace와 Cgroups를 만들게 하고 nginx를 켭니다.', en: 'runc sets up namespaces and cgroups, and starts nginx.' }, show: ['p'], on: ['runc', 'p'], flow: ['e8'] },
+    { caption: { ko: 'runc는 끝났습니다. shim이 남아 nginx의 부모가 되고, 출력과 종료 코드를 맡습니다. 부모가 dockerd가 아니라는 것이 중요합니다.', en: 'runc is gone. The shim stays as the parent, not dockerd.' }, hide: ['runc'], on: ['shim', 'p'], flow: ['e9'] },
+  ],
+};

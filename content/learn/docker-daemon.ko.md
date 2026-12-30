@@ -26,7 +26,7 @@ verified:
 
 - systemd 단위: docker.service, docker.socket (소켓 활성화)
 - 설정 파일: /etc/docker/daemon.json
-- 데이터: /var/lib/docker (이미지는 containerd: /var/lib/containerd)
+- 데이터: /var/lib/docker. 이미지는 저장 방식에 따라 여기나 /var/lib/containerd에 있음 (`docker info`의 Storage Driver와 driver-type으로 확인)
 - 로그: journalctl -u docker
 
 ## 직접 해 보기

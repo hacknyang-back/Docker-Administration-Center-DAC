@@ -11,6 +11,9 @@ related:
 - multi-platform
 - containerd-store
 refs:
+- oci-image-spec
+- oci-runtime-spec
+- oci-distribution-spec
 - containerd-store
 verified:
   docs: '2026-12-05'
@@ -25,7 +28,7 @@ Docker가 만든 이미지를 Kubernetes(containerd)나 Podman도 그대로 씁�
 - Image Spec: 매니페스트, 설정(JSON), 레이어(tar) 구조
 - Runtime Spec: runc 같은 런타임이 config.json으로 컨테이너를 만드는 방법
 - Distribution Spec: 레지스트리 API (/v2/…)
-- Engine 29의 containerd image store는 OCI 형식을 그대로 저장합니다.
+- Engine 29를 새로 설치하면 기본인 containerd image store는 받은 매니페스트와 레이어를 그 형식대로 저장합니다.
 
 ## 직접 해 보기
 

@@ -65,7 +65,9 @@ describe.each(ready)('unit %s', (no) => {
   });
   it('commands stay on this computer and on names of their own', () => {
     for (const e of ex.examples) {
-      expect(e.cmd, e.id).not.toMatch(/\bsudo\b|\bprune\b|systemctl|daemon\.json|--privileged|docker\.sock/);
+      expect(e.cmd, e.id).not.toMatch(/\bsudo\b|\bprune\b|systemctl|daemon\.json|--privileged/);
+      // reading the socket is fine; handing it to a container is not
+      expect(e.cmd, e.id).not.toMatch(/(-v|--volume|--mount|source=|src=)\S*[ =]?\S*docker\.sock/);
       for (const m of e.cmd.matchAll(/--name[= ](\S+)/g)) expect(m[1], e.id).toMatch(/^dacedu-/);
       for (const m of e.cmd.matchAll(/(?:^|\s)(?:-p|--publish)[= ](\S*:\S+)/g)) expect(m[1], e.id).toMatch(/^127\.0\.0\.1:/);
     }
@@ -92,6 +94,8 @@ describe.each(ready)('unit %s', (no) => {
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
+    for (const s of u.unit.screens) { expect(Object.keys(s).sort(), s.to).toEqual(['label', 'see', 'to']); expect(s.see, s.to).toMatch(/\.$/); }
+    expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
     for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
 });
@@ -105,6 +109,10 @@ it('a module says "실측" with a date only when an example checked it', () => {
 
 it('a block of commands is taken apart into its commands', () => {
   expect(commands('a\nb')).toEqual([['a'], ['b']]);
+  expect(commands("docker info --format '\na | b\nc'\nls")).toEqual([["docker info --format '", 'a | b', "c'"], ['ls']]);
+  expect(commands('echo "it\'s"\nls')).toEqual([['echo "it\'s"'], ['ls']]);
+  expect(commands('sh -c "\n  a\n"\nls')).toEqual([['sh -c "', '  a', '"'], ['ls']]);
+  expect(commands('docker run \\\nx\nls')).toEqual([['docker run \\', 'x'], ['ls']]);
   expect(commands('for x in 1; do\n  echo $x\ndone\nls')).toEqual([['for x in 1; do', '  echo $x', 'done'], ['ls']]);
   expect(commands("cat > f <<'EOF'\nFROM busybox\nRUN x\nEOF\nls")).toEqual([["cat > f <<'EOF'", 'FROM busybox', 'RUN x', 'EOF'], ['ls']]);
 });

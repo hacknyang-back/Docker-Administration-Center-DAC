@@ -745,3 +745,43 @@
   url: https://kubernetes.io/docs/concepts/overview/
   checkedAt: 2026-12-30
   status: stable
+- id: oci-runtime-spec
+  title: { ko: "OCI Runtime Spec", en: "OCI Runtime Specification" }
+  url: https://github.com/opencontainers/runtime-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-image-spec
+  title: { ko: "OCI Image Spec", en: "OCI Image Format Specification" }
+  url: https://github.com/opencontainers/image-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-distribution-spec
+  title: { ko: "OCI Distribution Spec", en: "OCI Distribution Specification" }
+  url: https://github.com/opencontainers/distribution-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: runc-readme
+  title: { ko: "runc", en: "runc" }
+  url: https://github.com/opencontainers/runc
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-cri
+  title: { ko: "Kubernetes: 컨테이너 런타임 인터페이스(CRI)", en: "Container Runtime Interface (CRI)" }
+  url: https://kubernetes.io/docs/concepts/containers/cri/
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-dockershim
+  title: { ko: "Kubernetes: Dockershim 제거 FAQ", en: "Dockershim removal FAQ" }
+  url: https://kubernetes.io/blog/2022/02/17/dockershim-faq/
+  checkedAt: 2026-12-30
+  status: stable
+- id: live-restore
+  title: { ko: "Live restore: 데몬을 멈춰도 컨테이너를 켜 두기", en: "Live restore" }
+  url: https://docs.docker.com/engine/daemon/live-restore/
+  checkedAt: 2026-12-30
+  status: stable
+- id: containerd-docs
+  title: { ko: "containerd 시작하기", en: "Getting started with containerd" }
+  url: https://containerd.io/docs/2.4/getting-started/
+  checkedAt: 2026-12-30
+  status: stable
