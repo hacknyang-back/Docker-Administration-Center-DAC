@@ -365,7 +365,7 @@ export const courseWatch: Scene = {
   nodes: [
     ...wells.map(([id, label, sub, kind], i): SNode => ({ id, kind, x: 14 + i * 178, y: 60, w: 160, h: 60, label, sub, hidden: true })),
     ...wells.map(([id, , , , cmd], i): SNode => ({ id: id + 'c', kind: 'cli', x: 14 + i * 178, y: 180, w: 160, h: 48, label: cmd, hidden: true })),
-    { id: 'box', kind: 'zone', x: 30, y: 10, w: 470, h: 230, label: '컨테이너 (메모리 제한 32MB)', hidden: true }, { id: 'p1', kind: 'app', x: 60, y: 60, w: 180, h: 60, label: 'sh (PID 1)', hidden: true }, { id: 'ch', kind: 'app', x: 290, y: 60, w: 180, h: 60, label: 'tail (자식)', sub: '64MB를 담으려 함', hidden: true }, { id: 'chx', kind: 'zone', x: 290, y: 60, w: 180, h: 60, label: 'SIGKILL로 끝남', hidden: true },
+    { id: 'box', kind: 'zone', x: 30, y: 10, w: 470, h: 230, label: '컨테이너 (메모리 제한 32MB)', hidden: true }, { id: 'p1', kind: 'app', x: 60, y: 60, w: 180, h: 60, label: 'sh (PID 1)', hidden: true }, { id: 'ch', kind: 'app', x: 290, y: 60, w: 180, h: 60, label: 'tail (자식)', sub: '계속 담으려 함', hidden: true }, { id: 'chx', kind: 'zone', x: 290, y: 60, w: 180, h: 60, label: 'SIGKILL로 끝남', hidden: true },
     { id: 'ker', kind: 'kernel', x: 610, y: 60, w: 200, h: 60, label: '커널', sub: 'OOM Killer', hidden: true }, { id: 'r1', kind: 'note', x: 60, y: 150, w: 420, h: 34, label: 'sh가 자식의 코드를 그대로 돌려주면: 137', hidden: true }, { id: 'r2', kind: 'note', x: 60, y: 190, w: 420, h: 34, label: 'sh가 exit 0으로 끝나면: 0', hidden: true }, { id: 'r3', kind: 'note', x: 610, y: 150, w: 270, h: 34, label: '둘 다 원인은 메모리 부족', hidden: true },
   ],
   edges: [...wells.map(([id]) => ({ id: 'e' + id, from: id, to: id + 'c' })), { id: 'fork', from: 'p1', to: 'ch' }, { id: 'kill', from: 'ker', to: 'chx' }],

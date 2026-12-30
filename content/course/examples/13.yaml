@@ -36,8 +36,8 @@ examples:
 - id: oom
   kind: ok
   cmd: |
-    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail' > /dev/null 2>&1
-    docker run --name dacedu-oom0 --memory 32m --memory-swap 32m busybox sh -c 'head -c 64m /dev/zero | tail; exit 0' > /dev/null 2>&1
+    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1
+    docker run --name dacedu-oom0 --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero; exit 0' > /dev/null 2>&1
     docker run -d --name dacedu-kill busybox sleep 60 > /dev/null; docker kill dacedu-kill > /dev/null
     docker inspect -f '{{.Name}} | {{.State.Status}} | {{.State.ExitCode}} | {{.State.OOMKilled}}' dacedu-oom dacedu-oom0 dacedu-kill
   expect: ['^/dacedu-oom \| exited \| 137 \| (true|false)$', '^/dacedu-oom0 \| exited \| 0 \| (true|false)$', '^/dacedu-kill \| exited \| 137 \| false$']

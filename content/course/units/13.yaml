@@ -32,10 +32,10 @@ sections:
   runs:
   - { id: oom, table: [컨테이너, 상태, 종료 코드, OOMKilled] }
   parts:
-  - [head -c 64m /dev/zero | tail, '64MB를 `tail`이 통째로 메모리에 담게 합니다.']
+  - [tail /dev/zero, '끝이 없는 파일의 마지막 줄을 찾게 합니다. `tail`이 읽은 것을 메모리에 계속 담습니다.']
   - [--memory-swap 32m, '메모리와 스왑을 합친 한도입니다. `--memory`와 같으면 스왑을 못 씁니다.']
   - [docker kill, 사람이 바로 끝냅니다. 견주려고 넣었습니다.]
-  say: '메모리가 모자랐는데 **0**일 수 있고, **137**인데 메모리와 상관없을 수 있습니다. 종료 코드 하나로 정하지 말고 OOMKilled, 제한값, 이벤트를 함께 봅니다. OOMKilled는 드물게 false로 남기도 합니다.'
+  say: '메모리가 모자랐는데 **0**일 수 있고, **137**인데 메모리와 상관없을 수 있습니다. 종료 코드 하나로 정하지 말고 OOMKilled, 제한값, 이벤트를 함께 봅니다. 커널이 PID 1까지 끝내면 137이고, OOMKilled가 가끔 false로 남기도 합니다.'
 - title: 같은 레이어는 한 번만 센다
   half: true
   runs:
