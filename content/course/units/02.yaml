@@ -1,0 +1,144 @@
+goal: 같은 프로세스를 컨테이너 안과 호스트에서 찾아 보이고, 무엇이 나뉘었고 무엇이 그대로인지 명령으로 말할 수 있습니다.
+what: |
+  컨테이너는 호스트의 리눅스 커널 위에서 도는 **프로세스**입니다. 커널의 **네임스페이스(Namespace)**는 그 프로세스에게 **무엇이 보이는가**를 나누고(격리, isolation), **컨트롤 그룹(Cgroups)**은 **얼마나 쓰는가**를 정합니다(자원 제한, resource limit).
+  둘을 구분해야 "왜 안 보이지?"와 "왜 느리거나 죽지?"를 서로 다른 곳에서 찾을 수 있습니다.
+scene: scene-course-isolation
+sections:
+- title: 같은 프로세스, 다른 번호
+  text: 컨테이너를 하나 켜고, 같은 `sleep`을 안과 밖에서 찾아봅니다.
+  cols: 3
+  runs:
+  - { id: run }
+  - { id: ps-inside, title: 컨테이너 안에서 }
+  - { id: ps-outside, title: 호스트에서 }
+  parts:
+  - [docker run, 이미지로 컨테이너를 만들고 켭니다.]
+  - [-d, '뒤에서 돌립니다(detached). 터미널을 돌려받고 컨테이너 ID가 나옵니다.']
+  - [--name dacedu-iso, 컨테이너의 이름을 정합니다.]
+  - [busybox sleep 3600, 'busybox 이미지에서 `sleep 3600`을 실행합니다. 이것이 컨테이너의 첫 프로세스입니다.']
+  - [docker exec, 이미 켜져 있는 컨테이너 안에서 명령을 하나 더 실행합니다.]
+  - [docker inspect -f, '컨테이너의 정보를 봅니다. `-f`(format)로 필요한 값만 꺼냅니다. `{{.State.Pid}}`는 호스트에서 본 PID입니다.']
+  - ['ps -o pid,user,args -p', '호스트의 프로세스 목록. `-o`는 보일 칸, `-p`는 볼 PID입니다.']
+  say: LAC에서 `ps`로 보던 그 프로세스입니다. 안에서는 **1번**, 호스트에서는 **다른 번호**입니다. 프로세스는 하나이고, PID Namespace가 번호를 따로 매겨 보여 줄 뿐입니다. 안의 `ps`에는 호스트의 다른 프로세스가 하나도 없습니다.
+- title: 무엇이 나뉘고, 무엇이 같은가
+  text: '`/proc/<PID>/ns/`에는 그 프로세스가 속한 Namespace의 번호가 있습니다. 번호가 같으면 같은 Namespace 안에 있는 것입니다. 호스트의 셸과 컨테이너의 1번 프로세스를 견줍니다.'
+  side: true
+  runs:
+  - { id: ns, table: [Namespace, 호스트, 컨테이너, 견주면] }
+  - { id: id, title: 컨테이너 안의 사용자 번호(UID) }
+  parts:
+  - [/proc/$$/ns/, '`$$`는 지금 이 셸의 PID입니다.']
+  - [readlink, 링크가 가리키는 값을 읽습니다. 여기서는 Namespace의 종류와 번호입니다.]
+  - [id -u, 지금 사용자의 번호(UID)를 봅니다. 0이 root입니다.]
+  say: |
+    여섯 가지는 다르고 **user만 같습니다**. 기본 설정의 Docker는 사용자 번호를 나누지 않습니다.
+    그래서 컨테이너의 root(UID 0)는 호스트에서도 UID 0입니다. 위의 호스트 `ps`에도 `root`로 나왔습니다. Docker가 root의 권한 일부를 미리 빼 두지만, 그래도 조심할 대상입니다. 16단원에서 줄이는 법을 배웁니다.
+- title: '얼마나 쓰는가: Cgroups'
+  text: 이번에는 메모리 64MB, CPU 0.5개, 프로세스 50개로 제한한 컨테이너를 켭니다. 제한은 커널의 cgroup 파일에 그대로 적힙니다.
+  cols: 3
+  runs:
+  - { id: limit, title: 제한을 건 컨테이너 }
+  - { id: cg-files-free, title: 제한이 없는 컨테이너 }
+  - { id: stats, title: docker stats로 보면 }
+  parts:
+  - [--memory 64m, '메모리 한도(memory limit). 커널의 `memory.max`에 적힙니다.']
+  - [--cpus 0.5, 'CPU 한도. 코어 반 개만큼의 시간입니다. `cpu.max`에 적힙니다.']
+  - [--pids-limit 50, '프로세스 수의 한도. `pids.max`에 적힙니다.']
+  - [sh -c, 컨테이너 안의 셸에게 따옴표 안의 줄을 시킵니다.]
+  - [docker stats --no-stream, '자원 사용량을 한 번만 봅니다. `--no-stream`이 없으면 계속 새로 고칩니다.']
+  - [--format, '보일 칸을 고릅니다. `table`을 쓰면 제목 줄이 나옵니다.']
+  say: '`67108864`는 64×1024×1024바이트이고, `50000 100000`은 100000마이크로초마다 50000만큼, 곧 CPU 0.5개입니다. `max`는 제한이 없다는 뜻입니다. 제한이 없는 쪽 `pids.max`의 숫자는 Docker가 아니라 호스트의 systemd가 정한 기본값입니다.'
+- title: 제한에 닿으면
+  side: true
+  runs:
+  - { id: fork }
+  say: 프로세스를 60개 만들려 했지만 커널이 50개에서 막았습니다. 보이는 것은 그대로인데 **쓸 수 있는 양**에서 막혔으니, Namespace가 아니라 Cgroups의 일입니다. 다만 **자원 격리는 보안 격리가 아닙니다**(아래 보충).
+screens:
+- { to: containers, label: 컨테이너, see: '`dacedu-iso`를 눌러 **프로세스** 탭을 봅니다. 호스트에서 본 PID가 나옵니다. **자원** 탭은 `docker stats`와 같은 자료를 읽습니다.' }
+- { to: engine/security, label: Engine의 보안 점검, see: '**userns-remap**이 "미사용"이면 위의 표처럼 user가 호스트와 같습니다.' }
+mistake:
+  title: 제한을 걸었으니 free에도 64MB로 보일 것이다
+  runs:
+  - { id: free }
+  parts:
+  - [free -m, 메모리를 MB 단위로 봅니다.]
+  - [head -2, 앞의 두 줄만 봅니다.]
+  say: |
+    `free`에는 **호스트 전체 메모리**가 보입니다. `/proc/meminfo`는 Namespace가 나누는 대상이 아니기 때문입니다. 진짜 제한은 `memory.max`에 있습니다.
+    `free`의 숫자를 믿고 메모리를 크게 잡은 프로그램은 제한을 넘겨 강제로 끝날 수 있습니다.
+try:
+- q: 두 번째 컨테이너를 `--network container:dacedu-iso`로 켜면, 두 컨테이너의 pid, net, mnt, uts 가운데 무엇이 같아질까요?
+  a: '**net만** 같아집니다. 두 컨테이너는 IP와 포트를 함께 쓰고 `127.0.0.1`로 서로 닿습니다. 프로세스와 파일은 여전히 따로입니다. Namespace는 종류마다 따로 고를 수 있습니다.'
+  runs:
+  - { id: share-net, table: [Namespace, dacedu-iso, dacedu-pair, 견주면] }
+  parts:
+  - ['--network container:dacedu-iso', 새 네트워크를 만들지 않고 그 컨테이너의 Network Namespace에 들어갑니다.]
+- interview: true
+  q: 컨테이너는 어떻게 격리되나요? 그리고 컨테이너의 root는 호스트의 root와 같은가요?
+  a: |
+    컨테이너는 호스트 커널 위의 프로세스입니다. Namespace가 PID, 네트워크, 파일시스템, 호스트 이름처럼 **보이는 것**을 나누고, Cgroups가 메모리, CPU, 프로세스 수처럼 **쓰는 양**을 제한합니다. 커널은 호스트와 함께 씁니다.
+    기본 설정에서는 user namespace를 나누지 않아서 컨테이너의 root는 호스트와 같은 **UID 0**입니다. Docker가 capability를 줄이고 seccomp와 AppArmor를 걸어 할 수 있는 일은 더 적지만, 되도록 일반 사용자로 실행합니다.
+extras:
+- title: 호스트 이름, 네트워크 장치, 마운트를 직접 견주기
+  text: 번호만이 아니라 실제로 보이는 것도 다릅니다. 같은 명령을 호스트와 컨테이너에서 돌립니다.
+  cols: 2
+  runs:
+  - { id: see-host, title: 호스트에서 }
+  - { id: see-inside, title: 컨테이너 안에서 }
+  parts:
+  - [ls /sys/class/net, 네트워크 장치(network interface)의 이름을 봅니다.]
+  - ["grep ' / ' /proc/mounts", '`/`에 무엇이 마운트되었는지 찾습니다.']
+  - ["cut -d' ' -f1-3", '빈칸으로 나눠(`-d`) 1~3번째 칸(`-f`)만 봅니다: 장치, 자리, 파일시스템의 종류.']
+  - [hostname, 호스트 이름을 봅니다.]
+  say: |
+    - **net**: 컨테이너에는 `lo`와 `eth0`뿐이고, 호스트의 장치가 보이지 않습니다.
+    - **mnt**: 호스트의 `/`는 디스크이고, 컨테이너의 `/`는 이미지의 레이어를 겹친 `overlay`입니다.
+    - **uts**: 이름을 정하지 않으면 컨테이너 ID의 앞 12자가 호스트 이름이 됩니다.
+- title: 자원 격리와 보안 격리는 다르다
+  text: |
+    - **자원 격리**(Cgroups): 한 컨테이너가 메모리나 CPU를 다 써서 다른 것까지 멈추게 하는 일을 막습니다. 다른 컨테이너의 자료를 읽지 못하게 하는 일은 하지 않습니다.
+    - **보안 격리**: 보이는 것을 나누는 Namespace에 더해, root의 권한을 줄이는 capability, 시스템 호출을 거르는 seccomp, 파일 접근을 막는 AppArmor가 함께 합니다.
+    - 어느 쪽이든 커널은 하나입니다. 커널에 약점이 있으면 모든 컨테이너가 영향을 받습니다. 가상머신은 커널이 따로입니다.
+- title: 메모리 압박과 OOM
+  text: |
+    한도에 가까워지면 커널이 파일 캐시처럼 되찾을 수 있는 메모리부터 거둬들입니다. 이것이 **메모리 압박**(memory pressure)이고, 이때 프로그램이 느려집니다. 그래도 모자라면 커널의 **OOM killer**(Out Of Memory)가 프로세스를 끝냅니다. 32MB만 준 컨테이너에서 끝없이 메모리를 쓰게 해 봅니다.
+  runs:
+  - { id: oom }
+  parts:
+  - [--memory-swap 32m, '메모리와 스왑을 더한 한도입니다. `--memory`와 같으면 스왑을 쓰지 못합니다.']
+  - [tail /dev/zero, 끝나지 않는 입력의 마지막 줄을 찾느라 메모리를 계속 씁니다.]
+  say: 컨테이너만 끝났고 호스트는 그대로입니다. 137은 SIGKILL로 끝났다는 뜻이고(128+9), 까닭이 메모리라는 것은 `OOMKilled=true`가 말해 줍니다. 137만 보고 OOM이라고 하지 않습니다.
+- title: 입출력(I/O) 제한
+  text: 디스크를 읽고 쓰는 속도도 Cgroups가 제한합니다. 한 컨테이너가 디스크를 다 차지해 다른 것이 느려지는 일을 막습니다. 쓰기를 1초에 1MB로 제한하고 cgroup 파일을 봅니다. 아무것도 쓰지 않습니다.
+  runs:
+  - { id: io }
+  parts:
+  - ['--device-write-bps /dev/sda:1mb', '그 디스크에 1초에 쓸 수 있는 양(bytes per second)입니다. 디스크의 이름은 `lsblk`로 봅니다.']
+  - [--rm, 끝나면 컨테이너를 지웁니다.]
+  say: '`wbps`(쓰기)만 1048576바이트로 묶였고, 읽기(`rbps`)와 횟수(`riops`, `wiops`)는 `max`, 곧 제한이 없습니다.'
+- title: cgroup v1과 v2
+  text: Ubuntu 22.04는 v2를 씁니다. v2는 파일 하나하나가 `/sys/fs/cgroup` 바로 아래에 있고, v1은 `memory`, `cpu`처럼 종류마다 폴더가 나뉘고 파일 이름도 다릅니다(`memory.limit_in_bytes`).
+  runs:
+  - { id: cgv }
+  parts:
+  - [docker info, Engine의 정보를 봅니다.]
+  - [stat -fc %T, 그 자리의 파일시스템 종류를 봅니다.]
+  say: v1인 호스트에서는 Docker가 cgroup namespace를 나누지 않는 것이 기본이라, 위의 표에서 cgroup도 "같음"으로 나옵니다.
+- title: '--pid=host: PID Namespace를 나누지 않으면'
+  text: 두 컨테이너에서 `ps`가 몇 줄을 내는지 셉니다. 첫 줄은 제목입니다.
+  runs:
+  - { id: pidhost }
+  parts:
+  - [--pid=host, PID Namespace를 새로 만들지 않고 호스트의 것을 씁니다.]
+  - [wc -l, 줄 수를 셉니다.]
+  say: '`--pid=host`를 주면 컨테이너 안에서 호스트의 모든 프로세스가 보입니다. 호스트를 살피는 도구에만 쓰고, 보통은 쓰지 않습니다.'
+- title: 여기서 다루지 않은 것
+  text: |
+    - **ipc**: 프로세스끼리 메모리를 함께 쓰는 통로를 나눕니다.
+    - **cgroup**: 안에서 보이는 cgroup 경로를 나눕니다. 양을 제한하는 Cgroups와 이름이 비슷하지만 다른 것입니다.
+    - **time**: 부팅 뒤 흐른 시간을 나눕니다.
+refs: [man-namespaces, man-pid-namespaces, man-user-namespaces, kernel-cgroup-v2, security-docker-daemon, resource-constraints, runmetrics, userns-remap, cli-container-run]
+cleanup: clean
+cleaning:
+  parts:
+  - [docker rm -f, '컨테이너를 지웁니다. `-f`(force)는 켜져 있으면 SIGKILL로 끝내고 지웁니다.']
