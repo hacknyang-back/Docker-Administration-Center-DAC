@@ -860,3 +860,18 @@
   url: https://docs.docker.com/build/metadata/attestations/slsa-provenance/
   checkedAt: 2026-12-31
   status: stable
+- id: trusted-content
+  title: { ko: "믿을 수 있는 이미지: Official, Verified Publisher", en: "Trusted content on Docker Hub" }
+  url: https://docs.docker.com/docker-hub/image-library/trusted-content/
+  checkedAt: 2026-12-31
+  status: stable
+- id: registry-deploy
+  title: { ko: "레지스트리 운영하기 (CNCF Distribution)", en: "Deploy a registry server" }
+  url: https://distribution.github.io/distribution/about/deploying/
+  checkedAt: 2026-12-31
+  status: stable
+- id: registry-insecure
+  title: { ko: "HTTPS가 없는 레지스트리", en: "Test an insecure registry" }
+  url: https://distribution.github.io/distribution/about/insecure/
+  checkedAt: 2026-12-31
+  status: stable

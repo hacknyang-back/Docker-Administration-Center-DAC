@@ -1,0 +1,99 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# The registry is a container of its own on 127.0.0.1. Nothing is sent to Docker Hub, and the login uses a DOCKER_CONFIG of its own.
+images: [busybox, 'registry:2', 'httpd:2.4-alpine']
+examples:
+- id: start
+  kind: ok
+  cmd: |
+    docker run -d --rm --name dacedu-reg -p 127.0.0.1:15000:5000 registry:2 > /dev/null
+    printf 'FROM busybox\nRUN echo 첫 판 > /page\nCMD ["cat", "/page"]\n' | docker build -q -t dacedu-page:1.0 - > /dev/null
+    docker tag dacedu-page:1.0 localhost:15000/dacedu-page:1.0
+    docker push localhost:15000/dacedu-page:1.0 | tail -1
+  expect: ['^1\.0: digest: sha256:[0-9a-f]{64} size: \d+$']
+  save: { pushed: 'digest: (sha256:\S+)' }
+  varies: [{ what: 다이제스트와 크기, re: '[0-9a-f]{64}|(?<=size: )\d+' }]
+  verifies: [registry]
+- id: ask
+  kind: ok
+  cmd: |
+    curl -s http://localhost:15000/v2/_catalog
+    curl -s http://localhost:15000/v2/dacedu-page/tags/list
+  expect: ['"dacedu-page"', '"tags":\["1\.0"\]']
+  verifies: [registry]
+- id: back
+  kind: ok
+  cmd: |
+    docker rmi dacedu-page:1.0 localhost:15000/dacedu-page:1.0 > /dev/null
+    docker run --rm localhost:15000/dacedu-page:1.0 2> /dev/null
+    docker image inspect -f '{{index .RepoDigests 0}}' localhost:15000/dacedu-page:1.0
+  expect: ['^첫 판$']
+  save: { pulled: '@(sha256:\S+)$' }
+  equal: [[pushed, pulled]]
+  varies: [{ what: 다이제스트, re: '[0-9a-f]{64}' }]
+  verifies: [tag-digest]
+- id: tags
+  kind: ok
+  cmd: |
+    for t in 1.1.0 1.1 latest; do
+      docker tag localhost:15000/dacedu-page:1.0 localhost:15000/dacedu-page:$t
+      docker push localhost:15000/dacedu-page:$t | grep -oE '^[^ ]+: digest: sha256:.{12}'
+    done
+    curl -s http://localhost:15000/v2/dacedu-page/tags/list
+  expect: ['^1\.1\.0: digest', '^1\.1: digest', '^latest: digest']
+  save: { t1: '^1\.1\.0: digest: (\S+)$', t2: '^latest: digest: (\S+)$' }
+  equal: [[t1, t2]]
+  varies: [{ what: 다이제스트, re: '(?<=sha256:)\w+' }, { what: 태그의 순서, re: '(?<="tags":)\[.*\]' }]
+- id: exists
+  kind: ok
+  cmd: |
+    printf 'FROM localhost:15000/dacedu-page:1.0\nCMD ["echo", "새 명령"]\n' | docker build -q -t localhost:15000/dacedu-page:1.2 - > /dev/null
+    docker push localhost:15000/dacedu-page:1.2 | grep -c 'already exists'
+  expect: ['^[1-9]$']
+  varies: [{ what: 레이어의 수, re: '^\d$' }]
+- id: move
+  kind: ok
+  cmd: |
+    OLD=$(docker image inspect -f '{{index .RepoDigests 0}}' localhost:15000/dacedu-page:1.0)
+    printf 'FROM busybox\nRUN echo 고친 판 > /page\nCMD ["cat", "/page"]\n' | docker build -q -t localhost:15000/dacedu-page:1.0 - > /dev/null
+    docker push -q localhost:15000/dacedu-page:1.0 > /dev/null
+    echo "태그 1.0 | $(docker run --rm --pull always localhost:15000/dacedu-page:1.0 2> /dev/null)"
+    echo "처음의 다이제스트 | $(docker run --rm --pull always $OLD 2> /dev/null)"
+  expect: ['^태그 1\.0 \| 고친 판$', '^처음의 다이제스트 \| 첫 판$']
+  verifies: [tag-digest]
+- id: noname
+  kind: answer
+  cmd: docker image inspect -f '{{index .RepoDigests 0}}' busybox nginx:alpine
+  expect: ['^busybox@sha256:', '^nginx@sha256:']
+  varies: [{ what: 다이제스트, re: '[0-9a-f]{64}' }]
+- id: auth
+  kind: ok
+  cmd: |
+    mkdir auth; docker run --rm httpd:2.4-alpine htpasswd -Bbn student not-a-real-one > auth/htpasswd
+    docker run -d --rm --name dacedu-private -p 127.0.0.1:15001:5000 -v "$PWD/auth:/auth:ro" \
+      -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=dacedu -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2 > /dev/null
+    docker tag localhost:15000/dacedu-page:1.0 localhost:15001/dacedu-page:1.0; sleep 1
+  expect: ['^$']
+- id: denied
+  kind: fail
+  cmd: |
+    export DOCKER_CONFIG=$PWD/config
+    docker push -q localhost:15001/dacedu-page:1.0
+  exit: 1
+  expect: ['no basic auth credentials|authorization failed|unauthorized']
+- id: login
+  kind: ok
+  cmd: |
+    export DOCKER_CONFIG=$PWD/config
+    echo not-a-real-one | docker login -u student --password-stdin localhost:15001 2> /dev/null
+    docker push -q localhost:15001/dacedu-page:1.0
+    grep -o '"auth": "[^"]*"' config/config.json | cut -d'"' -f4 | base64 -d; echo
+    docker logout localhost:15001
+  expect: ['^Login Succeeded$', '^localhost:15001/dacedu-page:1\.0$', '^student:not-a-real-one$', '^Removing login credentials']
+  verifies: [registry]
+- id: clean
+  kind: ok
+  cmd: |
+    docker stop dacedu-reg dacedu-private
+    docker rmi localhost:15000/dacedu-page:{1.0,1.1.0,1.1,1.2,latest} localhost:15001/dacedu-page:1.0 | grep -c Untagged
+  expect: ['^dacedu-reg\ndacedu-private$', '^\d+$']
+  varies: [{ what: 지운 이름의 수, re: '^\d+$' }]

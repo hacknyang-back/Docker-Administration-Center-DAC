@@ -260,3 +260,26 @@ export const courseCache: Scene = {
     { when: { view: 'multi' }, caption: { ko: '최종 이미지는 마지막 단계뿐입니다. Node.js가 없으니 작고, 공격받을 수 있는 것도 적습니다.', en: 'Only the last stage is the image: smaller, with less to attack.' }, show: ['drop', 'keep'], on: ['n0', 'n1', 'drop', 'keep'] },
   ],
 };
+
+export const courseRegistry: Scene = {
+  id: 'scene-course-registry', title: { ko: '올리고, 받고, 태그를 옮기기', en: 'Push, pull, and a tag that moves' }, w: 900, h: 300,
+  nodes: [
+    { id: 'z1', kind: 'zone', x: 14, y: 8, w: 250, h: 284, label: '만드는 컴퓨터' }, { id: 'z2', kind: 'zone', x: 318, y: 8, w: 264, h: 284, label: '레지스트리' }, { id: 'z3', kind: 'zone', x: 636, y: 8, w: 250, h: 284, label: '쓰는 컴퓨터' },
+    { id: 'a1', kind: 'image', x: 30, y: 100, w: 218, h: 56, label: '첫 판', sub: 'sha256:1136…' }, { id: 'a2', kind: 'image', x: 30, y: 210, w: 218, h: 56, label: '고친 판', sub: 'sha256:b82f…', hidden: true },
+    { id: 'tag', kind: 'user', x: 336, y: 40, w: 228, h: 40, label: '태그 page:1.0' },
+    { id: 'r1', kind: 'registry', x: 336, y: 114, w: 228, h: 56, label: '첫 판', sub: 'sha256:1136…', hidden: true }, { id: 'r2', kind: 'registry', x: 336, y: 210, w: 228, h: 56, label: '고친 판', sub: 'sha256:b82f…', hidden: true },
+    { id: 't1', kind: 'container', x: 652, y: 210, w: 218, h: 56, label: 'page:1.0으로 받음', sub: '고친 판이 켜짐', hidden: true }, { id: 'd1', kind: 'container', x: 652, y: 114, w: 218, h: 56, label: 'page@sha256:1136…로 받음', sub: '늘 첫 판이 켜짐', hidden: true },
+    { id: 'p1', kind: 'container', x: 652, y: 40, w: 218, h: 48, label: 'page:1.0으로 받음', sub: '첫 판이 켜짐', hidden: true },
+  ],
+  edges: [
+    { id: 'push1', from: 'a1', to: 'r1', label: 'push' }, { id: 'push2', from: 'a2', to: 'r2', label: 'push' }, { id: 'pt', from: 'tag', to: 'p1', label: 'pull' },
+    { id: 'pd', from: 'r1', to: 'd1', label: 'pull' }, { id: 'pn', from: 'r2', to: 't1', label: 'pull' },
+  ],
+  steps: [
+    { caption: { ko: '이미지를 만들고 이름 앞에 레지스트리의 주소를 붙였습니다. 아직 이 컴퓨터에만 있습니다.', en: 'An image, named with the address of the registry.' }, on: ['a1'] },
+    { caption: { ko: 'docker push: 레지스트리에 없는 레이어만 올리고, 태그 1.0이 이 내용을 가리키게 합니다.', en: 'docker push sends missing layers, and points the tag at them.' }, show: ['r1'], on: ['a1', 'r1', 'tag'], flow: ['push1'] },
+    { caption: { ko: 'docker pull: 다른 컴퓨터가 이름과 태그로 받습니다. 다이제스트가 같으니 같은 이미지입니다.', en: 'docker pull: the same digest, so the same image.' }, show: ['p1'], on: ['tag', 'r1', 'p1'], flow: ['pt'] },
+    { caption: { ko: '고친 이미지를 같은 태그 1.0으로 다시 올립니다. 태그가 새 내용으로 옮겨 갑니다. 첫 판은 다이제스트로만 남습니다.', en: 'A changed image under the same tag: the tag moves.' }, show: ['a2', 'r2'], hide: ['p1'], on: ['a2', 'r2', 'tag'], flow: ['push2'] },
+    { caption: { ko: '태그로 받으면 고친 판이, 다이제스트로 받으면 첫 판이 나옵니다. 똑같은 것이 필요하면 다이제스트를 씁니다.', en: 'By tag you get the new one; by digest, the first one.' }, show: ['t1', 'd1'], on: ['r1', 'r2', 't1', 'd1'], flow: ['pd', 'pn'] },
+  ],
+};
