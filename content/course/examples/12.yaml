@@ -1,0 +1,140 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# projects: the template three-tier and the files of Easy 16, as a student gets them. They keep their names: tpl-3tier, dac-3tier.
+images: ['nginx:alpine', 'node:22-alpine', 'redis:7-alpine']
+projects: [three-tier, easy-16]
+examples:
+- id: files
+  kind: ok
+  cmd: |
+    mkdir dacedu-tier; cp three-tier/{app.js,Dockerfile,nginx.conf} dacedu-tier; cd dacedu-tier
+    cat > 1-web.yaml <<'EOF'
+    services:
+      web: { image: nginx:alpine, ports: ["127.0.0.1:18120:80"] }
+    EOF
+    cat > 2-app.yaml <<'EOF'
+    services:
+      app: { build: ., image: dacedu-tier-app:dev, environment: { MESSAGE: 3-Tier } }
+    EOF
+    cat > 3-link.yaml <<'EOF'
+    services:
+      web: { volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"], depends_on: { app: { condition: service_healthy } } }
+    EOF
+    cat > 4-db.yaml <<'EOF'
+    services:
+      db: { image: redis:7-alpine, command: redis-server --appendonly yes, volumes: ["db-data:/data"] }
+    volumes: { db-data: }
+    EOF
+    cat > 5-net.yaml <<'EOF'
+    services:
+      web: { networks: [front] }
+      app: { networks: [front, back] }
+      db: { networks: [back] }
+    networks: { front: , back: { internal: true } }
+    EOF
+  expect: ['^$']
+- id: steps
+  kind: ok
+  cmd: |
+    cd dacedu-tier
+    step() {
+      docker compose --progress quiet up -d --wait
+      echo "$1 | $(docker compose ps --services | sort | xargs) | $(curl -s http://127.0.0.1:18120 | grep -oE 'Welcome to nginx!|db not ready.*|방문 수.*[0-9]+' | head -1 | sed 's/<b>//')"
+    }
+    export COMPOSE_FILE=1-web.yaml; step '1 웹 서버 하나'
+    COMPOSE_FILE+=:2-app.yaml; step '2 직접 빌드한 앱을 더함'
+    COMPOSE_FILE+=:3-link.yaml; step '3 web이 app에게 넘김 (2-Tier)'
+    COMPOSE_FILE+=:4-db.yaml; step '4 Redis를 더함 (3-Tier)'
+    COMPOSE_FILE+=:5-net.yaml; step '5 네트워크를 나눔'
+  expect: ['^1 .* \| web \| Welcome to nginx!$', '^2 .* \| app web \| Welcome to nginx!$', '^3 .* \| app web \| db not ready: getaddrinfo (EAI_AGAIN|ENOTFOUND) db$', '^4 .* \| app db web \| 방문 수\(redis\): 1$', '^5 .* \| app db web \| 방문 수\(redis\): 2$']
+  varies: [{ what: 오류의 이름, re: 'EAI_AGAIN|ENOTFOUND' }]
+- id: compare
+  kind: ok
+  cmd: |
+    for d in easy-3tier three-tier; do (cd $d; docker compose --progress quiet up -d --build --wait); done
+    try() { docker compose -p $1 exec -T $2 nc -zv -w 3 $3 $4 2>&1 | grep -oE 'open|bad address.*|unreachable|timed out'; }
+    for p in dac-3tier tpl-3tier; do
+      echo "$p | $(try $p web app 3000) | $(try $p app db 6379) | $(try $p web db 6379) | $(try $p db 1.1.1.1 80)"
+    done
+  expect: ["^dac-3tier \\| open \\| open \\| open \\| open$", "^tpl-3tier \\| open \\| open \\| bad address 'db' \\| unreachable$"]
+  verifies: [network-isolation]
+- id: redeploy
+  kind: ok
+  cmd: |
+    cd dacedu-tier; export COMPOSE_FILE=1-web.yaml:2-app.yaml:3-link.yaml:4-db.yaml:5-net.yaml
+    id() { docker inspect -f "$1" $2 | cut -d: -f2 | cut -c1-8; }
+    look() {
+      echo "$1 | $(curl -s http://127.0.0.1:18120 | sed 's/<[^>]*>/ /g' | xargs) | $(id {{.Id}} dacedu-tier-web-1) | $(id {{.Id}} dacedu-tier-app-1) | $(id {{.Id}} dacedu-tier-db-1) | $(id {{.Image}} dacedu-tier-app-1)"
+    }
+    look '고치기 전'
+    sed -i 's/방문 수/방문 횟수/' app.js
+    docker compose --progress quiet up -d --wait; look 'up -d'
+    docker compose --progress quiet up -d --build --wait; look 'up -d --build'
+  save: { w0: '^고치기 전 \| .*방문 수.* 3 \| (\w+)', a0: '^고치기 전 \| [^|]* \| \w+ \| (\w+)', d0: '^고치기 전 \| [^|]* \| \w+ \| \w+ \| (\w+)', a1: '^up -d \| .*방문 수.* 4 \| \w+ \| (\w+)', w2: 'build \| .*방문 횟수.* 5 \| (\w+)', a2: 'build \| [^|]* \| \w+ \| (\w+)', d2: 'build \| [^|]* \| \w+ \| \w+ \| (\w+)', i0: '^고치기 전 .* (\w+)$', i2: 'build .* (\w+)$' }
+  equal: [[w0, w2], [d0, d2], [a0, a1]]
+  differ: [[a0, a2], [i0, i2]]
+  varies: [{ what: ID, re: '\b[0-9a-f]{8}\b' }]
+- id: ops
+  kind: ok
+  cmd: |
+    cd dacedu-tier
+    cat > 6-ops.yaml <<'EOF'
+    services:
+      app: { restart: unless-stopped, mem_limit: 128m, logging: { driver: local, options: { max-size: 1m, max-file: "3" } } }
+      db:
+        restart: unless-stopped
+        healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s }
+    EOF
+    export COMPOSE_FILE=1-web.yaml:2-app.yaml:3-link.yaml:4-db.yaml:5-net.yaml:6-ops.yaml
+    docker compose --progress quiet up -d --wait
+    for s in web app db; do
+      docker inspect -f "$s | {{if .State.Health}}{{.State.Health.Status}}{{else}}없음{{end}} | {{.HostConfig.RestartPolicy.Name}} | {{.HostConfig.Memory}} | {{.HostConfig.LogConfig.Type}}" dacedu-tier-$s-1
+    done
+  expect: ['^web \| 없음 \| no \| 0 \| ', '^app \| healthy \| unless-stopped \| 134217728 \| local$', '^db \| healthy \| unless-stopped \| 0 \| ']
+- id: crash
+  kind: ok
+  cmd: |
+    docker exec dacedu-tier-db-1 redis-cli shutdown
+    sleep 3; docker inspect -f 'db: {{.State.Status}}, 다시 켠 횟수 {{.RestartCount}}' dacedu-tier-db-1
+    curl -s http://127.0.0.1:18120 | grep -oE '방문 횟수.*[0-9]+' | sed 's/<b>//'
+  expect: ['^db: running, 다시 켠 횟수 1$', '^방문 횟수\(redis\): 6$']
+- id: redis
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-rdb redis:7-alpine > /dev/null
+    docker run -d --name dacedu-aof redis:7-alpine --appendonly yes > /dev/null
+    sleep 1
+    for c in dacedu-rdb dacedu-aof; do
+      docker exec $c redis-cli set visits 5 > /dev/null; sleep 2
+      docker kill $c > /dev/null; docker start $c > /dev/null; sleep 1
+      echo "$c | $(docker exec $c redis-cli exists visits)"
+    done
+  expect: ['^dacedu-rdb \| 0\ndacedu-aof \| 1$']
+- id: switch
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-old -v dacedu-sw:/data redis:7-alpine > /dev/null; sleep 1
+    docker exec dacedu-old redis-cli set visits 5 > /dev/null; docker restart dacedu-old > /dev/null; sleep 1
+    echo "재시작: $(docker exec dacedu-old redis-cli exists visits)"; docker stop dacedu-old > /dev/null
+    docker run -d --name dacedu-new -v dacedu-sw:/data redis:7-alpine --appendonly yes > /dev/null; sleep 1
+    echo "설정을 바꿔 켬: $(docker exec dacedu-new redis-cli exists visits)"
+    docker stop dacedu-new > /dev/null; docker start dacedu-old > /dev/null; sleep 1
+    echo "원래대로 켬: $(docker exec dacedu-old redis-cli exists visits)"
+  expect: ['^재시작: 1\n설정을 바꿔 켬: 0\n원래대로 켬: 0$']
+- id: scale
+  kind: answer
+  cmd: |
+    cd dacedu-tier; export COMPOSE_FILE=1-web.yaml:2-app.yaml:3-link.yaml:4-db.yaml:5-net.yaml:6-ops.yaml
+    docker compose --progress quiet up -d --wait --scale app=3
+    docker compose --progress quiet restart web; sleep 1
+    for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:18120 | grep -oE '[0-9]+</b>' | cut -d'<' -f1; done | xargs
+    docker compose exec -T web nslookup -type=a app | grep -c '^Address: '
+  expect: ['^7 8 9 10 11 12\n3$']
+- id: clean
+  kind: ok
+  cmd: |
+    (cd dacedu-tier; COMPOSE_FILE=1-web.yaml:2-app.yaml:3-link.yaml:4-db.yaml:5-net.yaml docker compose --progress quiet down -v)
+    (cd easy-3tier; docker compose --progress quiet down -v); (cd three-tier; docker compose --progress quiet down -v)
+    docker rm -f -v dacedu-rdb dacedu-aof dacedu-old dacedu-new
+    docker volume rm dacedu-sw
+    docker rmi dacedu-tier-app:dev dac-3tier-app:1.0 tpl-3tier-app:dev | grep Untagged
+  expect: ['^dacedu-rdb$', '^Untagged: dacedu-tier-app:dev$', '^Untagged: dac-3tier-app:1\.0$', '^Untagged: tpl-3tier-app:dev$']

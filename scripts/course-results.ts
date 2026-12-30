@@ -77,7 +77,7 @@ for (const unit of units) {
     for (const e of examples) {
       if (e.wait) spawnSync('sleep', [String(e.wait)]);
       const cmd = e.cmd.trim();
-      const builds = /\bbuild\b/.test(cmd), was = builds ? cache() : null;
+      const builds = /\b(build|compose)\b/.test(cmd) /* compose up builds too */, was = builds ? cache() : null;
       const r = spawnSync('bash', ['-c', `exec 2>&1\n${cmd}`], { cwd, encoding: 'utf8', timeout: 120_000, env: { ...process.env, LC_ALL: 'C.UTF-8', TERM: 'dumb' } });
       const text = r.stdout.replace(/\r/g, '').trimEnd(), exit = r.status ?? -1;
       if (was) noteCache(was); else note();

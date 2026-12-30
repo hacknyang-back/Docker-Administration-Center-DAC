@@ -334,3 +334,26 @@ export const courseCompose: Scene = {
     { when: { view: 'env' }, caption: { ko: 'up -d: 파일과 실제를 견줘, 달라진 app만 새로 만듭니다. db는 그대로이고 볼륨의 자료도 남습니다.', en: 'up -d: only app is made again.' }, hide: ['app'], show: ['app2', 'keep'], on: ['env2', 'cfg', 'app2', 'keep'], flow: ['e2', 'a2'] },
   ],
 };
+
+export const courseTiers: Scene = {
+  id: 'scene-course-tiers', title: { ko: '하나씩 더해 3-Tier까지', en: 'One service at a time, up to 3 tiers' }, w: 900, h: 270,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'grow', label: { ko: '① 하나씩 더하기', en: '1. Adding one at a time' } }, { v: 'again', label: { ko: '② 다시 배포하기', en: '2. Deploying again' } }] }],
+  nodes: [
+    { id: 'front', kind: 'zone', x: 170, y: 20, w: 430, h: 150, label: 'front', hidden: true }, { id: 'back', kind: 'zone', x: 420, y: 60, w: 460, h: 150, label: 'back (밖으로 못 나감)', hidden: true },
+    { id: 'user', kind: 'user', x: 14, y: 84, w: 120, h: 56, label: '브라우저' },
+    { id: 'web', kind: 'web', x: 190, y: 84, w: 150, h: 56, label: 'web', sub: 'nginx' }, { id: 'app', kind: 'app', x: 440, y: 84, w: 150, h: 56, label: 'app', sub: 'Node.js', hidden: true },
+    { id: 'app2', kind: 'app', x: 440, y: 84, w: 150, h: 56, label: 'app (새 컨테이너)', sub: '고친 코드', hidden: true },
+    { id: 'db', kind: 'db', x: 700, y: 84, w: 160, h: 56, label: 'db', sub: 'Redis: 방문 수', hidden: true }, { id: 'vol', kind: 'volume', x: 700, y: 220, w: 160, h: 44, label: '볼륨 db-data', hidden: true },
+    { id: 'img', kind: 'image', x: 440, y: 220, w: 150, h: 44, label: '새 이미지', hidden: true }, { id: 'k1', kind: 'note', x: 190, y: 150, w: 150, h: 30, label: '그대로', hidden: true }, { id: 'k2', kind: 'note', x: 700, y: 150, w: 150, h: 30, label: '그대로', hidden: true },
+  ],
+  edges: [{ id: 'u', from: 'user', to: 'web' }, { id: 'wa', from: 'web', to: 'app' }, { id: 'wa2', from: 'web', to: 'app2' }, { id: 'ad', from: 'app', to: 'db' }, { id: 'ad2', from: 'app2', to: 'db' }, { id: 'dv', from: 'db', to: 'vol' }, { id: 'ia', from: 'img', to: 'app2' }],
+  steps: [
+    { when: { view: 'grow' }, caption: { ko: '1. 웹 서버 하나. nginx가 자기 페이지를 보여 줍니다.', en: '1. One web server.' }, on: ['user', 'web'], flow: ['u'] },
+    { when: { view: 'grow' }, caption: { ko: '2~3. 직접 빌드한 app을 더하고, web이 요청을 app에게 넘기게 합니다(reverse proxy). 2-Tier입니다. app은 아직 db를 찾지 못합니다.', en: '2-3. An app of our own behind it: two tiers.' }, show: ['app'], on: ['web', 'app'], flow: ['u', 'wa'], mark: { app: 'warn' } },
+    { when: { view: 'grow' }, caption: { ko: '4. 방문 수를 기억할 Redis를 더합니다. 3-Tier입니다. 화면, 처리, 자료를 맡은 곳이 따로 있습니다.', en: '4. Redis remembers the visits: three tiers.' }, show: ['db', 'vol'], on: ['app', 'db', 'vol'], flow: ['wa', 'ad', 'dv'], mark: { app: 'ok' } },
+    { when: { view: 'grow' }, caption: { ko: '5. 네트워크를 나눕니다. web과 db는 함께 있는 네트워크가 없으니 서로 닿지 못합니다. app만 양쪽에 있습니다.', en: '5. Split networks: web and db share none.' }, show: ['front', 'back'], on: ['web', 'app', 'db'], flow: ['wa', 'ad'] },
+    { when: { view: 'again' }, caption: { ko: '6. app의 코드를 고치고 새 이미지를 만듭니다. 돌고 있는 app은 아직 옛 코드입니다.', en: '6. New code, a new image. The running app is still the old one.' }, show: ['app', 'db', 'vol', 'img'], on: ['img'] },
+    { when: { view: 'again' }, caption: { ko: 'up은 이미지가 달라진 app만 지우고 새로 만듭니다. web과 db는 같은 컨테이너 그대로입니다.', en: 'Only app is made again.' }, hide: ['app'], show: ['app2', 'k1', 'k2'], on: ['img', 'app2', 'k1', 'k2'], flow: ['ia'] },
+    { when: { view: 'again' }, caption: { ko: '방문 수는 app이 아니라 db에 있습니다. 그래서 app을 바꿔도 이어집니다.', en: 'The visits live in db, so they go on.' }, on: ['app2', 'db', 'vol'], flow: ['ad2', 'dv'] },
+  ],
+};

@@ -880,3 +880,8 @@
   url: https://docs.kernel.org/filesystems/tmpfs.html
   checkedAt: 2026-12-31
   status: stable
+- id: redis-persistence
+  title: { ko: "Redis: 자료를 디스크에 남기는 법", en: "Redis persistence" }
+  url: https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
+  checkedAt: 2026-12-31
+  status: stable
