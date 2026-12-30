@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 import { SCENES } from '../../packages/visual/scenes/index';
 import { judge, leaks, same, type Example, type Saved } from '../../scripts/course-lib.ts';
+import { commands } from '../../apps/web/src/lib/commands.ts';
 process.env.DAC_DB = ':memory:';
 const { course, courseUnit, easySteps, learnIndex, references } = await import('../../apps/server/lib/content.ts');
 
@@ -79,6 +80,15 @@ describe.each(ready)('unit %s', (no) => {
     }
     expect([...missing]).toEqual([]);
   });
+  it('every command that is shown says in one line what it does', () => {
+    for (const e of ex.examples) if (e.kind !== 'module') {
+      const does = [u.unit.does?.[e.id] ?? []].flat() as string[];
+      expect(does.length, `${e.id}: a line for each command`).toBe(commands(e.cmd.trim()).length);
+      for (const d of does) { expect(d, e.id).toMatch(/다\.$/); expect(d.length, d).toBeLessThanOrEqual(60); }
+    }
+    expect(Object.keys(u.unit.does).filter((k) => !ex.examples.some((e) => e.id === k))).toEqual([]);
+  });
+  it('a step says first what it means, then why it is stuck', () => { for (const r of u.unit.steps?.rows ?? []) { expect(r.means, r.name).toMatch(/다\.$/); expect(r.say, r.name).toBeTruthy(); } });
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
@@ -91,6 +101,12 @@ it('a module says "실측" with a date only when an example checked it', () => {
   for (const no of ready) for (const [, r] of Object.entries<any>(JSON.parse(readFileSync(join(C, 'results', `${no}.json`), 'utf8')).examples)) for (const m of r.verifies ?? []) by[m] = '';
   expect((learnIndex() as any[]).filter((m) => m.verified?.runtime).map((m) => m.id).sort()).toEqual(Object.keys(by).sort());
   for (const m of learnIndex() as any[]) if (m.verified?.runtime) expect(m.verified.runtime).toMatch(/^\d{4}-\d\d-\d\d$/);
+});
+
+it('a block of commands is taken apart into its commands', () => {
+  expect(commands('a\nb')).toEqual([['a'], ['b']]);
+  expect(commands('for x in 1; do\n  echo $x\ndone\nls')).toEqual([['for x in 1; do', '  echo $x', 'done'], ['ls']]);
+  expect(commands("cat > f <<'EOF'\nFROM busybox\nRUN x\nEOF\nls")).toEqual([["cat > f <<'EOF'", 'FROM busybox', 'RUN x', 'EOF'], ['ls']]);
 });
 
 describe('judging a result', () => {

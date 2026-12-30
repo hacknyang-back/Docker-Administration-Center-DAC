@@ -10,12 +10,12 @@ import { Markdown } from './Markdown';
 import { ScenePlayer } from './ScenePlayer';
 
 interface Outline { parts: { no: number; title: string; desc: string }[]; units: { no: string; part: number; title: string; desc: string; modules: string[]; easy: string[]; ready: boolean }[] }
-interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; out: string; exit: number; varies?: string[] }
+interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; does?: string[]; out: string; exit: number; varies?: string[] }
 interface Shown { id: string; title?: string; table?: string[]; fold?: boolean; whole?: boolean } // fold: the output is folded; whole: the command too
 interface Block { title?: string; text?: string; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
 interface Unit {
-  goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; ok: string; stuck: string; say: string }[] };
-  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning: { parts: [string, string][] };
+  goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; means: string; ok: string; stuck: string; say: string }[] };
+  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning: { parts: [string, string][] }; does: Record<string, string | string[]>;
 }
 type Results = Record<string, Saved>;
 
@@ -46,7 +46,7 @@ function Run({ r, x, small }: { r: Saved; x?: Partial<Shown>; small?: boolean })
   return (
     <div className={'run' + (small ? ' small-run' : '') + (r.exit ? ' failed' : '')}>
       {x?.title && <h4>{x.title}</h4>}
-      <Cmd cmd={r.cmd} wrap={false} />
+      <Cmd cmd={r.cmd} wrap={false} does={r.does} />
       <div className="run-out">
         {x?.fold ? <details><summary>결과 보기 <span className="muted">(달라질 수 있음: {r.varies?.join(', ')})</span></summary>{out}</details> : out}
         {!x?.fold && (r.exit !== 0 || (r.varies && !small)) && <div className="run-note">{r.exit !== 0 && <span className="bad"><CircleX aria-hidden="true" />실패 (종료 코드 {r.exit})</span>}{r.varies && !small && <span>달라질 수 있음: {r.varies.join(', ')}</span>}</div>}
@@ -70,7 +70,7 @@ function Steps({ s, res }: { s: NonNullable<Unit['steps']>; res: Results }) {
       <Markdown text={s.text} />
       <ol className="ladder">{s.rows.map((r, i) => (
         <li key={r.name}>
-          <div><h4><span className="n">{i + 1}</span>{r.name}</h4><Markdown text={r.say} /></div>
+          <div><h4><span className="n">{i + 1}</span>{r.name}</h4><div className="means"><Markdown text={r.means} /></div><span className="tag why">막힌 까닭</span><Markdown text={r.say} /></div>
           <div className="ok"><span className="tag">되면</span><Run r={res[r.ok]} small /></div>
           <div className="stuck"><span className="tag">{i ? `${i}단계는 되고 여기서 막힌 예` : '켜졌지만 여기서 막힌 예'}</span><Run r={res[r.stuck]} small /></div>
         </li>))}</ol>
@@ -104,7 +104,7 @@ export function CourseUnit({ no }: { no: string }) {
   const back = <button className="btn ghost sm" onClick={() => go('learn')}><ArrowLeft />정규 과정 목차</button>;
   if (error) return <>{back}<Empty title="아직 없는 단원입니다" mood="sad" /></>;
   if (!data || !c) return <div className="muted">불러오는 중…</div>;
-  const { unit: u, results: r } = data, res = r.examples, i = c.units.findIndex((x) => x.no === no), me = c.units[i];
+  const { unit: u, results: r } = data, res: Results = Object.fromEntries(Object.entries(r.examples).map(([k, e]) => [k, { ...e, does: [u.does[k] ?? []].flat() }])), i = c.units.findIndex((x) => x.no === no), me = c.units[i];
   const near = (d: number) => { const x = c.units[i + d]; return x && { ...x, d }; };
   const step = (x: ReturnType<typeof near>) => !x ? <span /> : x.ready
     ? <a className={'btn ' + (x.d > 0 ? 'primary' : '')} href={'#/learn/course/' + x.no}>{x.d < 0 && <ArrowLeft />}{x.no} {x.title}{x.d > 0 && <ArrowRight />}</a>
