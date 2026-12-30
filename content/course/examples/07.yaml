@@ -1,0 +1,135 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# What is made is in one example and what removes it in a later one, so that every ID is in the ledger before anything goes.
+images: [busybox, 'nginx:alpine']
+examples:
+- id: files
+  kind: ok
+  cmd: |
+    mkdir bind; docker volume create dacedu-data
+    cat > run.sh <<'EOF'
+    docker run -d --init --name dacedu-s -v dacedu-data:/named -v /anon \
+      -v "$PWD/bind:/bind" --tmpfs /mem busybox sleep 3600 > /dev/null
+    EOF
+    cat > look.sh <<'EOF'
+    docker exec dacedu-s sh -c 'for d in layer named anon bind mem; do
+      printf " | "; [ -e /$d/note ] && sha256sum /$d/note | cut -c1-8 | tr -d "\n" || printf 없음
+    done'
+    EOF
+  expect: ['^dacedu-data$']
+- id: life
+  kind: ok
+  cmd: |
+    sh run.sh
+    docker exec dacedu-s sh -c 'mkdir /layer; for d in layer named anon bind mem; do echo 소중한 자료 > /$d/note; done'
+    echo "다섯 곳에 씀$(sh look.sh)"
+    docker stop dacedu-s > /dev/null; docker start dacedu-s > /dev/null; echo "멈췄다 켬$(sh look.sh)"
+    docker exec dacedu-s sh -c 'echo 소중한 자료 > /mem/note'
+    docker restart dacedu-s > /dev/null; echo "메모리에 다시 쓰고 재시작$(sh look.sh)"
+  expect: ['^다섯 곳에 씀( \| [0-9a-f]{8}){5}$', '^멈췄다 켬( \| [0-9a-f]{8}){4} \| 없음$', '^메모리에 다시 쓰고 재시작( \| [0-9a-f]{8}){4} \| 없음$']
+  save: { h1: '^다섯 곳에 씀 \| (\w+)' }
+  verifies: [volumes]
+- id: again
+  kind: ok
+  cmd: |
+    docker rm -f dacedu-s > /dev/null
+    sh run.sh
+    echo "지우고 새로 만듦$(sh look.sh)"
+  expect: ['^지우고 새로 만듦 \| 없음 \| [0-9a-f]{8} \| 없음 \| [0-9a-f]{8} \| 없음$']
+  save: { h2: '없음 \| (\w{8}) \| 없음', h3: '(\w{8}) \| 없음$' }
+  equal: [[h1, h2], [h2, h3]]
+  verifies: [volumes, writable-layer]
+- id: make
+  kind: ok
+  cmd: |
+    for i in 1 2; do
+      docker run -d --init --name dacedu-r$i -v dacedu-n$i:/named -v /anon busybox sleep 3600 > /dev/null
+    done
+    cat > compose.yaml <<'EOF'
+    services:
+      app: { image: busybox, command: sleep 3600, init: true, volumes: ['data:/named', /anon] }
+    volumes: { data: }
+    EOF
+    docker compose -p dacedu-r3 --progress quiet up -d
+    docker compose -p dacedu-r4 --progress quiet up -d
+    for c in dacedu-r1 dacedu-r2 dacedu-r3-app-1 dacedu-r4-app-1; do
+      docker inspect -f '{{range .Mounts}}{{if eq .Destination "/anon"}}{{.Name}}{{end}}{{end}}' $c > $c.anon
+    done
+    cat > left.sh <<'EOF'
+    has() { docker $1 inspect $2 > /dev/null 2>&1 && printf ' | 남음' || printf ' | 지워짐'; }
+    has container $1; has volume $2; has volume $(cat $1.anon)
+    EOF
+  expect: ['^$']
+- id: remove
+  kind: ok
+  cmd: |
+    docker rm -f dacedu-r1 > /dev/null
+    echo "docker rm$(sh left.sh dacedu-r1 dacedu-n1)"
+    docker rm -f -v dacedu-r2 > /dev/null
+    echo "docker rm -v$(sh left.sh dacedu-r2 dacedu-n2)"
+    docker compose -p dacedu-r3 --progress quiet down
+    echo "docker compose down$(sh left.sh dacedu-r3-app-1 dacedu-r3_data)"
+    docker compose -p dacedu-r4 --progress quiet down -v
+    echo "docker compose down -v$(sh left.sh dacedu-r4-app-1 dacedu-r4_data)"
+    docker volume rm dacedu-n1 > /dev/null
+    echo "docker rm 다음에 docker volume rm 이름$(sh left.sh dacedu-r1 dacedu-n1)"
+  expect: ['^docker rm \| 지워짐 \| 남음 \| 남음$', '^docker rm -v \| 지워짐 \| 남음 \| 지워짐$', '^docker compose down \| 지워짐 \| 남음 \| 남음$', '^docker compose down -v \| 지워짐 \| 지워짐 \| 지워짐$', '^docker rm 다음에 docker volume rm 이름 \| 지워짐 \| 지워짐 \| 남음$']
+  verifies: [volumes]
+- id: fill
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-html:/usr/share/nginx/html nginx:alpine ls /usr/share/nginx/html
+    mkdir empty
+    docker run --rm -v "$PWD/empty:/usr/share/nginx/html" nginx:alpine ls /usr/share/nginx/html | wc -l
+  expect: ['^50x\.html\nindex\.html\n0$']
+  verifies: [volumes]
+- id: ro
+  kind: fail
+  exit: 1
+  cmd: docker run --rm -v dacedu-data:/named:ro busybox sh -c 'cat /named/note; echo 고침 > /named/note'
+  expect: ['^소중한 자료$', 'Read-only file system$']
+- id: swap
+  kind: ok
+  cmd: |
+    docker run --rm --memory 16m --memory-swap 64m --tmpfs /mem busybox sh -c '
+      head -c 32m /dev/zero > /mem/big
+      echo "스왑으로 나간 것: $(( $(cat /sys/fs/cgroup/memory.swap.current) / 1048576 ))MB"'
+  expect: ['^스왑으로 나간 것: (1[5-9]|2\d)MB$']
+  varies: [{ what: 크기, re: '\d+(?=MB$)' }]
+  verifies: [volumes]
+- id: where
+  kind: ok
+  cmd: docker volume inspect -f '{{.Driver}} | {{.Mountpoint}}' dacedu-data
+  expect: ['^local \| \S+/volumes/dacedu-data/_data$']
+  verifies: [volumes]
+- id: typo
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-date:/named busybox ls /named | wc -l
+    docker volume ls --filter name=dacedu-dat --format '{{.Name}}'
+  expect: ['^0\ndacedu-data\ndacedu-date$']
+  verifies: [volumes]
+- id: mount
+  kind: fail
+  exit: 125
+  cmd: docker run --rm --mount type=bind,source=/no/such/folder,target=/bind busybox ls /bind
+  expect: ['bind source path does not exist: /no/such/folder']
+- id: share
+  kind: answer
+  cmd: |
+    docker run --rm -v dacedu-data:/other busybox sh -c 'echo 다른 컨테이너가 씀 >> /other/note'
+    docker exec dacedu-s cat /named/note
+  expect: ['^소중한 자료\n다른 컨테이너가 씀$']
+- id: inuse
+  kind: fail
+  exit: 1
+  cmd: |
+    docker stop dacedu-s
+    docker volume rm -f dacedu-data
+  expect: ['^dacedu-s$', 'volume is in use']
+  varies: [{ what: 컨테이너 ID, re: '[0-9a-f]{64}' }]
+- id: clean
+  kind: ok
+  cmd: |
+    docker rm -f -v dacedu-s
+    docker volume rm dacedu-data dacedu-date dacedu-html dacedu-n2 dacedu-r3_data
+  expect: ['^dacedu-s$', '^dacedu-data$', '^dacedu-r3_data$']

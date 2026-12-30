@@ -48,3 +48,9 @@ export function leaks(out: string, me: { user: string; host: string; home: strin
   const word = (s: string) => new RegExp(`(?<![\\w-])${s.replace(/[^\w]/g, '\\$&')}(?![\\w-])`);
   return [me.home, me.user, me.host, ...me.ips].filter((s) => s && s !== 'root' && word(s).test(out));
 }
+
+/** An example that makes a thing and removes it would do so before its ID is written down. `--rm` removes only its own container. */
+export function removesItsOwn(cmd: string): boolean {
+  const made = /\bdocker (?:(?:container )?(?:create|run)\b(?![^\n;|]*\s--rm\b)|(?:volume|network) create\b|(?:image )?build\b|buildx build\b|(?:image )?pull\b|compose\b[^\n;|]*\s(?:up|create|run)\b)/.exec(cmd);
+  return !!made && /\bdocker (?:(?:container |image |volume |network )?(?:rm|rmi|remove)\b|compose\b[^\n;|]*\s(?:down|rm)\b)/.test(cmd.slice(made.index));
+}

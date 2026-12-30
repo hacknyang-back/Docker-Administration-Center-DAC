@@ -283,3 +283,31 @@ export const courseRegistry: Scene = {
     { caption: { ko: '태그로 받으면 고친 판이, 다이제스트로 받으면 첫 판이 나옵니다. 똑같은 것이 필요하면 다이제스트를 씁니다.', en: 'By tag you get the new one; by digest, the first one.' }, show: ['t1', 'd1'], on: ['r1', 'r2', 't1', 'd1'], flow: ['pd', 'pn'] },
   ],
 };
+
+const places: [string, string, string, SNode['kind']][] = [['layer', '쓰기 레이어', '/layer', 'layer'], ['named', '이름 있는 볼륨', 'dacedu-data', 'volume'], ['anon', '이름 없는 볼륨', '3f9c…', 'volume'], ['bind', 'bind mount', '호스트의 폴더', 'file'], ['mem', 'tmpfs', '메모리', 'kernel']];
+export const courseStorage: Scene = {
+  id: 'scene-course-storage', title: { ko: '자료는 어디에 있고 언제 사라지나', en: 'Where data lives and when it goes' }, w: 900, h: 290,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'life', label: { ko: '① 자료의 수명', en: '1. How long data lives' } }, { v: 'mask', label: { ko: '② 빈 볼륨과 빈 폴더', en: '2. An empty volume, an empty folder' } }] }],
+  nodes: [
+    { id: 'c1', kind: 'container', x: 330, y: 14, w: 240, h: 56, label: '컨테이너', sub: '켜져 있음', hidden: true }, { id: 'c1s', kind: 'container', x: 330, y: 14, w: 240, h: 56, label: '컨테이너', sub: '멈춤', hidden: true },
+    { id: 'c2', kind: 'container', x: 330, y: 14, w: 240, h: 56, label: '새 컨테이너', sub: '같은 명령으로 만듦', hidden: true },
+    ...places.map(([id, label, sub, kind], i): SNode => ({ id, kind, x: 14 + i * 178, y: 130, w: 160, h: 56, label, sub, hidden: true })),
+    ...places.map(([id], i): SNode => ({ id: id + '-gone', kind: 'zone', x: 14 + i * 178, y: 206, w: 160, h: 40, label: '사라짐', hidden: true })),
+    { id: 'orphan', kind: 'note', x: 370, y: 206, w: 160, h: 40, label: '남지만 이어지지 않음', hidden: true }, { id: 'keep1', kind: 'note', x: 192, y: 206, w: 160, h: 40, label: '그대로 다시 이어짐', hidden: true }, { id: 'keep2', kind: 'note', x: 548, y: 206, w: 160, h: 40, label: '그대로 다시 이어짐', hidden: true },
+    { id: 'img1', kind: 'image', x: 40, y: 40, w: 220, h: 60, label: '이미지의 폴더', sub: 'index.html, 50x.html', hidden: true }, { id: 'vol', kind: 'volume', x: 340, y: 40, w: 220, h: 60, label: '빈 볼륨', sub: '아무것도 없음', hidden: true }, { id: 'volf', kind: 'volume', x: 340, y: 40, w: 220, h: 60, label: '볼륨', sub: 'index.html, 50x.html', hidden: true }, { id: 'see1', kind: 'container', x: 640, y: 40, w: 220, h: 60, label: '컨테이너에서 보면', sub: '파일 둘', hidden: true },
+    { id: 'img2', kind: 'image', x: 40, y: 180, w: 220, h: 60, label: '이미지의 폴더', sub: 'index.html, 50x.html', hidden: true }, { id: 'dir', kind: 'file', x: 340, y: 180, w: 220, h: 60, label: '호스트의 빈 폴더', sub: '아무것도 없음', hidden: true }, { id: 'see2', kind: 'container', x: 640, y: 180, w: 220, h: 60, label: '컨테이너에서 보면', sub: '비어 있음', hidden: true },
+  ],
+  edges: [
+    ...places.map(([id]) => ({ id: 'e1' + id, from: 'c1', to: id })), ...places.filter(([id]) => id === 'named' || id === 'bind').map(([id]) => ({ id: 'e2' + id, from: 'c2', to: id })),
+    { id: 'fill', from: 'img1', to: 'volf', label: '복사' }, { id: 'm1', from: 'volf', to: 'see1' }, { id: 'm2', from: 'dir', to: 'see2' },
+  ],
+  steps: [
+    { when: { view: 'life' }, caption: { ko: '컨테이너 하나에 다섯 곳을 두고 같은 파일을 썼습니다. 쓰기 레이어만 컨테이너의 일부이고 나머지는 밖에서 이어 붙인 것(mount)입니다.', en: 'One container, five places, the same file in each.' }, show: ['c1', 'layer', 'named', 'anon', 'bind', 'mem'], on: ['c1', 'layer', 'named', 'anon', 'bind', 'mem'] },
+    { when: { view: 'life' }, caption: { ko: '멈추면 tmpfs가 사라집니다. 메모리에 둔 것이기 때문입니다. 다시 켜면 빈 tmpfs가 생깁니다.', en: 'Stopping it loses the tmpfs.' }, hide: ['c1', 'mem'], show: ['c1s', 'mem-gone'], on: ['c1s', 'mem-gone'] },
+    { when: { view: 'life' }, caption: { ko: 'docker rm으로 지우면 쓰기 레이어도 사라집니다. 볼륨과 호스트의 폴더는 남습니다.', en: 'docker rm loses the writable layer too.' }, hide: ['c1s', 'layer'], show: ['layer-gone'], on: ['layer-gone', 'named', 'anon', 'bind'] },
+    { when: { view: 'life' }, caption: { ko: '같은 명령으로 새로 만들면 이름이나 경로를 적은 것만 다시 이어집니다. 이름 없는 볼륨은 새것이 생기고, 옛것은 이어지지 않은 채 디스크에 남습니다.', en: 'A new container gets back only what has a name or a path.' }, show: ['c2', 'orphan', 'keep1', 'keep2'], hide: ['mem-gone', 'layer-gone'], on: ['c2', 'named', 'bind', 'orphan', 'keep1', 'keep2'] },
+    { when: { view: 'mask' }, caption: { ko: '이미지의 폴더에 파일이 둘 있습니다. 그 자리에 빈 볼륨을 붙이려고 합니다.', en: 'The image has two files. An empty volume goes on that folder.' }, show: ['img1', 'vol'], on: ['img1', 'vol'] },
+    { when: { view: 'mask' }, caption: { ko: '비어 있는 볼륨이면 Docker가 이미지의 파일을 먼저 복사해 넣습니다. 그래서 파일이 보입니다.', en: 'Docker copies the files of the image into an empty volume.' }, hide: ['vol'], show: ['volf', 'see1'], on: ['img1', 'volf', 'see1'], flow: ['fill', 'm1'] },
+    { when: { view: 'mask' }, caption: { ko: 'bind mount는 복사하지 않습니다. 호스트의 빈 폴더가 그 자리를 가려서 비어 보입니다. 이미지의 파일이 지워진 것은 아닙니다.', en: 'A bind mount copies nothing: the empty folder hides the files.' }, show: ['img2', 'dir', 'see2'], on: ['dir', 'see2'], flow: ['m2'], mark: { see2: 'warn' } },
+  ],
+};

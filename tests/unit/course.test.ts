@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import YAML from 'yaml';
 import { SCENES } from '../../packages/visual/scenes/index';
-import { judge, leaks, same, type Example, type Saved } from '../../scripts/course-lib.ts';
+import { judge, leaks, removesItsOwn, same, type Example, type Saved } from '../../scripts/course-lib.ts';
 import { commands } from '../../apps/web/src/lib/commands.ts';
 process.env.DAC_DB = ':memory:';
 const { course, courseUnit, easySteps, learnIndex, references } = await import('../../apps/server/lib/content.ts');
@@ -72,6 +72,9 @@ describe.each(ready)('unit %s', (no) => {
       for (const m of e.cmd.matchAll(/(?:^|\s)(?:-p|--publish)[= ](\S*:\S+)/g)) expect(m[1], e.id).toMatch(/^127\.0\.0\.1:/);
     }
   });
+  it('what is made is written down before it is removed: never both in one example', () => {
+    for (const e of ex.examples) expect(removesItsOwn(e.cmd), e.id).toBe(false);
+  });
   it('every command and option is explained, here or in an earlier unit', () => {
     const told = ready.filter((n) => n <= no).flatMap((n) => parts(courseUnit(n)!.unit)); for (const [k, v] of told) { expect(k).toBeTruthy(); expect(v, k).toBeTruthy(); }
     const flags = (c: string) => [...` ${c}`.matchAll(/(?<=\s)(--[a-z][\w-]*|-[a-zA-Z]\w*)/g)].map((m) => m[1]);
@@ -116,6 +119,16 @@ it('a block of commands is taken apart into its commands', () => {
   expect(commands('docker run \\\nx\nls')).toEqual([['docker run \\', 'x'], ['ls']]);
   expect(commands('for x in 1; do\n  echo $x\ndone\nls')).toEqual([['for x in 1; do', '  echo $x', 'done'], ['ls']]);
   expect(commands("cat > f <<'EOF'\nFROM busybox\nRUN x\nEOF\nls")).toEqual([["cat > f <<'EOF'", 'FROM busybox', 'RUN x', 'EOF'], ['ls']]);
+});
+
+it('an example that makes a thing and removes it is found, a container that goes by itself is not', () => {
+  expect(removesItsOwn('docker run -d --name dacedu-a busybox\ndocker rm -f dacedu-a')).toBe(true);
+  expect(removesItsOwn('docker compose up -d\ndocker compose down')).toBe(true);
+  expect(removesItsOwn('docker compose --progress quiet up -d\ndocker compose --progress quiet down -v')).toBe(true);
+  expect(removesItsOwn('docker volume create dacedu-v; docker volume rm dacedu-v')).toBe(true);
+  expect(removesItsOwn('docker build -t dacedu-a .\ndocker rmi dacedu-a')).toBe(true);
+  expect(removesItsOwn('docker rm -f dacedu-a\ndocker run -d --name dacedu-a busybox')).toBe(false);
+  expect(removesItsOwn('docker run --rm busybox true\ndocker rm -f dacedu-a')).toBe(false);
 });
 
 describe('judging a result', () => {

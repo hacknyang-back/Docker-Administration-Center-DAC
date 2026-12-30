@@ -220,7 +220,7 @@ examples:
     docker compose exec -T web nslookup -type=a app | grep ^Name
     docker compose exec -T app nslookup -type=a db | grep ^Name
     docker compose exec -T web ping -c 1 db
-    docker compose --progress quiet down
+  exit: 1
   expect: ['^Name:\s+app$', '^Name:\s+db$', "bad address 'db'"]
   verifies: [docker-dns, network-isolation]
 - id: clean

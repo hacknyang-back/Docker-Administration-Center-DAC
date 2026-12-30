@@ -119,9 +119,8 @@ examples:
   kind: module
   cmd: |
     for i in busybox debian:bookworm-slim node:22-alpine python:3.13-slim; do
-      docker run -d --name dacedu-p2 --entrypoint /bin/sh $i -c 'sleep 60' > /dev/null
-      sleep 1; echo "$i | $(docker exec dacedu-p2 cat /proc/1/comm)"
-      docker rm -f dacedu-p2 > /dev/null
+      let ++n; docker run -d --name dacedu-p$n --entrypoint /bin/sh $i -c 'sleep 60' > /dev/null
+      sleep 1; echo "$i | $(docker exec dacedu-p$n cat /proc/1/comm)"
     done
   expect: ['^busybox \| sleep$', '^debian:bookworm-slim \| sh$', '^node:22-alpine \| sleep$', '^python:3.13-slim \| sh$']
   verifies: [pid1-signals]

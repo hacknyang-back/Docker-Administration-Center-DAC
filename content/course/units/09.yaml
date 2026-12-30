@@ -91,7 +91,7 @@ extras:
   - { id: du }
   parts:
   - [docker buildx du, '빌드 캐시가 쓰는 디스크입니다. `Private`은 캐시만 쓰는 것, `Shared`는 이미지와 함께 쓰는 것입니다.']
-  say: 지우면 다음 빌드가 처음부터 다시 돕니다. 무엇이 지워지는지 먼저 보고 지우는 방법은 15단원에서 다룹니다.
+  say: 지우면 다음 빌드가 처음부터 다시 돕니다. 무엇이 지워지는지 먼저 보고 지우는 방법은 13단원에서 다룹니다.
 refs: [build-cache, build-cache-invalidation, build-cache-optimize, build-multi-stage, build-provenance, cli-buildx-build, cli-buildx-du, dockerfile-best-practices]
 cleanup: clean
 cleaning:

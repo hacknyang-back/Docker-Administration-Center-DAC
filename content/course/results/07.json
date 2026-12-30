@@ -1,0 +1,130 @@
+{
+ "unit": "07",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+ },
+ "examples": {
+  "files": {
+   "kind": "ok",
+   "cmd": "mkdir bind; docker volume create dacedu-data\ncat > run.sh <<'EOF'\ndocker run -d --init --name dacedu-s -v dacedu-data:/named -v /anon \\\n  -v \"$PWD/bind:/bind\" --tmpfs /mem busybox sleep 3600 > /dev/null\nEOF\ncat > look.sh <<'EOF'\ndocker exec dacedu-s sh -c 'for d in layer named anon bind mem; do\n  printf \" | \"; [ -e /$d/note ] && sha256sum /$d/note | cut -c1-8 | tr -d \"\\n\" || printf 없음\ndone'\nEOF",
+   "out": "dacedu-data",
+   "exit": 0
+  },
+  "life": {
+   "kind": "ok",
+   "cmd": "sh run.sh\ndocker exec dacedu-s sh -c 'mkdir /layer; for d in layer named anon bind mem; do echo 소중한 자료 > /$d/note; done'\necho \"다섯 곳에 씀$(sh look.sh)\"\ndocker stop dacedu-s > /dev/null; docker start dacedu-s > /dev/null; echo \"멈췄다 켬$(sh look.sh)\"\ndocker exec dacedu-s sh -c 'echo 소중한 자료 > /mem/note'\ndocker restart dacedu-s > /dev/null; echo \"메모리에 다시 쓰고 재시작$(sh look.sh)\"",
+   "out": "다섯 곳에 씀 | 1d48c0fd | 1d48c0fd | 1d48c0fd | 1d48c0fd | 1d48c0fd\n멈췄다 켬 | 1d48c0fd | 1d48c0fd | 1d48c0fd | 1d48c0fd | 없음\n메모리에 다시 쓰고 재시작 | 1d48c0fd | 1d48c0fd | 1d48c0fd | 1d48c0fd | 없음",
+   "exit": 0,
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "again": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-s > /dev/null\nsh run.sh\necho \"지우고 새로 만듦$(sh look.sh)\"",
+   "out": "지우고 새로 만듦 | 없음 | 1d48c0fd | 없음 | 1d48c0fd | 없음",
+   "exit": 0,
+   "verifies": [
+    "volumes",
+    "writable-layer"
+   ]
+  },
+  "make": {
+   "kind": "ok",
+   "cmd": "for i in 1 2; do\n  docker run -d --init --name dacedu-r$i -v dacedu-n$i:/named -v /anon busybox sleep 3600 > /dev/null\ndone\ncat > compose.yaml <<'EOF'\nservices:\n  app: { image: busybox, command: sleep 3600, init: true, volumes: ['data:/named', /anon] }\nvolumes: { data: }\nEOF\ndocker compose -p dacedu-r3 --progress quiet up -d\ndocker compose -p dacedu-r4 --progress quiet up -d\nfor c in dacedu-r1 dacedu-r2 dacedu-r3-app-1 dacedu-r4-app-1; do\n  docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/anon\"}}{{.Name}}{{end}}{{end}}' $c > $c.anon\ndone\ncat > left.sh <<'EOF'\nhas() { docker $1 inspect $2 > /dev/null 2>&1 && printf ' | 남음' || printf ' | 지워짐'; }\nhas container $1; has volume $2; has volume $(cat $1.anon)\nEOF",
+   "out": "",
+   "exit": 0
+  },
+  "remove": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-r1 > /dev/null\necho \"docker rm$(sh left.sh dacedu-r1 dacedu-n1)\"\ndocker rm -f -v dacedu-r2 > /dev/null\necho \"docker rm -v$(sh left.sh dacedu-r2 dacedu-n2)\"\ndocker compose -p dacedu-r3 --progress quiet down\necho \"docker compose down$(sh left.sh dacedu-r3-app-1 dacedu-r3_data)\"\ndocker compose -p dacedu-r4 --progress quiet down -v\necho \"docker compose down -v$(sh left.sh dacedu-r4-app-1 dacedu-r4_data)\"\ndocker volume rm dacedu-n1 > /dev/null\necho \"docker rm 다음에 docker volume rm 이름$(sh left.sh dacedu-r1 dacedu-n1)\"",
+   "out": "docker rm | 지워짐 | 남음 | 남음\ndocker rm -v | 지워짐 | 남음 | 지워짐\ndocker compose down | 지워짐 | 남음 | 남음\ndocker compose down -v | 지워짐 | 지워짐 | 지워짐\ndocker rm 다음에 docker volume rm 이름 | 지워짐 | 지워짐 | 남음",
+   "exit": 0,
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "fill": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-html:/usr/share/nginx/html nginx:alpine ls /usr/share/nginx/html\nmkdir empty\ndocker run --rm -v \"$PWD/empty:/usr/share/nginx/html\" nginx:alpine ls /usr/share/nginx/html | wc -l",
+   "out": "50x.html\nindex.html\n0",
+   "exit": 0,
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "ro": {
+   "kind": "fail",
+   "cmd": "docker run --rm -v dacedu-data:/named:ro busybox sh -c 'cat /named/note; echo 고침 > /named/note'",
+   "out": "소중한 자료\nsh: line 0: can't create /named/note: Read-only file system",
+   "exit": 1
+  },
+  "swap": {
+   "kind": "ok",
+   "cmd": "docker run --rm --memory 16m --memory-swap 64m --tmpfs /mem busybox sh -c '\n  head -c 32m /dev/zero > /mem/big\n  echo \"스왑으로 나간 것: $(( $(cat /sys/fs/cgroup/memory.swap.current) / 1048576 ))MB\"'",
+   "out": "스왑으로 나간 것: 17MB",
+   "exit": 0,
+   "varies": [
+    "크기"
+   ],
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "where": {
+   "kind": "ok",
+   "cmd": "docker volume inspect -f '{{.Driver}} | {{.Mountpoint}}' dacedu-data",
+   "out": "local | /var/lib/docker/volumes/dacedu-data/_data",
+   "exit": 0,
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "typo": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-date:/named busybox ls /named | wc -l\ndocker volume ls --filter name=dacedu-dat --format '{{.Name}}'",
+   "out": "0\ndacedu-data\ndacedu-date",
+   "exit": 0,
+   "verifies": [
+    "volumes"
+   ]
+  },
+  "mount": {
+   "kind": "fail",
+   "cmd": "docker run --rm --mount type=bind,source=/no/such/folder,target=/bind busybox ls /bind",
+   "out": "docker: Error response from daemon: invalid mount config for type \"bind\": bind source path does not exist: /no/such/folder\n\nRun 'docker run --help' for more information",
+   "exit": 125
+  },
+  "share": {
+   "kind": "answer",
+   "cmd": "docker run --rm -v dacedu-data:/other busybox sh -c 'echo 다른 컨테이너가 씀 >> /other/note'\ndocker exec dacedu-s cat /named/note",
+   "out": "소중한 자료\n다른 컨테이너가 씀",
+   "exit": 0
+  },
+  "inuse": {
+   "kind": "fail",
+   "cmd": "docker stop dacedu-s\ndocker volume rm -f dacedu-data",
+   "out": "dacedu-s\nError response from daemon: remove dacedu-data: volume is in use - [d14ae5abcc1e28aa3a6d155b24d96d6b947e27021e3b9ce6e4b97055b6eb6e0c]",
+   "exit": 1,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f -v dacedu-s\ndocker volume rm dacedu-data dacedu-date dacedu-html dacedu-n2 dacedu-r3_data",
+   "out": "dacedu-s\ndacedu-data\ndacedu-date\ndacedu-html\ndacedu-n2\ndacedu-r3_data",
+   "exit": 0
+  }
+ }
+}

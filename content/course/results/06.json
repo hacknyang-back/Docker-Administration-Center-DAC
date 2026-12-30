@@ -1,6 +1,6 @@
 {
  "unit": "06",
- "date": "2026-12-30",
+ "date": "2026-12-31",
  "env": {
   "engine": "29.1.3",
   "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
@@ -18,7 +18,7 @@
   "setup": {
    "kind": "ok",
    "cmd": "docker network create dacedu-front\ndocker network create --internal dacedu-back\ndocker run -d --name dacedu-web --network dacedu-front nginx:alpine\ndocker run -d --name dacedu-db --network dacedu-back redis:7-alpine\ndocker run -d --name dacedu-app --network dacedu-front --network dacedu-back busybox sleep 3600",
-   "out": "bc63f312d194af91aca7ae88310337f81c196f6e215ed8e6ae7a147bfdaf8144\nff112dc1344be65ee8a943f0012d55979d89cf7093a010fbee5f581cc09085fb\nb6fba44830740803557b0a9fff30551aca7dbb9e9794505830301318c01343d4\n6ec845d06474a2e108b6e572258c739b0b97c8b66a6c7984670318a01390b108\nb4bfdfceb38b72b04c84f03d71ea5bbe1b2d86e5a3685d101abe5863dc74ab99",
+   "out": "2d51a75662c11c0c3b013edc95ebedb96e0659707cc0e5c291eb34b429e2e36a\n41c96c83cd5fefcdda210ea6eb87e8096e3db749672a34e10c1a70e40b30828a\n405f64b23b655339ddd83938d7dd0515671bf23b1e7e273362e6b47ba0dd92d2\n0b582964e0ed3f23cbc5799c8d5d9fdd4c658dd059d07441ba95bad2a9ac3a54\naa56d7c891ddc1f35564c3b4743ee5803f676d0e2a3af46a4683414d6c523d20",
    "exit": 0,
    "varies": [
     "ID 다섯 개"
@@ -141,7 +141,7 @@
   "pub": {
    "kind": "ok",
    "cmd": "docker run -d --name dacedu-pub -p 127.0.0.1:18080:80 nginx:alpine\ndocker ps --filter name=dacedu-web --filter name=dacedu-pub --format 'table {{.Names}}\\t{{.Ports}}'\nsleep 1; curl -sI http://127.0.0.1:18080 | head -1",
-   "out": "392957901e22ad4aadef0ee33d4578a58f2b3b5ccbbaeb23db2d536ff7502452\nNAMES        PORTS\ndacedu-pub   127.0.0.1:18080->80/tcp\ndacedu-web   80/tcp\nHTTP/1.1 200 OK",
+   "out": "6989d783a02249bb40ec4d83094c95fe63118ea8280b2ec2fe0d324e2c6e2c36\nNAMES        PORTS\ndacedu-pub   127.0.0.1:18080->80/tcp\ndacedu-web   80/tcp\nHTTP/1.1 200 OK",
    "exit": 0,
    "varies": [
     "컨테이너 ID"
@@ -159,7 +159,7 @@
   "ip-moved": {
    "kind": "ok",
    "cmd": "docker exec dacedu-web hostname -i\ndocker stop dacedu-web\ndocker run -d --name dacedu-guest --network dacedu-front busybox sleep 3600\ndocker start dacedu-web\ndocker exec dacedu-web hostname -i\ndocker exec dacedu-app wget -T 3 -qO- http://dacedu-web | grep title",
-   "out": "172.18.0.2\ndacedu-web\n912c63a5b73ca682bdb55ca9de32a6dbded9f2fc1304cbd3d023d88e68500055\ndacedu-web\n172.18.0.4\n<title>Welcome to nginx!</title>",
+   "out": "172.18.0.2\ndacedu-web\nc6581de861750581a8dabc5b9de7033175460fff30c8d2a6513666da1f1377e1\ndacedu-web\n172.18.0.4\n<title>Welcome to nginx!</title>",
    "exit": 0,
    "varies": [
     "IP",
@@ -190,7 +190,7 @@
   "veth": {
    "kind": "ok",
    "cmd": "N=$(docker exec dacedu-pub cat /sys/class/net/eth0/iflink)\nip -o link | grep \"^$N:\" | cut -d' ' -f1-11",
-   "out": "1451: vethd442f3e@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP",
+   "out": "3343: veth6b74b99@if2: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue master docker0 state UP",
    "exit": 0,
    "varies": [
     "번호와 veth 이름"
@@ -235,7 +235,7 @@
   "alias": {
    "kind": "ok",
    "cmd": "docker run -d --name dacedu-alias --network dacedu-front --network-alias site nginx:alpine\nsleep 1; docker exec dacedu-app wget -T 3 -qO- http://site | grep title",
-   "out": "d9b1819052c038bac89cdb5bed0a5ce294538c5eab6efacc9b4d677c9fe2724c\n<title>Welcome to nginx!</title>",
+   "out": "0bc82f737668bec42c102f46fd835e4e2f927ded5cdfa1ecbf1e90e0aa10e659\n<title>Welcome to nginx!</title>",
    "exit": 0,
    "varies": [
     "컨테이너 ID"
@@ -270,9 +270,9 @@
   },
   "m-compose": {
    "kind": "module",
-   "cmd": "cat > compose.yaml <<'EOF'\nname: dacedu-names\nservices:\n  web: { image: busybox, command: sleep 600, init: true, networks: [front] }\n  app: { image: busybox, command: sleep 600, init: true, networks: [front, back] }\n  db: { image: busybox, command: sleep 600, init: true, networks: [back] }\nnetworks: { front: , back: { internal: true } }\nEOF\ndocker compose --progress quiet up -d\ndocker compose exec -T web nslookup -type=a app | grep ^Name\ndocker compose exec -T app nslookup -type=a db | grep ^Name\ndocker compose exec -T web ping -c 1 db\ndocker compose --progress quiet down",
+   "cmd": "cat > compose.yaml <<'EOF'\nname: dacedu-names\nservices:\n  web: { image: busybox, command: sleep 600, init: true, networks: [front] }\n  app: { image: busybox, command: sleep 600, init: true, networks: [front, back] }\n  db: { image: busybox, command: sleep 600, init: true, networks: [back] }\nnetworks: { front: , back: { internal: true } }\nEOF\ndocker compose --progress quiet up -d\ndocker compose exec -T web nslookup -type=a app | grep ^Name\ndocker compose exec -T app nslookup -type=a db | grep ^Name\ndocker compose exec -T web ping -c 1 db",
    "out": "Name:\tapp\nName:\tdb\nping: bad address 'db'",
-   "exit": 0,
+   "exit": 1,
    "verifies": [
     "docker-dns",
     "network-isolation"

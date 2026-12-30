@@ -875,3 +875,8 @@
   url: https://distribution.github.io/distribution/about/insecure/
   checkedAt: 2026-12-31
   status: stable
+- id: kernel-tmpfs
+  title: { ko: "리눅스 커널: tmpfs와 스왑", en: "Linux kernel: tmpfs" }
+  url: https://docs.kernel.org/filesystems/tmpfs.html
+  checkedAt: 2026-12-31
+  status: stable

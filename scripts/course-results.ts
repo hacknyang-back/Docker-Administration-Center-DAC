@@ -2,12 +2,12 @@
 //   node scripts/course-results.ts make  [02 06]   run them and write content/course/results/<unit>.json
 //   node scripts/course-results.ts check [02 06]   run them again and compare with what is saved. Values that vary (ID, PID, IP) are not compared,
 //                                                  their meaning is (the process is 1 inside and another number outside)
-// Everything it makes is named dacedu-… . It stops when such a name is already there, writes down each ID it made, and removes only those.
+// Everything it makes is named dacedu-…, but for the template three-tier and Easy 16, which keep their own names (tpl-3tier, dac-3tier). It stops when such a name is already there, writes down each ID it made, and removes only those.
 // Images it built, their build cache and unnamed volumes are written down too. It pulls no image from outside, opens ports on 127.0.0.1 only, and needs no root.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces, release, tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import YAML from 'yaml';
 import { judge, leaks, same, type Example, type Results } from './course-lib.ts';
 
@@ -22,7 +22,7 @@ const lines = (s: string) => s.split('\n').filter(Boolean);
 const KINDS = { container: ['ps', '-a', '--no-trunc', '--format', '{{.ID}} {{.Names}}'], network: ['network', 'ls', '--no-trunc', '--format', '{{.ID}} {{.Name}}'], volume: ['volume', 'ls', '--format', '{{.Name}} {{.Name}}'] } as const;
 type Kind = keyof typeof KINDS;
 const list = (k: Kind) => new Map(lines(docker(...KINDS[k])).map((l) => l.split(' ') as [string, string]));
-const mine = (name: string) => /(^|\/)dacedu-/.test(name); // also localhost:5000/dacedu-…
+const mine = (name: string) => /(^|\/)(dacedu-|tpl-3tier|dac-3tier)/.test(name); // also localhost:5000/dacedu-…
 /** Tag → ID, and ID → ID for an image that has lost its tag. */
 const images = () => new Map(lines(docker('images', '--no-trunc', '--format', '{{.Repository}}:{{.Tag}} {{.ID}}')).map((l) => l.split(' ')).map(([t, id]) => [t.includes('<none>') ? id : t, id] as [string, string]));
 const cache = () => new Set(lines(docker('buildx', 'du', '--format', 'json')).map((l) => JSON.parse(l).ID as string));
@@ -35,13 +35,15 @@ if (taken.length) { console.error(`NOT RUN: these names are already in use, and 
 
 const made = new Map<string, Kind>(); // the IDs this run made
 const madeImages = new Map<string, string>(), madeCache = new Set<string>(); // tag or ID → ID
-const ledger = join(mkdtempSync(join(tmpdir(), 'dac-course-')), 'made.txt');
+const ledger = join(mkdtempSync(join(tmpdir(), 'dac-course-')), 'made.txt'), written = new Set<string>();
 const note = () => {
   for (const k of ['container', 'network', 'volume'] as const) for (const [id, name] of list(k)) if (mine(name) && !before[k].has(id)) made.set(id, k);
   // the unnamed volumes of those containers: they stay when a container is removed without -v
   for (const [id, k] of made) if (k === 'container' && list('container').has(id)) for (const v of lines(docker('inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}', id))) if (!before.volume.has(v)) made.set(v, 'volume');
   for (const [tag, id] of images()) if (!images0.has(tag) && (mine(tag) || [...madeImages.values()].includes(tag))) madeImages.set(tag, id);
-  writeFileSync(ledger, [...[...made].map(([id, k]) => `${k} ${id}`), ...[...madeImages].map(([t, id]) => `image ${t} ${id}`), ...[...madeCache].map((id) => `cache ${id}`)].join('\n') + '\n');
+  // the ledger only grows: what was made stays readable after it is gone
+  const now = [...[...made].map(([id, k]) => `${k} ${id}`), ...[...madeImages].map(([t, id]) => `image ${t} ${id}`), ...[...madeCache].map((id) => `cache ${id}`)].filter((l) => !written.has(l));
+  for (const l of now) { written.add(l); appendFileSync(ledger, l + '\n'); }
 };
 /** What the build cache got since `was`. */
 const noteCache = (was: Set<string>) => { for (const id of cache()) if (!was.has(id) && !cache0.has(id)) madeCache.add(id); note(); };
@@ -53,16 +55,24 @@ const sweep = () => { for (const k of ['container', 'network', 'volume'] as cons
   made.clear(); madeImages.clear(); madeCache.clear(); };
 process.on('SIGINT', () => { try { note(); sweep(); } finally { process.exit(130); } });
 
+/** The files a student gets: a template (Templates → create) or the files of an Easy step, in a folder of the same name. */
+const project = (name: string, cwd: string) => {
+  const t = join(import.meta.dirname, '../templates', name);
+  if (existsSync(t)) { cpSync(t, join(cwd, name), { recursive: true }); return; }
+  const dir = join(import.meta.dirname, '../content/easy');
+  for (const f of readdirSync(dir).filter((f) => f.startsWith(name))) for (const { path, content } of YAML.parse(readFileSync(join(dir, f), 'utf8')).files) { mkdirSync(dirname(join(cwd, path)), { recursive: true }); writeFileSync(join(cwd, path), content); }
+};
 const env = { engine: docker('version', '--format', '{{.Server.Version}}'), compose: docker('compose', 'version', '--short'), kernel: release(), cgroup: 'v' + docker('info', '--format', '{{.CgroupVersion}}'), os: docker('info', '--format', '{{.OperatingSystem}}'), arch: docker('info', '--format', '{{.Architecture}}') };
 const count = { ok: [0, 0], fail: [0, 0], answer: [0, 0], module: [0, 0] };
 let bad = 0;
 for (const unit of units) {
-  const { images, examples } = YAML.parse(readFileSync(join(C, 'examples', unit + '.yaml'), 'utf8')) as { images: string[]; examples: Example[] };
+  const { images, projects = [], examples } = YAML.parse(readFileSync(join(C, 'examples', unit + '.yaml'), 'utf8')) as { images: string[]; projects?: string[]; examples: Example[] };
   const file = join(C, 'results', unit + '.json'), old: Results | null = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   const digests = Object.fromEntries(images.map((i) => { const d = JSON.parse(docker('image', 'inspect', '--format', '{{json .RepoDigests}}', i)); if (!d[0]) throw new Error(`${i} has no digest: pull it first`); return [i, d[0]]; }));
   const out: Results = { unit, date: new Date().toLocaleDateString('sv-SE'), env, images: digests, examples: {} };
   if (mode === 'check' && !old) { console.log(`✗ ${unit}: no saved results`); bad++; continue; }
   const cwd = mkdtempSync(join(tmpdir(), 'dac-course-run-')), vars: Record<string, string> = {};
+  for (const p of projects) project(p, cwd);
   try {
     for (const e of examples) {
       if (e.wait) spawnSync('sleep', [String(e.wait)]);
