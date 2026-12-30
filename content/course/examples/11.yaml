@@ -1,0 +1,165 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'redis:7-alpine']
+examples:
+- id: hand
+  kind: ok
+  cmd: |
+    docker network create dacedu-hand > /dev/null
+    docker volume create dacedu-hand > /dev/null
+    docker run -d --name dacedu-hand-db --network dacedu-hand -v dacedu-hand:/data redis:7-alpine > /dev/null
+    docker run -d --name dacedu-hand-app --init --network dacedu-hand -p 127.0.0.1:18091:3000 -e MESSAGE='손으로 v1' \
+      busybox sh -c 'mkdir /www; echo "$MESSAGE" > /www/index.html; httpd -f -p 3000 -h /www' > /dev/null
+    sleep 1; curl -s http://127.0.0.1:18091
+  expect: ['^손으로 v1$']
+- id: file
+  kind: ok
+  cmd: |
+    mkdir dacedu-shop; cd dacedu-shop; echo 'MESSAGE=파일로 v1' > .env
+    cat > compose.yaml <<'EOF'
+    services:
+      app:
+        image: busybox
+        init: true
+        command: sh -c 'mkdir -p /www; echo "$$MESSAGE" > /www/index.html; httpd -f -p 3000 -h /www'
+        environment: { MESSAGE: "${MESSAGE}" }
+        ports: ["127.0.0.1:18092:3000"]
+        depends_on: { db: { condition: service_healthy } }
+      db:
+        image: redis:7-alpine
+        volumes: ["db-data:/data"]
+        healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 1s }
+    volumes: { db-data: }
+    EOF
+  expect: ['^$']
+- id: up
+  kind: ok
+  cmd: |
+    cd dacedu-shop; docker compose --progress quiet up -d
+    docker compose ps -a --format '{{.Service}} | {{.Name}} | {{.State}} | {{.Health}}'
+    sleep 1; curl -s http://127.0.0.1:18092
+    docker network ls --filter name=dacedu-shop --format '네트워크 {{.Name}}'
+    docker volume ls --filter name=dacedu-shop --format '볼륨 {{.Name}}'
+  expect: ['^app \| dacedu-shop-app-1 \| running \| $', '^db \| dacedu-shop-db-1 \| running \| healthy$', '^파일로 v1$', '^네트워크 dacedu-shop_default$', '^볼륨 dacedu-shop_db-data$']
+  verifies: [compose-model]
+- id: config
+  kind: ok
+  cmd: cd dacedu-shop; docker compose config app | grep -v '^name'
+  expect: ['MESSAGE: 파일로 v1', 'host_ip: 127\.0\.0\.1', 'published: "18092"', 'condition: service_healthy']
+  verifies: [compose-model]
+- id: actual
+  kind: ok
+  cmd: |
+    docker inspect -f 'image: {{.Config.Image}}
+    environment: {{index .Config.Env 0}}
+    ports: {{json .HostConfig.PortBindings}}
+    networks: {{range $n, $x := .NetworkSettings.Networks}}{{$n}}{{end}}
+    init: {{.HostConfig.Init}}' dacedu-shop-app-1
+  expect: ['^image: busybox$', '^environment: MESSAGE=파일로 v1$', '18092', '^networks: dacedu-shop_default$', '^init: true$']
+- id: env
+  kind: ok
+  cmd: |
+    cd dacedu-shop
+    look() { sleep 1; echo "$1 | $(curl -s http://127.0.0.1:18092) | $(docker compose ps -aq app | cut -c1-12) | $(docker compose ps -aq db | cut -c1-12)"; }
+    look '고치기 전'
+    sed -i 's/v1/v2/' .env
+    docker compose --progress quiet restart app; look '.env를 고치고 restart'
+    docker compose --progress quiet up -d; look '이어서 up -d'
+  save: { a0: '^고치기 전 \| 파일로 v1 \| (\w+)', d0: '^고치기 전 .* (\w+)$', a1: 'restart \| 파일로 v1 \| (\w+)', a2: 'up -d \| 파일로 v2 \| (\w+)', d2: 'up -d .* (\w+)$' }
+  equal: [[a0, a1], [d0, d2]]
+  differ: [[a1, a2]]
+  varies: [{ what: 컨테이너 ID, re: '\b[0-9a-f]{12}\b' }]
+  verifies: [compose-model]
+- id: hash
+  kind: ok
+  cmd: |
+    cd dacedu-shop; same() { [ "$(docker compose config --hash $1 | cut -d' ' -f2)" = "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' dacedu-shop-$1-1)" ] && echo "$1 | 같음" || echo "$1 | 다름"; }
+    sed -i 's/interval: 1s/interval: 2s/' compose.yaml
+    same app; same db
+  expect: ['^app \| 같음\ndb \| 다름$']
+  verifies: [compose-model]
+- id: envfile
+  kind: ok
+  cmd: |
+    mkdir dacedu-env; cd dacedu-env; echo 'FROM_DOTENV=1' > .env; echo 'FROM_ENVFILE=2' > app.env
+    cat > compose.yaml <<'EOF'
+    services:
+      app: { image: busybox, command: env, env_file: app.env }
+    EOF
+    docker compose --progress quiet run --rm app | grep -c FROM_DOTENV
+    docker compose --progress quiet run --rm app | grep FROM_ENVFILE
+  expect: ['^0\nFROM_ENVFILE=2$']
+  verifies: [compose-model]
+- id: profiles
+  kind: ok
+  cmd: |
+    mkdir dacedu-prof; cd dacedu-prof
+    cat > compose.yaml <<'EOF'
+    services:
+      app: { image: busybox }
+      tool: { image: busybox, profiles: [debug] }
+    EOF
+    echo "그냥: $(docker compose config --services | sort | xargs)"
+    echo "--profile debug: $(docker compose --profile debug config --services | sort | xargs)"
+  expect: ['^그냥: app$', '^--profile debug: app tool$']
+- id: merge
+  kind: ok
+  cmd: |
+    mkdir dacedu-merge; cd dacedu-merge
+    cat > compose.yaml <<'EOF'
+    services:
+      app: { image: busybox, environment: { MODE: 개발 }, ports: ["127.0.0.1:18093:80"] }
+    EOF
+    cat > compose.prod.yaml <<'EOF'
+    services:
+      app: { environment: { MODE: 운영 }, ports: ["127.0.0.1:18094:80"], restart: unless-stopped }
+    EOF
+    docker compose -f compose.yaml -f compose.prod.yaml config | grep -E 'MODE|published|restart'
+  expect: ['MODE: 운영', '18093', '18094', 'restart: unless-stopped']
+  reject: ['개발']
+- id: secrets
+  kind: ok
+  cmd: |
+    mkdir dacedu-files; cd dacedu-files; echo not-a-real-one > pw.txt
+    cat > compose.yaml <<'EOF'
+    services:
+      app:
+        build: { context: ., dockerfile_inline: "FROM busybox\nRUN echo 빌드됨 > /made" }
+        image: dacedu-tool:1
+        command: sh -c 'cat /made /motd /run/secrets/pw; env | grep not-a-real || echo 환경 변수에는 없음'
+        configs: [motd]
+        secrets: [pw]
+    configs: { motd: { content: "설정 파일의 내용\n" } }
+    secrets: { pw: { file: pw.txt } }
+    EOF
+    docker compose --progress quiet build
+    docker compose --progress quiet run --rm app
+  expect: ['^빌드됨\n설정 파일의 내용\nnot-a-real-one\n환경 변수에는 없음$']
+- id: stop
+  kind: ok
+  cmd: |
+    cd dacedu-shop
+    docker compose logs --tail 1 db | cut -c1-90
+    docker compose --progress quiet stop
+    docker compose ps -a --format '{{.Service}} | {{.State}}'
+  expect: ['^db-1 .*eady to accept connections', '^app \| exited$', '^db \| exited$']
+  varies: [{ what: 로그의 시각, re: '\d+:M .*(?= \* )' }]
+- id: order
+  kind: ok
+  cmd: cd dacedu-shop; docker compose --progress plain up -d 2>&1 | grep -E 'Healthy|Started'
+  expect: ['db-1 +Started\s+Container dacedu-shop-db-1 +Healthy\s+Container dacedu-shop-app-1 +Started$']
+  verifies: [compose-model]
+- id: back
+  kind: answer
+  cmd: |
+    cd dacedu-shop; docker compose exec -T db redis-cli set color blue
+    docker compose --progress quiet down
+    docker compose --progress quiet up -d
+    docker compose exec -T db redis-cli get color
+  expect: ['^OK\nblue$']
+- id: clean
+  kind: ok
+  cmd: |
+    for d in shop env files; do (cd dacedu-$d; docker compose --progress quiet down -v); done
+    docker rm -f -v dacedu-hand-app dacedu-hand-db
+    docker network rm dacedu-hand; docker volume rm dacedu-hand; docker rmi dacedu-tool:1 | grep Untagged
+  expect: ['^dacedu-hand-app$', '^dacedu-hand-db$', '^Untagged: dacedu-tool:1$']

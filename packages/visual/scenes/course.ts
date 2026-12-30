@@ -311,3 +311,26 @@ export const courseStorage: Scene = {
     { when: { view: 'mask' }, caption: { ko: 'bind mount는 복사하지 않습니다. 호스트의 빈 폴더가 그 자리를 가려서 비어 보입니다. 이미지의 파일이 지워진 것은 아닙니다.', en: 'A bind mount copies nothing: the empty folder hides the files.' }, show: ['img2', 'dir', 'see2'], on: ['dir', 'see2'], flow: ['m2'], mark: { see2: 'warn' } },
   ],
 };
+
+export const courseCompose: Scene = {
+  id: 'scene-course-compose', title: { ko: '파일에 적은 모양과 실제 모양', en: 'What the file says and what is running' }, w: 900, h: 290,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'up', label: { ko: '① up이 하는 일', en: '1. What up does' } }, { v: 'env', label: { ko: '② .env를 고치면', en: '2. After .env changes' } }] }],
+  nodes: [
+    { id: 'file', kind: 'file', x: 14, y: 90, w: 190, h: 56, label: 'compose.yaml', sub: '원하는 모양' }, { id: 'env', kind: 'file', x: 14, y: 190, w: 190, h: 56, label: '.env', sub: 'MESSAGE=v1', hidden: true }, { id: 'env2', kind: 'file', x: 14, y: 190, w: 190, h: 56, label: '.env', sub: 'MESSAGE=v2', hidden: true },
+    { id: 'cfg', kind: 'cli', x: 264, y: 90, w: 190, h: 56, label: 'docker compose', sub: '파일과 실제를 견줌' },
+    { id: 'z', kind: 'zone', x: 520, y: 8, w: 366, h: 274, label: '프로젝트 dacedu-shop' },
+    { id: 'net', kind: 'network', x: 536, y: 44, w: 160, h: 50, label: '네트워크', sub: 'default', hidden: true }, { id: 'vol', kind: 'volume', x: 710, y: 44, w: 160, h: 50, label: '볼륨', sub: 'db-data', hidden: true },
+    { id: 'db', kind: 'container', x: 710, y: 124, w: 160, h: 56, label: 'db', sub: 'healthy', hidden: true }, { id: 'app', kind: 'container', x: 536, y: 124, w: 160, h: 56, label: 'app', sub: 'MESSAGE=v1', hidden: true },
+    { id: 'app2', kind: 'container', x: 536, y: 124, w: 160, h: 56, label: 'app (새 컨테이너)', sub: 'MESSAGE=v2', hidden: true }, { id: 'keep', kind: 'note', x: 716, y: 196, w: 150, h: 40, label: '바뀐 것이 없어 그대로', hidden: true },
+  ],
+  edges: [{ id: 'f', from: 'file', to: 'cfg' }, { id: 'e', from: 'env', to: 'cfg' }, { id: 'e2', from: 'env2', to: 'cfg' }, { id: 'n', from: 'cfg', to: 'net' }, { id: 'a', from: 'cfg', to: 'app' }, { id: 'a2', from: 'cfg', to: 'app2' }, { id: 'dv', from: 'vol', to: 'db' }],
+  steps: [
+    { when: { view: 'up' }, caption: { ko: 'docker compose up -d: 파일에 적은 모양을 읽고, 지금 있는 것과 견줍니다. 아직 아무것도 없습니다.', en: 'up reads the file and compares it with what exists: nothing yet.' }, on: ['file', 'cfg'], flow: ['f'] },
+    { when: { view: 'up' }, caption: { ko: '네트워크와 볼륨부터 만듭니다. 이름 앞에 프로젝트 이름이 붙습니다.', en: 'Networks and volumes first.' }, show: ['net', 'vol'], on: ['cfg', 'net', 'vol'], flow: ['n'] },
+    { when: { view: 'up' }, caption: { ko: 'app이 db를 기다리게 적었으니(depends_on) db를 먼저 켜고, 헬스체크가 healthy가 될 때까지 기다립니다.', en: 'db first, until its health check passes.' }, show: ['db'], on: ['db', 'vol'], flow: ['dv'] },
+    { when: { view: 'up' }, caption: { ko: '그다음 app을 켭니다. 둘은 같은 네트워크에 있어 서비스 이름 db로 부를 수 있습니다.', en: 'Then app, on the same network.' }, show: ['app'], on: ['app', 'db', 'net'], flow: ['a'] },
+    { when: { view: 'env' }, caption: { ko: '컨테이너를 만들 때 .env의 값이 app의 환경 변수로 굳었습니다.', en: 'The value of .env was fixed when app was made.' }, show: ['env', 'net', 'vol', 'db', 'app'], on: ['env', 'app'], flow: ['e', 'a'] },
+    { when: { view: 'env' }, caption: { ko: '.env를 v2로 고치고 restart: 같은 컨테이너를 껐다 켤 뿐이라 여전히 v1입니다.', en: 'restart: the same container, still v1.' }, hide: ['env'], show: ['env2'], on: ['env2', 'app'], mark: { app: 'warn' } },
+    { when: { view: 'env' }, caption: { ko: 'up -d: 파일과 실제를 견줘, 달라진 app만 새로 만듭니다. db는 그대로이고 볼륨의 자료도 남습니다.', en: 'up -d: only app is made again.' }, hide: ['app'], show: ['app2', 'keep'], on: ['env2', 'cfg', 'app2', 'keep'], flow: ['e2', 'a2'] },
+  ],
+};
