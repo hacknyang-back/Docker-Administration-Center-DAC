@@ -23,7 +23,7 @@ sections:
 - title: 'stop이 10초 걸릴 때'
   half: true
   runs:
-  - { id: slow, title: PID 1이 sleep }
+  - { id: slow }
   parts:
   - [docker run -d --name, 이름을 정해 뒤에서 켭니다.]
   - ['TIMEFORMAT=''%1R초''; time', '`time`은 뒤의 명령이 걸린 시간을 잽니다. 앞의 것은 그 시간을 소수점 한 자리로 적으라는 셸의 설정입니다.']
@@ -32,7 +32,7 @@ sections:
 - title: --init을 붙이면
   half: true
   runs:
-  - { id: init, title: PID 1이 docker-init }
+  - { id: init }
   say: '이번에는 docker-init이 PID 1이고 `sleep`은 그 자식입니다. docker-init이 신호를 전해 주고, 자식은 PID 1이 아니므로 바로 끝납니다. 143 = 128+15(SIGTERM)입니다. 앱이 SIGTERM을 받아 하던 일을 마치고 끝내는 것(graceful shutdown)이 가장 좋습니다.'
 - title: 왜 끝났나를 숫자로 가린다
   text: 위의 둘에, 할 일을 마친 것과 오류로 끝난 것과 `kill`한 것을 더해 견줍니다.
