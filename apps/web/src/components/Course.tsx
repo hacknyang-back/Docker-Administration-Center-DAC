@@ -49,10 +49,10 @@ function Run({ r, x, small }: { r: Saved; x?: Partial<Shown>; small?: boolean })
     <div className={'run' + (small ? ' small-run' : '') + (r.exit ? ' failed' : '')}>
       {x?.title && <h4>{x.title}</h4>}
       <Cmd cmd={r.cmd} wrap={false} does={r.does} />
-      <div className="run-out">
+      {(r.out || r.exit !== 0) && <div className="run-out">
         {x?.fold ? <details><summary>결과 보기 <span className="muted">(달라질 수 있음: {r.varies?.join(', ')})</span></summary>{out}</details> : out}
         {!x?.fold && (r.exit !== 0 || (r.varies && !small)) && <div className="run-note">{r.exit !== 0 && <span className="bad"><CircleX aria-hidden="true" />실패 (종료 코드 {r.exit})</span>}{r.varies && !small && <span>달라질 수 있음: {r.varies.join(', ')}</span>}</div>}
-      </div>
+      </div>}
     </div>
   );
 }

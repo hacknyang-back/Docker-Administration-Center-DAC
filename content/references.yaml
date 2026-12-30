@@ -715,10 +715,10 @@
   url: https://www.redhat.com/en/topics/virtualization/what-is-a-hypervisor
   checkedAt: 2026-12-30
   status: stable
-- id: kvm-home
-  title: { ko: "KVM: 리눅스 커널의 가상화", en: "KVM" }
-  url: https://linux-kvm.org/page/Main_Page
-  checkedAt: 2026-12-30
+- id: kernel-kvm
+  title: { ko: "리눅스 커널: KVM", en: "Linux kernel: KVM" }
+  url: https://docs.kernel.org/virt/kvm/index.html
+  checkedAt: 2026-12-31
   status: stable
 - id: man-chroot
   title: { ko: "chroot(2): 보안을 위한 것이 아님", en: "chroot(2)" }
@@ -848,5 +848,15 @@
 - id: build-cache-invalidation
   title: { ko: "빌드 캐시가 무효가 되는 규칙", en: "Build cache invalidation" }
   url: https://docs.docker.com/build/cache/invalidation/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-cache-optimize
+  title: { ko: "빌드 캐시를 잘 쓰는 법", en: "Optimize cache usage in builds" }
+  url: https://docs.docker.com/build/cache/optimize/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-provenance
+  title: { ko: "빌드 출처 정보 (provenance)", en: "Provenance attestations" }
+  url: https://docs.docker.com/build/metadata/attestations/slsa-provenance/
   checkedAt: 2026-12-31
   status: stable

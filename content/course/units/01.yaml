@@ -100,7 +100,7 @@ extras:
 - title: Kubernetes는 언제 필요한가
   text: |
     서버 한 대라면 Docker와 Compose로 됩니다. 서버가 여러 대이고, 한 대가 죽어도 다른 서버에서 컨테이너를 다시 켜야 하면 Kubernetes 같은 **오케스트레이션**(orchestration) 도구를 씁니다. 17단원 끝에서 다시 봅니다.
-refs: [engine-overview, docker-what-container, redhat-hypervisor, kvm-home, man-chroot, freebsd-jails, lxc-intro, oci-overview, k8s-overview, man-namespaces]
+refs: [engine-overview, docker-what-container, redhat-hypervisor, kernel-kvm, man-chroot, freebsd-jails, lxc-intro, oci-overview, k8s-overview, man-namespaces]
 cleanup: clean
 cleaning:
   parts:

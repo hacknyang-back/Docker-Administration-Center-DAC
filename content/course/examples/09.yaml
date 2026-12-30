@@ -1,0 +1,126 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'node:22-alpine', 'nginx:alpine']
+examples:
+- id: files
+  kind: ok
+  cmd: |
+    mkdir dacedu-cache; cd dacedu-cache; echo '라이브러리 1.0' > deps.txt; echo '첫 화면' > app.txt
+    cat > Dockerfile <<'EOF'
+    FROM busybox
+    WORKDIR /app
+    COPY deps.txt .
+    RUN sleep 2; cp deps.txt installed.txt
+    COPY app.txt .
+    CMD ["cat", "installed.txt", "app.txt"]
+    EOF
+  expect: ['^$']
+- id: seven
+  kind: ok
+  cmd: |
+    cd dacedu-cache
+    build() {
+      s=$(date +%s%N); docker build --progress=plain -t dacedu-cache . > log.txt 2>&1
+      t=$(( ($(date +%s%N) - s) / 100000000 ))
+      step() { n=$(grep -F "] $1" log.txt | head -1 | cut -d' ' -f1); grep -q "^$n CACHED" log.txt && echo CACHED || echo 실행; }
+      echo "$1 | $(step 'COPY deps') | $(step RUN) | $(step 'COPY app') | $((t / 10)).$((t % 10))초"
+    }
+    build '1 처음'
+    build '2 그대로 다시'
+    echo '고친 화면' > app.txt; build '3 소스 수정'
+    echo '라이브러리 2.0' > deps.txt; build '4 의존성 수정'
+    sed -i 's/sleep 2/sleep 1/' Dockerfile; build '5 Dockerfile 수정'
+  expect: ['^1 처음 \| 실행 \| 실행 \| 실행 \| [2-9]\.\d초$', '^2 그대로 다시 \| CACHED \| CACHED \| CACHED \| [01]\.\d초$', '^3 소스 수정 \| CACHED \| CACHED \| 실행 \| [01]\.\d초$', '^4 의존성 수정 \| 실행 \| 실행 \| 실행 \| [2-9]\.\d초$', '^5 Dockerfile 수정 \| CACHED \| 실행 \| 실행 \| [1-9]\.\d초$']
+  varies: [{ what: 걸린 시간, re: '[\d.]+(?=초$)' }]
+  verifies: [build-cache]
+- id: log
+  kind: ok
+  cmd: docker build --progress=plain -t dacedu-cache dacedu-cache 2>&1 | grep -E '^#[0-9]+ (\[[2-9]/|CACHED)'
+  expect: ['\[4/5\] RUN sleep 1', '^#\d+ CACHED$']
+  varies: [{ what: 단계의 차례와 번호, re: '^#\d+', order: true }]
+  verifies: [build-cache]
+- id: touch
+  kind: ok
+  cmd: |
+    cd dacedu-cache; touch app.txt
+    docker build --progress=plain -t dacedu-cache . 2>&1 | grep -c '^#[0-9]* CACHED'
+  expect: ['^[45]$']
+- id: id
+  kind: answer
+  cmd: |
+    for p in true false; do
+      for n in 1 2; do
+        docker build -q --provenance=$p -t dacedu-same-$p dacedu-cache > /dev/null; sleep 1
+        echo "출처 정보 $p, $n번째 | $(docker image inspect -f '{{.Id}}' dacedu-same-$p | cut -c8-19)"
+      done
+    done
+  save: { a1: '^출처 정보 true, 1번째 \| (\w+)$', a2: '^출처 정보 true, 2번째 \| (\w+)$', b1: '^출처 정보 false, 1번째 \| (\w+)$', b2: '^출처 정보 false, 2번째 \| (\w+)$' }
+  equal: [[b1, b2]]
+  differ: [[a1, a2]]
+  varies: [{ what: 이미지 ID, re: '\w{12}$' }]
+- id: wrong
+  kind: ok
+  cmd: |
+    mkdir dacedu-wrong; cd dacedu-wrong; echo '라이브러리 1.0' > deps.txt; echo '첫 화면' > app.txt
+    printf 'FROM busybox\nWORKDIR /app\nCOPY . .\nRUN sleep 2; cp deps.txt installed.txt\n' > Dockerfile
+    docker build -q -t dacedu-wrong . > /dev/null
+    echo '고친 화면' > app.txt
+    TIMEFORMAT='소스만 고쳤는데 %1R초'; time docker build -q -t dacedu-wrong . > /dev/null
+  expect: ['^소스만 고쳤는데 [2-9]\.\d초$']
+  varies: [{ what: 걸린 시간, re: '[\d.]+(?=초$)' }]
+- id: stages
+  kind: ok
+  cmd: |
+    mkdir dacedu-site; cd dacedu-site
+    echo "require('fs').writeFileSync('index.html', '<h1>만든 페이지</h1>\n')" > build.js
+    printf 'FROM node:22-alpine\nWORKDIR /src\nCOPY build.js .\nRUN node build.js\n' > one.Dockerfile
+    cat > two.Dockerfile <<'EOF'
+    FROM node:22-alpine AS build
+    WORKDIR /src
+    COPY build.js .
+    RUN node build.js
+
+    FROM nginx:alpine
+    COPY --from=build /src/index.html /usr/share/nginx/html/
+    EOF
+    docker build -q -f one.Dockerfile -t dacedu-one . > /dev/null
+    docker build -q -f two.Dockerfile -t dacedu-two . > /dev/null
+  expect: ['^$']
+- id: sizes
+  kind: ok
+  cmd: |
+    for i in dacedu-one dacedu-two; do
+      echo "$i | $(docker images --format '{{.Size}}' $i) | $(docker run --rm --entrypoint sh $i -c 'which node || echo 없음')"
+    done
+    docker run --rm dacedu-two cat /usr/share/nginx/html/index.html
+  expect: ['^dacedu-one \| \d+MB \| /usr/local/bin/node$', '^dacedu-two \| \d+MB \| 없음$', '^<h1>만든 페이지</h1>$']
+  varies: [{ what: 크기, re: '\d+(?=MB)' }]
+  verifies: [multi-stage]
+- id: target
+  kind: ok
+  cmd: |
+    docker build -q --target build -f dacedu-site/two.Dockerfile -t dacedu-target dacedu-site > /dev/null
+    docker run --rm dacedu-target ls /src
+  expect: ['^build\.js\nindex\.html$']
+  verifies: [multi-stage]
+- id: mount
+  kind: ok
+  cmd: |
+    for v in 1.0 2.0; do
+      docker build --progress=plain --build-arg V=$v -t dacedu-mount - 2>&1 <<'EOF' | grep -oE '(받음|있음): .*[0-9]$'
+    FROM busybox
+    ARG V
+    RUN --mount=type=cache,target=/pkg,id=dacedu-pkg if [ -e /pkg/lib ]; then echo "있음: 다시 받지 않고 $V"; else echo x > /pkg/lib; echo "받음: 처음 $V"; fi
+    EOF
+    done
+  expect: ['^받음: 처음 1\.0$', '^있음: 다시 받지 않고 2\.0$']
+  verifies: [build-cache]
+- id: du
+  kind: ok
+  cmd: docker buildx du | tail -4
+  expect: ['^Reclaimable:', '^Total:']
+  varies: [{ what: 모든 숫자, re: '[\d.]+[kMG]?B' }]
+  verifies: [build-cache]
+- id: clean
+  kind: ok
+  cmd: docker rmi dacedu-cache dacedu-same-true dacedu-same-false dacedu-wrong dacedu-one dacedu-two dacedu-target dacedu-mount | grep Untagged
+  expect: ['^Untagged: dacedu-cache:latest$', '^Untagged: dacedu-mount:latest$']

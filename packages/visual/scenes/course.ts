@@ -232,3 +232,31 @@ export const courseDockerfile: Scene = {
     { caption: { ko: '컨테이너를 몇 번 켜도 빌드는 다시 하지 않습니다. Dockerfile을 고쳤으면 빌드하고, 컨테이너를 새로 만들어야 합니다.', en: 'Running again does not build again. After a change: build, then a new container.' }, on: ['i0', 'i1', 'i2', 'i3', 'cp', 'cw'] },
   ],
 };
+
+const chain = ['FROM busybox', 'COPY deps.txt .', 'RUN 라이브러리 설치', 'COPY app.txt .', 'CMD'];
+const both = ['FROM node AS build', 'COPY, RUN: 만들기', 'index.html'];
+export const courseCache: Scene = {
+  id: 'scene-course-cache', title: { ko: '어느 단계가 다시 도나', en: 'Which steps run again' }, w: 900, h: 264,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'cache', label: { ko: '① 빌드 캐시', en: '1. The build cache' } }, { v: 'multi', label: { ko: '② 여러 단계 빌드', en: '2. Multi-stage build' } }] }],
+  nodes: [
+    ...chain.map((label, i): SNode => ({ id: 's' + i, kind: 'layer', x: 14 + i * 178, y: 40, w: 160, h: 56, label, hidden: true })),
+    ...chain.map((_, i): SNode => ({ id: 'c' + i, kind: 'file', x: 14 + i * 178, y: 130, w: 160, h: 44, label: 'CACHED', sub: '전의 결과를 씀', hidden: true })),
+    ...chain.map((_, i): SNode => ({ id: 'r' + i, kind: 'network', x: 14 + i * 178, y: 130, w: 160, h: 44, label: '실행', sub: '다시 함', hidden: true })),
+    { id: 'z1', kind: 'zone', x: 14, y: 8, w: 560, h: 116, label: '1단계: 만드는 곳 (node 이미지)', hidden: true }, { id: 'z2', kind: 'zone', x: 14, y: 140, w: 560, h: 116, label: '2단계: 최종 이미지 (nginx 이미지)', hidden: true },
+    ...both.map((label, i): SNode => ({ id: 'm' + i, kind: i === 2 ? 'file' : 'layer', x: 30 + i * 180, y: 44, w: 160, h: 56, label, hidden: true })),
+    { id: 'n0', kind: 'layer', x: 30, y: 178, w: 160, h: 56, label: 'FROM nginx', hidden: true }, { id: 'n1', kind: 'file', x: 390, y: 178, w: 160, h: 56, label: 'index.html', sub: 'COPY --from=build', hidden: true },
+    { id: 'drop', kind: 'note', x: 610, y: 50, w: 270, h: 40, label: 'Node.js와 도구는 최종 이미지에 없음', hidden: true }, { id: 'keep', kind: 'note', x: 610, y: 184, w: 270, h: 40, label: '이것만 배포함', hidden: true },
+  ],
+  edges: [{ id: 'cp', from: 'm2', to: 'n1' }],
+  steps: [
+    { when: { view: 'cache' }, caption: { ko: '처음 빌드: 전에 만든 결과가 없으니 모든 단계를 실행합니다.', en: 'The first build runs every step.' }, show: ['s0', 's1', 's2', 's3', 's4', 'r0', 'r1', 'r2', 'r3', 'r4'], on: ['r0', 'r1', 'r2', 'r3', 'r4'] },
+    { when: { view: 'cache' }, caption: { ko: '그대로 다시: 단계마다 입력을 견줍니다. 명령과 복사할 파일의 내용이 같으면 전의 결과를 씁니다. 이 견줄 값을 캐시 키라고 합니다.', en: 'The same again: equal inputs, so every step is CACHED.' }, hide: ['r0', 'r1', 'r2', 'r3', 'r4'], show: ['c0', 'c1', 'c2', 'c3', 'c4'], on: ['c0', 'c1', 'c2', 'c3', 'c4'] },
+    { when: { view: 'cache' }, caption: { ko: '소스만 고침: app.txt를 복사하는 단계부터 다시 합니다. 오래 걸리는 설치는 그대로 씁니다.', en: 'Source changed: only from its COPY on.' }, hide: ['c3', 'c4'], show: ['r3', 'r4'], on: ['s3', 'r3', 'r4'] },
+    { when: { view: 'cache' }, caption: { ko: '의존성을 고침: 한 단계가 무효가 되면 그 아래는 모두 무효입니다(cache invalidation). 설치도 다시 합니다.', en: 'Dependencies changed: everything after it is invalid too.' }, hide: ['c1', 'c2'], show: ['r1', 'r2'], on: ['s1', 'r1', 'r2', 'r3', 'r4'] },
+    { when: { view: 'cache' }, caption: { ko: 'Dockerfile의 RUN을 고침: 명령의 글자가 달라졌으니 그 단계부터 다시 합니다. 그래서 자주 바뀌는 것을 아래에 둡니다.', en: 'A RUN line changed: from that step on. Put what changes often last.' }, hide: ['r1'], show: ['c1'], on: ['s2', 'r2', 'r3', 'r4'] },
+    { when: { view: 'multi' }, caption: { ko: '1단계에서 Node.js로 페이지를 만듭니다. 만드는 도구가 필요한 곳입니다.', en: 'Stage one builds the page with Node.js.' }, show: ['z1', 'm0', 'm1', 'm2'], on: ['m0', 'm1', 'm2'] },
+    { when: { view: 'multi' }, caption: { ko: '2단계는 nginx에서 새로 시작합니다. FROM이 다시 나오면 앞의 것은 이어지지 않습니다.', en: 'Stage two starts again from nginx.' }, show: ['z2', 'n0'], on: ['n0'] },
+    { when: { view: 'multi' }, caption: { ko: 'COPY --from=build로 만든 파일만 가져옵니다.', en: 'COPY --from=build takes only the result.' }, show: ['n1'], on: ['m2', 'n1'], flow: ['cp'] },
+    { when: { view: 'multi' }, caption: { ko: '최종 이미지는 마지막 단계뿐입니다. Node.js가 없으니 작고, 공격받을 수 있는 것도 적습니다.', en: 'Only the last stage is the image: smaller, with less to attack.' }, show: ['drop', 'keep'], on: ['n0', 'n1', 'drop', 'keep'] },
+  ],
+};
