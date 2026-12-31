@@ -1,0 +1,70 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox, 'debian:bookworm-slim', 'nginx:alpine', hello-world]
+examples:
+- id: where
+  kind: ok
+  cmd: |
+    systemd-detect-virt
+    lscpu | grep -i hypervisor.vendor
+  expect: ['^vmware$', '^Hypervisor vendor: +VMware$']
+  varies: [{ what: 가상머신을 만든 제품, re: '^vmware$|VMware$' }]
+- id: uname-host
+  kind: ok
+  cmd: uname -r
+  save: { host: '^(\S+)$' }
+  varies: [{ what: 커널 버전, re: '^\S+$' }]
+- id: uname-ctr
+  kind: ok
+  cmd: docker run --rm busybox uname -r
+  save: { ctr: '^(\S+)$' }
+  equal: [[host, ctr]]
+  varies: [{ what: 커널 버전, re: '^\S+$' }]
+  verifies: [vm-vs-container]
+- id: os-host
+  kind: ok
+  cmd: grep PRETTY_NAME /etc/os-release
+  expect: ['Ubuntu']
+  varies: [{ what: Ubuntu 버전, re: '".*"' }]
+- id: os-ctr
+  kind: ok
+  cmd: docker run --rm debian:bookworm-slim grep PRETTY_NAME /etc/os-release
+  expect: ['Debian GNU/Linux 12 \(bookworm\)']
+- id: chroot
+  kind: ok
+  cmd: |
+    docker run --rm busybox sh -c '
+      mkdir -p /jail/bin; cp -r /lib /lib64 /jail/; cp /bin/busybox /jail/bin/
+      chroot /jail /bin/busybox sh -c "
+        echo 안에서 본 /: \$(busybox ls /)
+        busybox kill -0 1 && echo 밖의 1번 프로세스에 신호를 보낼 수 있음"'
+  expect: ['^안에서 본 /: bin lib lib64$', '^밖의 1번 프로세스에 신호를 보낼 수 있음$']
+- id: images
+  kind: ok
+  cmd: |
+    for i in busybox debian:bookworm-slim nginx:alpine; do
+      echo "$i | $(docker run --rm --entrypoint uname $i -r)"
+    done
+  save: { one: '^busybox \| (\S+)$', two: '^debian\S+ \| (\S+)$', three: '^nginx\S+ \| (\S+)$' }
+  equal: [[one, two], [two, three], [host, one]]
+  varies: [{ what: 커널 버전, re: '(?<= \| )\S+$' }]
+  verifies: [vm-vs-container]
+- id: uptime
+  kind: answer
+  cmd: |
+    H=$(cut -d. -f1 /proc/uptime)
+    C=$(docker run --rm busybox cut -d. -f1 /proc/uptime)
+    echo "호스트 $H초, 막 켠 컨테이너 $C초"
+    [ $((C - H)) -lt 10 ] && echo 같은 시계를 봅니다
+  expect: ['^호스트 \d{3,}초, 막 켠 컨테이너 \d{3,}초\n같은 시계를 봅니다$']
+  varies: [{ what: 초, re: '\d+(?=초)' }]
+- id: m-hello
+  kind: module
+  cmd: |
+    docker run --rm hello-world | grep Hello
+    docker version > /dev/null && echo version ok
+  expect: ['^Hello from Docker!$', '^version ok$']
+  verifies: [docker-overview]
+- id: clean
+  kind: ok
+  cmd: docker ps -a --filter name=dacedu- --format '{{.Names}}' | wc -l
+  expect: ['^0$']

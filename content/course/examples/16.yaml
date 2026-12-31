@@ -1,0 +1,117 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# Settings that take rights away, side by side. No escape, no attack, no socket in a container, no --privileged.
+images: [busybox]
+examples:
+- id: rows
+  kind: ok
+  cmd: |
+    try() {
+      echo "$1 | $(docker run --rm ${@:2} busybox sh -c '
+        can() { "$@" 2> /dev/null && echo 됨 || echo 거절; }
+        echo "$(id -u) | $(grep CapEff /proc/self/status | cut -f2) | $(can touch /new) | $(can chown 1 /etc/passwd) | $(grep NoNewPrivs /proc/self/status | cut -f2)"')"
+    }
+    try '기본'
+    try '일반 사용자로' --user 1000
+    try 'capability를 모두 뺌' --cap-drop ALL
+    try '읽기 전용' --read-only
+    try '모두 함께' --user 1000 --cap-drop ALL --read-only --security-opt no-new-privileges
+  expect:
+  - '^기본 \| 0 \| 00000000a80425fb \| 됨 \| 됨 \| 0$'
+  - '^일반 사용자로 \| 1000 \| 0000000000000000 \| 거절 \| 거절 \| 0$'
+  - '^capability를 모두 뺌 \| 0 \| 0000000000000000 \| 됨 \| 거절 \| 0$'
+  - '^읽기 전용 \| 0 \| 00000000a80425fb \| 거절 \| 거절 \| 0$'
+  - '^모두 함께 \| 1000 \| 0000000000000000 \| 거절 \| 거절 \| 1$'
+  verifies: [security-overview]
+- id: group
+  kind: ok
+  cmd: |
+    stat -c '%n: 주인 %U, 그룹 %G, 권한 %A' /run/docker.sock
+    ps -C dockerd -o user=,comm=
+  expect: ['^/run/docker\.sock: 주인 root, 그룹 docker, 권한 srw-rw----$', '^root +dockerd$']
+  verifies: [docker-group, security-overview]
+- id: same
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-root busybox sleep 600 > /dev/null
+    docker run -d --name dacedu-user --user 1000 busybox sleep 600 > /dev/null
+    for c in dacedu-root dacedu-user; do
+      echo "$c | $(docker exec $c id -u) | $(ps -o uid= -p $(docker inspect -f '{{.State.Pid}}' $c) | xargs)"
+    done
+  expect: ['^dacedu-root \| 0 \| 0$', '^dacedu-user \| 1000 \| 1000$']
+  verifies: [security-overview]
+- id: compose
+  kind: ok
+  cmd: |
+    mkdir safe; cd safe; cat > compose.yaml <<'EOF'
+    name: dacedu-safe
+    services:
+      web:
+        image: busybox
+        command: sh -c 'echo 잘 됩니다 > /tmp/index.html; exec httpd -f -p 8080 -h /tmp'
+        ports: ["127.0.0.1:18160:8080"]
+        user: "1000:1000"
+        read_only: true
+        tmpfs: [/tmp]
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+        init: true
+    EOF
+    docker compose --progress quiet up -d; sleep 1
+    curl -s http://127.0.0.1:18160
+  expect: ['^잘 됩니다$']
+- id: env
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-env -e DB_PASSWORD=yeonseup busybox sleep 600 > /dev/null
+    docker inspect -f '{{index .Config.Env 0}}' dacedu-env
+  expect: ['^DB_PASSWORD=yeonseup$']
+- id: secret
+  kind: ok
+  cmd: |
+    mkdir secret; cd secret; echo yeonseup > pw.txt; cat > compose.yaml <<'EOF'
+    name: dacedu-secret
+    services:
+      app:
+        image: busybox
+        command: sleep 600
+        environment: { DB_PASSWORD_FILE: /run/secrets/pw }
+        secrets: [pw]
+    secrets:
+      pw: { file: ./pw.txt }
+    EOF
+    docker compose --progress quiet up -d
+    docker inspect -f '{{index .Config.Env 0}}' dacedu-secret-app-1
+    docker compose exec -T app cat /run/secrets/pw
+  expect: ['^DB_PASSWORD_FILE=/run/secrets/pw$', '^yeonseup$']
+- id: rootcan
+  kind: answer
+  cmd: |
+    docker exec dacedu-root sh -c 'id -u; hostname other'
+  exit: 1
+  expect: ['^0$', 'hostname: sethostname: Operation not permitted']
+- id: kernel
+  kind: ok
+  cmd: |
+    echo "호스트 | $(grep Seccomp: /proc/self/status | cut -f2) | $(cat /proc/self/attr/current)"
+    echo "컨테이너 | $(docker exec dacedu-root sh -c 'grep Seccomp: /proc/self/status | cut -f2; cat /proc/self/attr/current' | xargs | sed 's/ / | /')"
+  expect: ['^호스트 \| 0 \| unconfined$', '^컨테이너 \| 2 \| docker-default \(enforce\)$']
+- id: label
+  kind: ok
+  cmd: |
+    printf 'FROM busybox\nLABEL owner="나는 관리자다"\n' | docker build -q -t dacedu-label - > /dev/null
+    docker run -d --name dacedu-label dacedu-label sleep 600 > /dev/null
+    docker inspect -f '{{index .Config.Labels "owner"}}' dacedu-label
+  expect: ['^나는 관리자다$']
+- id: backup
+  kind: ok
+  cmd: |
+    docker run --rm -v "$PWD":/backup busybox sh -c 'echo 고객 명단 > /tmp/a; tar czf /backup/open.tar.gz -C /tmp a'
+    stat -c '%n %A' open.tar.gz
+  expect: ['^open\.tar\.gz -rw-r--r--$']
+- id: clean
+  kind: ok
+  cmd: |
+    (cd safe; docker compose --progress quiet down); (cd secret; docker compose --progress quiet down)
+    docker rm -f dacedu-root dacedu-user dacedu-env dacedu-label
+    docker rmi dacedu-label | grep Untagged
+  expect: ['^dacedu-root$', '^Untagged: dacedu-label:latest$']

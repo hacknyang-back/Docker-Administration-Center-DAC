@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, AlertTriangle, Play, RotateCcw, ShieldCheck, ChevronRight, ChevronLeft, ExternalLink, FilePlus2, Wand2, BookOpen, Keyboard } from 'lucide-react';
 import { ACTIONS } from '../../../../packages/actions/registry';
 import { SCENES } from '../../../../packages/visual/scenes/index';
@@ -12,8 +12,10 @@ import { ScenePlayer } from '../components/ScenePlayer';
 type Cond = string | Record<string, any>;
 interface Step { id: string; chapter: number; title: any; goal: any; about: string; link?: string; visual?: string; requires?: Cond[]; prepare?: { id: string; args: any }[]; files?: { path: string; content: string }[];
   actions?: { id: string; args: any; label?: string }[]; verify?: Cond[]; open?: string; explain: string; manual?: string; learn?: string[]; refs?: string[]; reset?: { id: string; args: any }[];
-  quiz?: { q: string; options: string[]; answer: number; why: string }[]; progress?: { status: string; updated_at: number } | null }
+  goals?: { want: string }[]; quiz?: { q: string; options: string[]; answer: number; why: string }[]; progress?: { status: string; updated_at: number } | null }
 interface CR { cond: string; ok: boolean; detail?: string }
+interface GR { want: string; ok: boolean; detail?: string }
+type State = 'wait' | 'ready' | 'done' | 'learned' | 'look'; // lib/verify.ts stateOf
 
 const CHAPTERS = ['준비', '컨테이너', '데이터와 네트워크', '이미지 만들기', '배포와 운영'];
 const condLabel = (c: string) => c.replace(/^(\w+)\.(\w+)/, (_, a, b) => `${a}.${b}`);
@@ -27,7 +29,9 @@ async function runStepAction(id: string, args: any, quiet = false) {
 
 export default function Easy({ route }: { route: { parts: string[] } }) {
   const { data: steps, reload } = useApi<Step[]>('/easy');
-  const cur = steps?.find((s) => s.id === route.parts[1]) ?? steps?.find((s) => s.progress?.status !== 'done') ?? steps?.[0];
+  const first = useRef<string>(undefined); // opened from the menu: the first step that is not done, and it stays when that step gets done
+  first.current ??= (steps?.find((s) => s.progress?.status !== 'done') ?? steps?.[0])?.id;
+  const cur = steps?.find((s) => s.id === route.parts[1]) ?? steps?.find((s) => s.id === first.current);
   const done = steps?.filter((s) => s.progress?.status === 'done').length ?? 0;
   return (
     <div className="page">
@@ -56,14 +60,19 @@ export default function Easy({ route }: { route: { parts: string[] } }) {
 function StepView({ s, all, onChange }: { s: Step; all: Step[]; onChange: () => void }) {
   const [req, setReq] = useState<CR[] | null>(null);
   const [ver, setVer] = useState<CR[] | null>(null);
+  const [goals, setGoals] = useState<GR[]>([]);
+  const [state, setState] = useState<State | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [manual, setManual] = useState(false);
   const idx = all.findIndex((x) => x.id === s.id);
   const verified = ver ? ver.every((c) => c.ok) : s.progress?.status === 'done';
+  const asked = useRef(0);
   const check = async () => {
-    const r = await post<{ requires: { results: CR[] }; verify: { results: CR[] } }>(`/easy/${s.id}/verify`);
-    setReq(r.requires.results); setVer(r.verify.results); onChange(); refreshStatus();
+    const n = ++asked.current;
+    const r = await post<{ requires: { results: CR[] }; verify: { results: CR[] }; goals: GR[]; state: State }>(`/easy/${s.id}/verify`);
+    if (n !== asked.current) return; // a slow older answer must not replace a newer one
+    setReq(r.requires.results); setVer(r.verify.results); setGoals(r.goals); setState(r.state); onChange(); refreshStatus();
   };
   useEffect(() => { check().catch(() => {}); }, [s.id]);
   const reqOk = !req || req.every((c) => c.ok);
@@ -89,6 +98,7 @@ function StepView({ s, all, onChange }: { s: Step; all: Step[]; onChange: () => 
           </div>
           {verified ? <Badge kind="ok" icon={<CheckCircle2 size={14} />}>완료</Badge> : s.progress?.status === 'stale' ? <Badge kind="warn">다시 확인 필요</Badge> : null}
         </div>
+        {state && <Stages state={state} ready={reqOk} goals={!!s.goals?.length} />}
       </Card>
 
       {scene && <ScenePlayer scene={scene} />}
@@ -121,6 +131,11 @@ function StepView({ s, all, onChange }: { s: Step; all: Step[]; onChange: () => 
           {(ver ?? []).map((c) => <div key={c.cond} className="row small" style={{ flexWrap: 'nowrap' }}>{c.ok ? <CheckCircle2 size={16} className="ok-c" /> : <Circle size={16} className="muted" />}<code className="ellipsis">{condLabel(c.cond)}</code>{c.detail && <span className="muted ellipsis">{c.detail}</span>}</div>)}
           {!ver && <span className="small muted">확인 중…</span>}
         </div>
+        {!!s.goals?.length && <div className="easy-goals">
+          <b className="small">학습 목표</b>
+          {s.goals.map((g, i) => { const r = goals[i]; return <div key={g.want} className="row small">{r?.ok ? <CheckCircle2 size={16} className="ok-c" /> : r ? <AlertTriangle size={16} className="warn-c" /> : <Circle size={16} className="muted" />}<span>{g.want}{r && <span className="sr-only">{r.ok ? ' (확인됨)' : ' (확인 필요)'}</span>}</span>{r?.detail && <code className="ellipsis">{r.detail.split('\n').slice(-1)[0].slice(0, 160)}</code>}</div>; })}
+          {state === 'look' && <p className="small muted">작업은 끝났습니다. 세모가 있는 줄은 DAC가 확인하지 못한 것입니다. 실습의 단추를 차례로 눌렀는지 보고, 그래도 같으면 명령어를 직접 돌려 확인하세요.</p>}
+        </div>}
         {verified && <Callout kind="ok" title="방금 일어난 일">{s.explain}</Callout>}
       </Card>
 
@@ -135,6 +150,14 @@ function StepView({ s, all, onChange }: { s: Step; all: Step[]; onChange: () => 
       </div>
     </div>
   );
+}
+
+/** Where the student stands: the environment, the work, and what was to be learned are three things. */
+function Stages({ state, ready, goals }: { state: State; ready: boolean; goals: boolean }) {
+  const done = state !== 'wait' && state !== 'ready', all: [string, 'ok' | 'warn' | 'no'][] = [
+    [ready ? '환경 준비됨' : '환경 준비 필요', ready ? 'ok' : 'warn'], ['작업 완료', done ? 'ok' : 'no'],
+    ...(goals ? [[state === 'look' ? '확인 필요' : '학습 목표 확인됨', state === 'learned' ? 'ok' : state === 'look' ? 'warn' : 'no'] as [string, 'ok' | 'warn' | 'no']] : [])];
+  return <ol className="easy-stages" aria-label="이 단계의 상태">{all.map(([t, k]) => <li key={t} className={k}>{k === 'ok' ? <CheckCircle2 size={15} aria-hidden="true" /> : k === 'warn' ? <AlertTriangle size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />}{t}{k === 'no' && <span className="sr-only"> (아직)</span>}</li>)}</ol>;
 }
 
 function Quiz({ id, quiz }: { id: string; quiz: NonNullable<Step['quiz']> }) {

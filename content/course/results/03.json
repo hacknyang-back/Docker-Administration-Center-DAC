@@ -1,0 +1,140 @@
+{
+ "unit": "03",
+ "date": "2026-12-30",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+ },
+ "examples": {
+  "parts": {
+   "kind": "ok",
+   "cmd": "docker version --format '{{range .Server.Components}}{{.Name}} | {{.Version}}{{println}}{{end}}'",
+   "out": "Engine | 29.1.3\ncontainerd | 2.2.1\nrunc | 1.3.4-0ubuntu1~22.04.1\ndocker-init | 0.19.0",
+   "exit": 0,
+   "varies": [
+    "버전"
+   ]
+  },
+  "run": {
+   "kind": "ok",
+   "cmd": "S=$(date +%s)\ndocker run -d --name dacedu-web nginx:alpine\ndocker events --since $S --until $(($(date +%s) + 1)) --format '{{.Type}} {{.Action}}'",
+   "out": "bdb07d648e05cea440ab84403810a9713cb77b93b375bda40c311510cc41da4b\ncontainer create\nnetwork connect\ncontainer start",
+   "exit": 0,
+   "varies": [
+    "컨테이너 ID"
+   ]
+  },
+  "tree": {
+   "kind": "ok",
+   "cmd": "P=$(docker inspect -f '{{.State.Pid}}' dacedu-web)\nSHIM=$(ps -o ppid= -p $P | tr -d ' ')\nps -o pid,ppid,comm -p 1 -p $SHIM -p $P\necho \"지금 도는 runc: $(ps -eo comm= | grep -cx runc)개\"",
+   "out": "    PID    PPID COMMAND\n      1       0 systemd\n 480317       1 containerd-shim\n 480341  480317 nginx\n지금 도는 runc: 0개",
+   "exit": 0,
+   "varies": [
+    "PID"
+   ]
+  },
+  "sock": {
+   "kind": "ok",
+   "cmd": "ls -l /var/run/docker.sock\ncurl -s --unix-socket /var/run/docker.sock http://localhost/version | grep -o '\"ApiVersion\":\"[^\"]*\"' | head -1",
+   "out": "srw-rw---- 1 root docker 0 Dec 30 01:14 /var/run/docker.sock\n\"ApiVersion\":\"1.52\"",
+   "exit": 0,
+   "varies": [
+    "날짜와 API 버전"
+   ]
+  },
+  "api": {
+   "kind": "ok",
+   "cmd": "docker version --format 'CLI {{.Client.APIVersion}}, Engine {{.Server.MinAPIVersion}}~{{.Server.APIVersion}}'",
+   "out": "CLI 1.52, Engine 1.44~1.52",
+   "exit": 0,
+   "varies": [
+    "API 버전"
+   ]
+  },
+  "old": {
+   "kind": "fail",
+   "cmd": "DOCKER_API_VERSION=1.24 docker ps",
+   "out": "Error response from daemon: client version 1.24 is too old. Minimum supported API version is 1.44, please upgrade your client to a newer version",
+   "exit": 1,
+   "varies": [
+    "가장 낮은 버전"
+   ]
+  },
+  "e-image": {
+   "kind": "fail",
+   "cmd": "docker run --rm --pull never dacedu-none",
+   "out": "docker: Error response from daemon: No such image: dacedu-none:latest\n\nRun 'docker run --help' for more information",
+   "exit": 125
+  },
+  "e-runc": {
+   "kind": "fail",
+   "cmd": "docker run --rm busybox nosuch",
+   "out": "docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \"nosuch\": executable file not found in $PATH\n\nRun 'docker run --help' for more information",
+   "exit": 127
+  },
+  "host": {
+   "kind": "fail",
+   "cmd": "export DOCKER_HOST=unix:///tmp/none.sock\ndocker ps",
+   "out": "failed to connect to the docker API at unix:///tmp/none.sock; check if the path is correct and if the daemon is running: dial unix /tmp/none.sock: connect: no such file or directory",
+   "exit": 1
+  },
+  "host-fix": {
+   "kind": "ok",
+   "cmd": "docker context ls --format '{{.Name}} | {{.DockerEndpoint}}'\ndocker ps --filter name=dacedu-web --format '{{.Names}}'",
+   "out": "default | unix:///var/run/docker.sock\ndacedu-web",
+   "exit": 0
+  },
+  "live": {
+   "kind": "answer",
+   "cmd": "docker info --format '{{.LiveRestoreEnabled}}'",
+   "out": "false",
+   "exit": 0
+  },
+  "info": {
+   "kind": "ok",
+   "cmd": "docker info --format '\n저장 방식 | {{.Driver}}\n런타임 | {{.DefaultRuntime}}\ncgroup | v{{.CgroupVersion}}, {{.CgroupDriver}}\n데이터 폴더 | {{.DockerRootDir}}'",
+   "out": "\n저장 방식 | overlayfs\n런타임 | runc\ncgroup | v2, systemd\n데이터 폴더 | /var/lib/docker",
+   "exit": 0
+  },
+  "m-cli": {
+   "kind": "module",
+   "cmd": "docker ps --filter name=dacedu-web --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'\ndocker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dacedu-web\ndocker inspect -f '{{.NetworkSettings.IPAddress}}' dacedu-web 2>&1 | grep -o 'no entry for key \"IPAddress\"'",
+   "out": "NAMES        STATUS         PORTS\ndacedu-web   Up 6 seconds   80/tcp\n172.17.0.2\nno entry for key \"IPAddress\"",
+   "exit": 0,
+   "varies": [
+    "시간과 IP"
+   ],
+   "verifies": [
+    "docker-cli"
+   ]
+  },
+  "m-api": {
+   "kind": "module",
+   "cmd": "docker version > /dev/null && echo version ok\ncurl -s --unix-socket /var/run/docker.sock http://localhost/version | grep -c ApiVersion\ndocker version --format \"{{.Server.APIVersion}}\"\ndocker context ls > /dev/null && echo context ok",
+   "out": "version ok\n1\n1.52\ncontext ok",
+   "exit": 0,
+   "varies": [
+    "API 버전"
+   ],
+   "verifies": [
+    "docker-architecture",
+    "engine-api",
+    "context"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-web",
+   "out": "dacedu-web",
+   "exit": 0
+  }
+ }
+}

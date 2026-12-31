@@ -28,7 +28,7 @@ verified:
 - container prune: 중지된 컨테이너
 - image prune: dangling만 / -a: 사용 안 하는 모든 이미지
 - volume prune: 기본 익명 볼륨만 / --all: 이름 있는 볼륨도
-- system prune: 볼륨 제외 (--volumes 로 포함)
+- system prune: 볼륨 제외 (--volumes 를 붙이면 이름 없는 볼륨까지)
 - 라벨 필터: --filter label=com.hacknyang.dac.managed=true
 
 ## 직접 해 보기

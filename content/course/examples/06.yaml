@@ -1,0 +1,231 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# web is on front, db on back, app on both: the shape of the template three-tier and of the third view of the diagram.
+images: [busybox, 'nginx:alpine', 'redis:7-alpine']
+examples:
+- id: setup
+  kind: ok
+  cmd: |
+    docker network create dacedu-front
+    docker network create --internal dacedu-back
+    docker run -d --name dacedu-web --network dacedu-front nginx:alpine
+    docker run -d --name dacedu-db --network dacedu-back redis:7-alpine
+    docker run -d --name dacedu-app --network dacedu-front --network dacedu-back busybox sleep 3600
+  expect: ['^([0-9a-f]{64}\n){4}[0-9a-f]{64}$']
+  varies: [{ what: ID 다섯 개, re: '^[0-9a-f]{64}$' }]
+# 1 attached
+- id: s1-ok
+  kind: ok
+  wait: 1
+  cmd: docker ps -f name=dacedu-app --format '{{.Names}} → {{.Networks}}'
+  expect: ['^dacedu-app → dacedu-(front,dacedu-back|back,dacedu-front)$']
+  varies: [{ what: 적힌 순서, re: 'dacedu-(front,dacedu-back|back,dacedu-front)' }]
+  verifies: [network-isolation]
+- id: s1-stuck
+  kind: ok
+  cmd: docker run --rm --network none busybox ls /sys/class/net
+  expect: ['^lo$']
+  reject: ['eth0']
+# 2 the name resolves
+- id: s2-ok
+  kind: ok
+  cmd: docker exec dacedu-app nslookup -type=a dacedu-web | grep -A1 Name
+  expect: ['^Name:\s+dacedu-web\nAddress: \d+\.\d+\.\d+\.\d+$']
+  varies: [{ what: IP, re: '(?<=^Address: )\d+\.\d+\.\d+\.\d+$' }]
+  verifies: [docker-dns]
+- id: s2-stuck
+  kind: fail
+  exit: 1
+  cmd: docker run --rm busybox ping -c 1 dacedu-web
+  expect: ["bad address 'dacedu-web'"]
+  verifies: [docker-dns]
+# 3 TCP
+- id: s3-ok
+  kind: ok
+  cmd: docker exec dacedu-app nc -zv -w 3 dacedu-web 80
+  expect: ['^dacedu-web \([\d.]+:80\) open$']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+- id: s3-stuck
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-app wget -T 3 -qO- http://dacedu-web:81
+  expect: ['\(\d+\.\d+\.\d+\.\d+\): Connection refused$']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+# 4 HTTP
+- id: s4-ok
+  kind: ok
+  cmd: docker exec dacedu-app wget -T 3 -S -qO /dev/null http://dacedu-web 2>&1 | head -1
+  expect: ['HTTP/1\.1 200 OK']
+- id: s4-stuck
+  kind: fail
+  exit: 1
+  cmd: |
+    docker exec dacedu-app nc -zv -w 3 dacedu-db 6379
+    docker exec dacedu-app wget -T 3 -qO- http://dacedu-db:6379
+  expect: ['^dacedu-db \([\d.]+:6379\) open$', '^wget: error getting response']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+# 5 what was wanted is done
+- id: s5-ok
+  kind: ok
+  cmd: docker exec dacedu-app wget -T 3 -qO- http://dacedu-web | grep title
+  expect: ['Welcome to nginx!']
+- id: s5-stuck
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-app wget -T 3 -qO- http://dacedu-web/api/users
+  expect: ['HTTP/1\.1 404 Not Found']
+# which of the split networks can talk
+- id: split-ok
+  kind: ok
+  cmd: docker exec dacedu-app nc -zv -w 3 dacedu-db 6379
+  expect: ['^dacedu-db \([\d.]+:6379\) open$']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+  verifies: [network-isolation]
+- id: split-no
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-web nc -zv -w 3 dacedu-db 6379
+  expect: ["bad address 'dacedu-db'"]
+  verifies: [network-isolation]
+- id: split-out
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-db wget -T 3 -qO- http://1.1.1.1
+  expect: ['Network unreachable$']
+  verifies: [network-isolation]
+# publishing
+- id: pub
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-pub -p 127.0.0.1:18080:80 nginx:alpine
+    docker ps --filter name=dacedu-web --filter name=dacedu-pub --format 'table {{.Names}}\t{{.Ports}}'
+    sleep 1; curl -sI http://127.0.0.1:18080 | head -1
+  expect: ['^dacedu-pub +127\.0\.0\.1:18080->80/tcp$', '^dacedu-web +80/tcp$', '^HTTP/1\.1 200 OK']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+# the address of a restarted container
+- id: ip-same
+  kind: ok
+  cmd: |
+    docker exec dacedu-web hostname -i
+    docker restart dacedu-web
+    docker exec dacedu-web hostname -i
+  save: { ip0: '^(\d+\.\d+\.\d+\.\d+)$', ip1: '\ndacedu-web\n(\S+)$' }
+  equal: [[ip0, ip1]]
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+- id: ip-moved
+  kind: ok
+  cmd: |
+    docker exec dacedu-web hostname -i
+    docker stop dacedu-web
+    docker run -d --name dacedu-guest --network dacedu-front busybox sleep 3600
+    docker start dacedu-web
+    docker exec dacedu-web hostname -i
+    docker exec dacedu-app wget -T 3 -qO- http://dacedu-web | grep title
+  save: { ip2: '^(\S+)\n<title>' }
+  expect: ['Welcome to nginx!']
+  differ: [[ip1, ip2]]
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }, { what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+  verifies: [docker-dns]
+# the common mistake
+- id: localhost
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-app wget -T 3 -qO- http://127.0.0.1
+  expect: ['\(127\.0\.0\.1\): Connection refused$']
+# exercises
+- id: by-ip
+  kind: answer
+  exit: 1
+  cmd: |
+    IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dacedu-db)
+    docker exec dacedu-web nc -zv -w 3 $IP 6379
+  expect: ['timed out']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+  verifies: [network-isolation]
+# more
+- id: veth
+  kind: ok
+  cmd: |
+    N=$(docker exec dacedu-pub cat /sys/class/net/eth0/iflink)
+    ip -o link | grep "^$N:" | cut -d' ' -f1-11
+  expect: ['^\d+: veth\w+@if\d+: .* master docker0 state UP$']
+  varies: [{ what: 번호와 veth 이름, re: '^\d+: veth\w+@if\d+' }]
+- id: port
+  kind: ok
+  cmd: |
+    docker port dacedu-pub
+    ss -ltn 'sport = :18080'
+  expect: ['^80/tcp -> 127\.0\.0\.1:18080$', '^LISTEN .* 127\.0\.0\.1:18080 ']
+  reject: ['0\.0\.0\.0:18080']
+- id: subnet
+  kind: ok
+  cmd: docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}' dacedu-front
+  save: { gw: ' (\S+)$' }
+  expect: ['^\d+\.\d+\.0\.0/16 \d+\.\d+\.0\.1$']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+- id: route-web
+  kind: ok
+  cmd: docker exec dacedu-web ip route
+  save: { via: '^default via (\S+) dev eth0' }
+  equal: [[gw, via]]
+  expect: ['^\d+\.\d+\.0\.0/16 dev eth0 ']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+- id: route-db
+  kind: ok
+  cmd: docker exec dacedu-db ip route
+  expect: ['^\d+\.\d+\.0\.0/16 dev eth0 ']
+  reject: ['^default']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+  verifies: [network-isolation]
+- id: alias
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-alias --network dacedu-front --network-alias site nginx:alpine
+    sleep 1; docker exec dacedu-app wget -T 3 -qO- http://site | grep title
+  expect: ['Welcome to nginx!']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+- id: fw
+  kind: ok
+  cmd: docker info -f '{{.FirewallBackend.Driver}}'
+  expect: ['^(iptables|nftables)']
+# what the modules say
+- id: m-dns
+  kind: module
+  cmd: |
+    docker exec dacedu-app grep nameserver /etc/resolv.conf
+    docker exec dacedu-app nslookup -type=a docs.docker.com > /dev/null && echo user-defined: outside name resolved
+    docker run --rm busybox nslookup -type=a docs.docker.com > /dev/null && echo default bridge: outside name resolved
+    docker run --rm --network dacedu-front --network-alias dacedu-other busybox nslookup -type=a dacedu-other | grep ^Name
+  expect: ['^nameserver 127\.0\.0\.11$', '^user-defined: outside', '^default bridge: outside', '^Name:\s+dacedu-other$']
+  verifies: [docker-dns]
+- id: m-connect
+  kind: module
+  cmd: |
+    docker network connect dacedu-back dacedu-web
+    docker exec dacedu-web nc -zv -w 3 dacedu-db 6379
+  expect: ['open$']
+  varies: [{ what: IP, re: '\d+\.\d+\.\d+\.\d+' }]
+  verifies: [network-isolation]
+- id: m-compose
+  kind: module
+  cmd: |
+    cat > compose.yaml <<'EOF'
+    name: dacedu-names
+    services:
+      web: { image: busybox, command: sleep 600, init: true, networks: [front] }
+      app: { image: busybox, command: sleep 600, init: true, networks: [front, back] }
+      db: { image: busybox, command: sleep 600, init: true, networks: [back] }
+    networks: { front: , back: { internal: true } }
+    EOF
+    docker compose --progress quiet up -d
+    docker compose exec -T web nslookup -type=a app | grep ^Name
+    docker compose exec -T app nslookup -type=a db | grep ^Name
+    docker compose exec -T web ping -c 1 db
+  exit: 1
+  expect: ['^Name:\s+app$', '^Name:\s+db$', "bad address 'db'"]
+  verifies: [docker-dns, network-isolation]
+- id: clean
+  kind: ok
+  cmd: |
+    docker rm -f -v dacedu-web dacedu-app dacedu-db dacedu-pub dacedu-guest dacedu-alias
+    docker network rm dacedu-front dacedu-back
+  expect: ['^dacedu-back$']

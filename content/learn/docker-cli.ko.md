@@ -15,7 +15,7 @@ refs:
 - cli-filter
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-30'
 ---
 ## 왜 필요한가요?
 
@@ -33,9 +33,10 @@ GUI로 익힌 작업을 CLI로 옮길 수 있어야 실제 서버에서 일할 �
 
 ```bash
 docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-docker inspect -f '{{.NetworkSettings.IPAddress}}' dac-web
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dac-web
 ```
 
 ## 흔한 실수와 오해
 
+- 인터넷의 옛 예제에 나오는 `{{.NetworkSettings.IPAddress}}`를 그대로 쓰기. Engine 29에는 이 칸이 없어 오류가 나고, 네트워크마다 있는 IP를 봐야 합니다
 - 옛 형식(docker rm)과 새 형식(docker container rm)이 다르다고 생각

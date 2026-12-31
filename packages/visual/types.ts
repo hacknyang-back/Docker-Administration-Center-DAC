@@ -2,7 +2,7 @@
 export type Kind = 'user' | 'cli' | 'plugin' | 'socket' | 'daemon' | 'containerd' | 'shim' | 'runc' | 'kernel' | 'registry' | 'image' | 'layer' | 'container' | 'network' | 'volume' | 'host' | 'file' | 'cat' | 'db' | 'web' | 'app' | 'firewall' | 'pkg' | 'note' | 'zone';
 export interface T { ko: string; en?: string }
 export interface SNode { id: string; x: number; y: number; w?: number; h?: number; label: string; sub?: string; kind: Kind; hidden?: boolean }
-export interface SEdge { id: string; from: string; to: string; label?: string; dashed?: boolean; off?: number } // off: shift sideways (px) so two opposite edges between the same nodes stay apart
+export interface SEdge { id: string; from: string; to: string; label?: string; dashed?: boolean; blocked?: boolean; off?: number } // blocked: a way that does not work, with a cross on it (name it in `on`, never in `flow`); off: shift sideways (px) so two opposite edges between the same nodes stay apart
 export interface SStep {
   caption: T;
   on?: string[];          // highlighted nodes (others dimmed)

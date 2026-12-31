@@ -6,7 +6,7 @@ title:
 goal:
   ko: 메모리 제한을 넘는 컨테이너를 일부러 만들고 OOM을 진단합니다.
   en: Cause and diagnose an OOM kill.
-about: --memory 16m 인 컨테이너가 그보다 많이 쓰면 커널이 프로세스를 죽입니다(Exit 137, OOMKilled=true). 모니터링 화면에서 자원 사용을, 트러블슈팅에서 해석을 보세요.
+about: --memory 16m 인 컨테이너가 그보다 많이 쓰면 커널이 그 안의 프로세스를 끝냅니다. 대개 종료 코드 137, OOMKilled true가 됩니다. 모니터링 화면에서 자원 사용을, 트러블슈팅에서 해석을 보세요.
 link: troubleshooting/oom
 visual: scene-namespaces
 requires:
@@ -25,7 +25,10 @@ verify:
 - container.status:
     name: dac-oom
     status: exited
-explain: 컨테이너 상세에서 Exit Code 137, OOMKilled true 를 확인하세요. 이것이 실제 운영에서 "이유 없이 죽는 컨테이너"의 흔한 원인입니다.
+goals:
+- want: 메모리 제한을 넘겨 커널이 끝냈습니다.
+  check: { container.oom: { name: dac-oom, memory: 16777216 } }
+explain: 메모리 제한, 종료 코드, OOMKilled를 함께 보세요. 137은 SIGKILL로 끝났다는 뜻이라 docker kill로도 나오고, OOMKilled는 메모리 때문인데도 가끔 false로 남습니다. 운영에서 "이유 없이 죽는 컨테이너"의 흔한 원인입니다.
 manual: |-
   docker run --name dac-oom --memory 16m busybox sh -c 'head -c 64m /dev/zero | tail'
   docker inspect -f '{{.State.ExitCode}} {{.State.OOMKilled}}' dac-oom

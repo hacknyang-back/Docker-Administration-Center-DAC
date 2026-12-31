@@ -28,7 +28,12 @@ verify:
 - http.get:
     url: http://127.0.0.1:8090
     contains: v2
-explain: 로그에서 app만 Recreated 되고 web·db는 Running(그대로)인 것을 확인하세요. 방문 수가 유지된 것은 redis 데이터가 볼륨에 있기 때문입니다.
+goals:
+- want: app만 새 컨테이너로 바뀌고 web과 db는 그대로입니다.
+  check: { compose.redeployed: { project: dac-3tier, changed: app, kept: [web, db] } }
+- want: 그대로 있는 db에서 방문 수를 읽습니다.
+  check: { container.exec: { name: dac-3tier-db-1, cmd: redis-cli GET visits, some: true } }
+explain: 로그에서 app만 Recreated 되고 web·db는 Running(그대로)인 것을 확인하세요. db 컨테이너를 다시 만들지 않았으니 방문 수도 그대로입니다. db까지 다시 만들어도 볼륨에 저장된 자료는 남습니다.
 manual: cd ~/dac-workspace/easy-3tier && sed -i 's/v1/v2/' .env && docker compose up -d
 learn:
 - compose-model

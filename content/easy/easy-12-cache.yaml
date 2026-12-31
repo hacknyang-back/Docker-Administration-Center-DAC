@@ -20,7 +20,10 @@ actions:
   label: 그대로 재빌드
 verify:
 - image.exists: dac-app:1.0
-explain: 두 번째 빌드는 거의 모든 단계가 CACHED였을 것입니다. server.js만 바꿔 다시 빌드하면 COPY 이후만 다시 실행됩니다.
+goals:
+- want: 마지막 빌드에서 캐시를 썼습니다.
+  check: { build.cached: "dac-app:1.0" }
+explain: 빌드 로그를 열어 단계마다 CACHED가 붙었는지 확인하세요. 바꾼 것이 없으면 WORKDIR과 COPY에 CACHED가 나옵니다. server.js만 바꿔 다시 빌드하면 COPY 이후만 다시 실행됩니다.
 manual: 'docker build -t dac-app:1.0 .   # 두 번 실행해 CACHED 비교'
 learn:
 - build-cache

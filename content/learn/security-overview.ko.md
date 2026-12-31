@@ -15,7 +15,7 @@ refs:
 - security-docker-daemon
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-31'
 ---
 ## 왜 필요한가요?
 
@@ -24,7 +24,7 @@ verified:
 ## 핵심 원리
 
 - docker 그룹 = root 권한 → 구성원 최소화
-- 비 root USER, --read-only, --cap-drop ALL, no-new-privileges
+- 비 root USER, --read-only, --cap-drop ALL, no-new-privileges: 저마다 막는 것이 다르므로 함께 씀 (root로 두고 capability만 빼도 / 에는 쓸 수 있음)
 - --privileged, docker.sock 마운트, 호스트 / 마운트는 매우 위험
 - 공식/검증 이미지, digest 고정, 정기 업데이트
 - 포트는 127.0.0.1 바인딩 기본, 방화벽 이해

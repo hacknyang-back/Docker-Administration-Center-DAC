@@ -16,7 +16,7 @@ refs:
 - containerd-store
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-30'
 ---
 ## 왜 필요한가요?
 
@@ -26,6 +26,7 @@ verified:
 
 - lowerdir(이미지 레이어들) + upperdir(쓰기 레이어) → merged
 - Engine 29 신규 설치: containerd snapshotter의 overlayfs
+- 예전 버전에서 업그레이드한 Engine은 overlay2 storage driver를 그대로 쓸 수 있음
 - 같은 파일을 여러 레이어가 가지면 위쪽이 보임
 
 ## 직접 해 보기

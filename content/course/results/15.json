@@ -1,0 +1,93 @@
+{
+ "unit": "15",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "registry:2": "registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
+ },
+ "examples": {
+  "setup": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-data:/data busybox sh -c '\n  seq 1 200000 > /data/numbers.txt; mkdir /data/notes; echo \"소중한 글\" > /data/notes/memo.txt\n  chown -R 1000:1000 /data'",
+   "out": "",
+   "exit": 0
+  },
+  "backup": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-data:/from:ro -v \"$PWD\":/backup busybox tar czf /backup/data.tar.gz -C /from .\ntar tzf data.tar.gz",
+   "out": "./\n./numbers.txt\n./notes/\n./notes/memo.txt",
+   "exit": 0,
+   "varies": [
+    "줄의 순서"
+   ]
+  },
+  "restore": {
+   "kind": "ok",
+   "cmd": "docker volume create dacedu-new > /dev/null\ndocker run --rm -v dacedu-new:/to -v \"$PWD\":/backup:ro busybox tar xzf /backup/data.tar.gz -C /to",
+   "out": "",
+   "exit": 0
+  },
+  "compare": {
+   "kind": "ok",
+   "cmd": "sum() { docker run --rm -v $1:/d:ro busybox sh -c 'cd /d; sha256sum $(find . -type f | sort)'; }\nsum dacedu-data > before.txt; sum dacedu-new > after.txt\npaste -d' ' before.txt after.txt | while read a file b _; do\n  echo \"$file | ${a:0:16}… | ${b:0:16}… | $([ $a = $b ] && echo 같음 || echo 다름)\"\ndone",
+   "out": "./notes/memo.txt | 9da3733f471c553c… | 9da3733f471c553c… | 같음\n./numbers.txt | 5af7b95208fdcff4… | 5af7b95208fdcff4… | 같음",
+   "exit": 0
+  },
+  "image": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-app -v dacedu-data:/data busybox sleep 600 > /dev/null\ndocker exec dacedu-app sh -c 'echo \"레이어에 쓴 글\" > /layer.txt'\ndocker commit dacedu-app dacedu-saved > /dev/null\ndocker save dacedu-saved -o image.tar; docker load -q -i image.tar\ndocker run --rm dacedu-saved sh -c 'cat /layer.txt; echo \"/data의 파일: $(ls /data | wc -l)개\"'",
+   "out": "Loaded image: dacedu-saved:latest\n레이어에 쓴 글\n/data의 파일: 0개",
+   "exit": 0
+  },
+  "live": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-ledger --init -v dacedu-ledger:/d busybox sh -c '\n  dd if=/dev/urandom of=/d/big bs=1M count=60 2> /dev/null; n=0\n  while :; do n=$((n+1)); echo $n > /d/a.txt; echo $n > /d/z.txt; sleep 0.01; done' > /dev/null\nsleep 3\ncopy() {\n  docker run --rm -v dacedu-ledger:/d:ro busybox tar czf - -C /d a.txt big z.txt | tar xzf - -C \"$1\"\n  echo \"$2 | $(cat $1/a.txt) | $(cat $1/z.txt) | $(cmp -s $1/a.txt $1/z.txt && echo 같음 || echo 다름)\"\n}\nmkdir live still\ncopy live '켜 둔 채로'\ndocker stop -t 1 dacedu-ledger > /dev/null; copy still '멈춘 다음'",
+   "out": "켜 둔 채로 | 247 | 456 | 다름\n멈춘 다음 | 493 | 493 | 같음",
+   "exit": 0,
+   "varies": [
+    "숫자"
+   ]
+  },
+  "typo": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-dota:/from:ro -v \"$PWD\":/backup busybox tar czf /backup/typo.tar.gz -C /from .\necho \"종료 코드 $?\"; tar tzf typo.tar.gz\ndocker volume ls --filter name=dacedu-d --format '{{.Name}}'",
+   "out": "종료 코드 0\n./\ndacedu-data\ndacedu-dota",
+   "exit": 0
+  },
+  "owner": {
+   "kind": "answer",
+   "cmd": "docker run --rm -v dacedu-new:/d:ro busybox ls -ln /d",
+   "out": "total 1264\ndrwxr-xr-x    2 1000     1000          4096 Dec 31 00:13 notes\n-rw-r--r--    1 1000     1000       1288895 Dec 31 00:13 numbers.txt",
+   "exit": 0,
+   "varies": [
+    "날짜"
+   ]
+  },
+  "export": {
+   "kind": "ok",
+   "cmd": "docker export dacedu-app -o files.tar\nfor f in layer.txt data/numbers.txt; do echo \"$f | $(tar tf files.tar | grep -cx $f)\"; done",
+   "out": "layer.txt | 1\ndata/numbers.txt | 0",
+   "exit": 0
+  },
+  "reg": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-reg1 -p 127.0.0.1:18150:5000 -v dacedu-reg1:/var/lib/registry registry:2 > /dev/null; sleep 2\ndocker tag busybox localhost:18150/dacedu-box:1; docker push -q localhost:18150/dacedu-box:1 > /dev/null\ndocker stop dacedu-reg1 > /dev/null\ndocker run --rm -v dacedu-reg1:/from:ro -v dacedu-reg2:/to busybox sh -c 'tar cf - -C /from . | tar xf - -C /to'\ndocker run -d --name dacedu-reg2 -p 127.0.0.1:18151:5000 -v dacedu-reg2:/var/lib/registry registry:2 > /dev/null; sleep 2\ncurl -s http://127.0.0.1:18151/v2/_catalog",
+   "out": "{\"repositories\":[\"dacedu-box\"]}",
+   "exit": 0
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f -v dacedu-app dacedu-ledger dacedu-reg1 dacedu-reg2\ndocker volume rm dacedu-data dacedu-new dacedu-dota dacedu-ledger dacedu-reg1 dacedu-reg2\ndocker rmi dacedu-saved localhost:18150/dacedu-box:1 | grep Untagged",
+   "out": "dacedu-app\ndacedu-ledger\ndacedu-reg1\ndacedu-reg2\ndacedu-data\ndacedu-new\ndacedu-dota\ndacedu-ledger\ndacedu-reg1\ndacedu-reg2\nUntagged: dacedu-saved:latest\nUntagged: localhost:18150/dacedu-box:1",
+   "exit": 0
+  }
+ }
+}

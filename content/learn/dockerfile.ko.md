@@ -15,16 +15,19 @@ related:
 - build-checks
 - pid1-signals
 refs:
+- build-secrets
 - dockerfile-reference
 - dockerfile-best-practices
 - build-context
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-31'
 ---
 ## 왜 필요한가요?
 
-같은 Dockerfile이면 누가 언제 빌드해도 같은 이미지를 얻습니다 (Infrastructure as Code).
+이미지를 만드는 방법을 파일로 남겨 두면, 누구나 읽고 고치고 같은 방법으로 다시 만들 수 있습니다 (Infrastructure as Code).
+
+다만 **같은 Dockerfile이라고 늘 같은 이미지가 나오지는 않습니다.** 베이스 태그가 다른 이미지로 옮겨 갈 수 있고, 패키지 저장소의 내용과 복사하는 파일도 달라집니다. 베이스를 `FROM nginx:alpine@sha256:…`처럼 다이제스트로 고정하고 패키지 버전을 적으면 차이가 줄어듭니다. 대신 보안 수정이 저절로 들어오지 않으므로 주기적으로 올려야 합니다.
 
 ## 핵심 원리
 

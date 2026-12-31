@@ -1,0 +1,145 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+images: [busybox]
+examples:
+- id: run
+  kind: ok
+  cmd: docker run -d --name dacedu-iso busybox sleep 3600
+  expect: ['^[0-9a-f]{64}$']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+- id: ps-inside
+  kind: ok
+  cmd: docker exec dacedu-iso ps
+  expect: ['^ +1 root .* sleep 3600$']
+  save: { inside: '^ +(\d+) root .* sleep 3600$' }
+  varies: [{ what: ps의 PID, re: '^ +\d+ (?=root .* ps$)' }]
+  verifies: [namespaces]
+- id: ps-outside
+  kind: ok
+  cmd: |
+    PID=$(docker inspect -f '{{.State.Pid}}' dacedu-iso)
+    ps -o pid,user,args -p $PID
+  expect: ['root +sleep 3600$']
+  save: { outside: '^ *(\d+) root' }
+  differ: [[inside, outside]]
+  varies: [{ what: PID, re: '^ *\d+(?= root)' }]
+  verifies: [namespaces]
+- id: ns
+  kind: ok
+  cmd: |
+    for n in pid net mnt uts ipc cgroup user; do
+      host=$(readlink /proc/$$/ns/$n)
+      ctr=$(docker exec dacedu-iso readlink /proc/1/ns/$n)
+      [ "$host" = "$ctr" ] && r=같음 || r=다름
+      echo "$n $host $ctr $r"
+    done
+  expect: ['^pid .* 다름$', '^net .* 다름$', '^mnt .* 다름$', '^uts .* 다름$', '^ipc .* 다름$', '^cgroup .* 다름$', '^user .* 같음$']
+  varies: [{ what: '[ ] 안의 번호', re: '\[\d+\]' }]
+  verifies: [namespaces]
+- id: id
+  kind: ok
+  cmd: docker exec dacedu-iso id -u
+  expect: ['^0$']
+  verifies: [namespaces]
+- id: limit
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-limit --memory 64m --cpus 0.5 --pids-limit 50 busybox sleep 3600
+    docker exec dacedu-limit sh -c 'cd /sys/fs/cgroup && grep . memory.max cpu.max pids.max'
+  expect: ['^memory\.max:67108864$', '^cpu\.max:50000 100000$', '^pids\.max:50$']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{64}$' }]
+  verifies: [namespaces]
+- id: cg-files-free
+  kind: ok
+  cmd: docker exec dacedu-iso sh -c 'cd /sys/fs/cgroup && grep . memory.max cpu.max pids.max'
+  expect: ['^memory\.max:max$', '^cpu\.max:max 100000$']
+  varies: [{ what: pids.max, re: '(?<=^pids\.max:).*$' }]
+- id: stats
+  kind: ok
+  wait: 1
+  cmd: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.PIDs}}' dacedu-iso dacedu-limit
+  expect: ['^dacedu-limit +\S+ / 64MiB +1$', '^dacedu-iso +\S+ / [\d.]+GiB ']
+  varies: [{ what: 쓴 메모리, re: '\S+(?= / )' }, { what: 호스트 메모리, re: '[\d.]+GiB' }]
+- id: fork
+  kind: fail
+  exit: 2
+  cmd: |
+    docker exec dacedu-limit sh -c 'for i in $(seq 60); do sleep 1 & done; wait'
+  expect: ["can't fork: Resource temporarily unavailable"]
+- id: free
+  kind: ok
+  cmd: | # not in dacedu-limit: the zombies of `fork` leave it one free place, and an exec there fails now and then (1 of 25)
+    docker run --rm --memory 64m busybox free -m | head -2
+    docker run --rm --memory 64m busybox cat /sys/fs/cgroup/memory.max
+  save: { seen: '^Mem: +(\d+)', max: '^(\d+)$' }
+  expect: ['^Mem: +\d{4,} ', '^67108864$']
+  varies: [{ what: 메모리 숫자, re: '(?<=^Mem:).*$' }]
+- id: share-net
+  kind: answer
+  cmd: |
+    docker run -d --name dacedu-pair --network container:dacedu-iso busybox sleep 3600
+    for n in pid net mnt uts; do
+      a=$(docker exec dacedu-iso readlink /proc/1/ns/$n)
+      b=$(docker exec dacedu-pair readlink /proc/1/ns/$n)
+      [ "$a" = "$b" ] && r=같음 || r=다름
+      echo "$n $a $b $r"
+    done
+  expect: ['^pid .* 다름$', '^net .* 같음$', '^mnt .* 다름$', '^uts .* 다름$']
+  varies: [{ what: '컨테이너 ID와 [ ] 안의 번호', re: '\[\d+\]|^[0-9a-f]{64}$' }]
+- id: pidhost
+  kind: ok
+  cmd: |
+    docker run --rm busybox ps | wc -l
+    docker run --rm --pid=host busybox ps | wc -l
+  expect: ['^2\n\d{2,}$']
+  varies: [{ what: 호스트의 프로세스 수, re: '(?<=^2\n)\d+' }]
+- id: cgv
+  kind: ok
+  cmd: |
+    docker info -f 'cgroup v{{.CgroupVersion}}'
+    stat -fc %T /sys/fs/cgroup
+  expect: ['^cgroup v2$', '^cgroup2fs$']
+  verifies: [namespaces]
+- id: see-host
+  kind: ok
+  cmd: |
+    ls /sys/class/net
+    grep ' / ' /proc/mounts | cut -d' ' -f1-3
+    [ "$(hostname)" = "$(docker exec dacedu-iso hostname)" ] && echo 호스트 이름: 같음 || echo 호스트 이름: 다름
+  expect: ['^docker0$', '^lo$', '^/dev/\S+ / \w+$', '^호스트 이름: 다름$']
+  reject: ['^overlay ', '^eth0$']
+  varies: [{ what: 호스트의 장치와 디스크, re: '(?:^(?!호스트|docker0$|lo$).*\n)+' }]
+  verifies: [namespaces]
+- id: see-inside
+  kind: ok
+  cmd: |
+    docker exec dacedu-iso ls /sys/class/net
+    docker exec dacedu-iso grep ' / ' /proc/mounts | cut -d' ' -f1-3
+    docker exec dacedu-iso hostname
+  expect: ['^eth0\nlo\noverlay / overlay\n[0-9a-f]{12}$']
+  varies: [{ what: 컨테이너 ID, re: '^[0-9a-f]{12}$' }]
+  verifies: [namespaces]
+- id: oom
+  kind: ok
+  cmd: |
+    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox tail /dev/zero
+    docker inspect -f 'OOMKilled={{.State.OOMKilled}} exit={{.State.ExitCode}}' dacedu-oom
+  expect: ['^OOMKilled=(true|false) exit=137$'] # false in 11 of 80 runs
+  varies: [{ what: OOMKilled, re: '(?<=OOMKilled=)\w+' }]
+- id: io
+  kind: ok
+  cmd: docker run --rm --device-write-bps /dev/sda:1mb busybox cat /sys/fs/cgroup/io.max
+  expect: ['^\d+:\d+ rbps=max wbps=1048576 riops=max wiops=max$']
+  varies: [{ what: 디스크의 번호, re: '^\d+:\d+' }]
+- id: m-top
+  kind: module
+  cmd: |
+    docker container top dacedu-iso -o pid,args
+    docker exec dacedu-iso hostname
+    docker exec dacedu-iso cat /sys/fs/cgroup/cgroup.controllers
+  expect: ['^\d+ +sleep 3600$', '^[0-9a-f]{12}$', '\bcpu\b.*\bio\b.*\bmemory\b.*\bpids\b']
+  varies: [{ what: PID와 이름, re: '^[0-9a-f]{12}$|^\d+(?= )' }]
+  verifies: [namespaces]
+- id: clean
+  kind: ok
+  cmd: docker rm -f dacedu-iso dacedu-limit dacedu-pair dacedu-oom
+  expect: ['^dacedu-iso\ndacedu-limit\ndacedu-pair\ndacedu-oom$']

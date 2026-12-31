@@ -12,6 +12,12 @@ describe('concept scenes', () => {
     }
   });
 
+  it('a way that does not work is drawn as blocked, never as traffic that arrives', () => {
+    const all = Object.values(SCENES).flatMap((s) => s.edges.filter((e) => e.blocked).map((e) => [s, e] as const));
+    expect(all.map(([, e]) => e.id)).toEqual(['cx', 'cy']);
+    for (const [s, e] of all) { expect(s.steps.some((st) => st.flow?.includes(e.id))).toBe(false); expect(s.steps.some((st) => st.on?.includes(e.id))).toBe(true); expect(e.label).toBeTruthy(); }
+  });
+
   // regressions found in the content review (OCI image spec, moby daemon/monitor.go, Docker DNS docs)
   it('pull: the image config is not drawn as a filesystem layer', () => {
     const p = SCENES['scene-pull'];

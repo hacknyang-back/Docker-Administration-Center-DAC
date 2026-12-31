@@ -6,6 +6,8 @@
 
 > **2026-12-30: v0.4.1(수업 리허설에서 찾은 문제 수정).** Docker 중지와 복구, `daemon.json` 적용, 템플릿 15종을 Ubuntu 22.04에서 실제 sudo로 확인했습니다([TEST_REPORT §22](docs/TEST_REPORT.md)). 남은 것은 Firefox, 창이 있는 데스크톱, 로그인이 필요한 레지스트리, 외부 보안 스캐너입니다.
 
+> **2026-12-31: v0.5.0(정규 과정 17개 단원).** 단원의 명령 281개와 새 Easy Center 확인을 Ubuntu 22.04의 실제 Engine에서 돌렸습니다([TEST_REPORT §23](docs/TEST_REPORT.md)). 남은 수동 항목은 그대로입니다. 과정의 글이나 예제를 고치면 `npm run course:results -- make <단원>`으로 다시 재고, 돌리는 동안에는 같은 Engine에서 Easy 16이나 3-Tier 템플릿을 켜지 않습니다.
+
 작성 2026-12-20. 다음 할 일은 하나입니다: **Ubuntu 22.04 실습 VM에서 통합 검증의 남은 수동 항목을 실행하고 결과를 기록합니다.**
 기능 개발은 끝났습니다. 검증에서 나온 결함 수정 말고는 추가하지 않습니다.
 
@@ -30,10 +32,10 @@
 2. 릴리스 파일을 받아 확인하고 풉니다.
    ```bash
    mkdir -p ~/dac-release && cd ~/dac-release
-   for f in dac-dock-v0.4.1-source.tar.gz dac-dock-v0.4.1-files.sha256 SHA256SUMS; do
-     curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.4.1/$f
+   for f in dac-dock-v0.5.0-source.tar.gz dac-dock-v0.5.0-files.sha256 SHA256SUMS; do
+     curl -fLO https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.5.0/$f
    done
-   sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.4.1-source.tar.gz && cd dac-dock-0.4.1
+   sha256sum -c SHA256SUMS && tar -xzf dac-dock-v0.5.0-source.tar.gz && cd dac-dock-0.5.0
    ```
 3. Docker Engine·Buildx·Compose 설치: [공식 Ubuntu 절차](https://docs.docker.com/engine/install/ubuntu/), [docker 그룹](https://docs.docker.com/engine/install/linux-postinstall/). 다시 로그인한 뒤 `docker version`이 sudo 없이 되어야 합니다. 설치 확인용 `hello-world`를 실행했다면 그 컨테이너와 이미지를 지웁니다.
 4. Node.js와 브라우저 라이브러리. `install.sh`는 sudo 없이 Node.js(`~/.nvm`)를 준비합니다.
@@ -47,13 +49,13 @@
 
 1. `scripts/vm-verify.sh` — 빈 Engine에서만 실행됩니다. 결과: `~/dac-verify-<시각>/summary.tsv`(REAL / FAKE / AUTO 구분). 종료 코드 0만 통과입니다.
 2. 수동 검증: [계획 §4](docs/verification/V031_INTEGRATION_PLAN.md)의 C → D → G → E 순서. C9~11과 E는 Docker를 멈추므로 실습 VM에서만 합니다.
-3. 결과를 `docs/TEST_REPORT.md`의 새 절 §23에 적습니다. §13~§22는 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
+3. 결과를 `docs/TEST_REPORT.md`의 새 절 §24에 적습니다. §13~§23은 고치지 않습니다. 실행하지 않은 항목은 "미검증"으로 남깁니다.
 
 ## 4. 알아 둘 것
 
 - `e2e:functional`의 새 검사(12초 중지, 대기만 종료, 템플릿 복사본 2개)는 v0.3.3 때 클라우드의 실제 Engine에서 처음 통과했습니다. VM에서 실패하면 검사 오류인지 제품 결함인지 먼저 가립니다.
 - 이름을 바꾼 템플릿 복사본 15종을 실제 Compose가 해석하는지는 한 번도 확인하지 못했습니다(계획 D2·D3).
-- 보안 검증 화면은 "릴리스 v0.4.1 파일과 같음"이어야 합니다. 다르다고 나오면 내려받은 파일부터 다시 확인합니다.
+- 보안 검증 화면은 "릴리스 v0.5.0 파일과 같음"이어야 합니다. 다르다고 나오면 내려받은 파일부터 다시 확인합니다.
 - `vm-verify.sh`를 실행할 때 `DAC_DOCKER_SOCK`을 설정하지 않습니다. 가짜 소켓을 가리키면 모의 결과가 REAL로 기록됩니다.
 - 결과 폴더를 전달하기 전에 `environment.txt`와 로그에 남은 VM 이름·경로를 확인합니다.
 - 압축파일에는 Git 이력이 없습니다. VM에서 고친 내용은 패치로 가져와 커밋합니다. 이미 공개된 태그와 파일은 바꾸지 않고 다음 버전으로 냅니다.

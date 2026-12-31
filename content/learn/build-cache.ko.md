@@ -12,15 +12,17 @@ related:
 - dockerfile
 - multi-stage
 refs:
+- build-cache-invalidation
+- build-cache-optimize
 - build-cache
 - cli-buildx-prune
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-31'
 ---
 ## 왜 필요한가요?
 
-빌드 시간을 수 분에서 수 초로 줄이는 핵심입니다.
+바뀌지 않은 단계를 다시 하지 않으므로 빌드 시간이 크게 줄어듭니다.
 
 ## 핵심 원리
 
@@ -29,6 +31,8 @@ verified:
 - 자주 바뀌는 것(소스)을 뒤에, 덜 바뀌는 것(의존성)을 앞에
 - RUN --mount=type=cache 로 패키지 캐시 재사용
 - docker buildx du / prune 으로 캐시 관리
+
+- 이미지 ID가 달라졌다고 캐시를 안 쓴 것이 아님. 빌드 출처 정보(provenance)에 빌드 시각이 들어가 모두 CACHED여도 ID가 달라질 수 있음. 로그의 CACHED로 확인
 
 ## 직접 해 보기
 

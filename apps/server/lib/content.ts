@@ -38,6 +38,20 @@ export function learnModule(id: string, lang: string) {
   return frontMatter(readFileSync(p, 'utf8'));
 }
 
+/** The course: its outline, and which units are open (their page is there). */
+export const course = () => memo('course', () => {
+  const c = y(join(C, 'course/course.yaml'));
+  return { ...c, units: c.units.map((u: any) => ({ ...u, ready: existsSync(join(C, 'course/units', `${u.no}.yaml`)) })) } as { parts: any[]; units: any[] };
+});
+/** One unit with its measured results. What only checks a module is not part of the page. */
+export function courseUnit(no: string) {
+  if (!/^\d\d$/.test(no) || !course().units.some((u) => u.no === no && u.ready)) return null;
+  return memo('course:' + no, () => {
+    const r = JSON.parse(readFileSync(join(C, 'course/results', `${no}.json`), 'utf8'));
+    return { unit: y(join(C, 'course/units', `${no}.yaml`)), results: { ...r, examples: Object.fromEntries(Object.entries<any>(r.examples).filter(([, e]) => e.kind !== 'module')) } };
+  });
+}
+
 export const TEMPLATES = join(ROOT, 'templates');
 export function templates() {
   return memo('tpl', () => readdirSync(TEMPLATES).filter((d) => existsSync(join(TEMPLATES, d, 'template.yaml'))).sort().map((d) => ({ dir: d, ...y(join(TEMPLATES, d, 'template.yaml')) })));

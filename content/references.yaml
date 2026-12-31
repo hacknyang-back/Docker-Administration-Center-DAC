@@ -88,6 +88,36 @@
   url: https://docs.docker.com/reference/cli/dockerd/
   checkedAt: 2026-12-05
   status: stable
+- id: security-engine
+  title: { ko: "Docker Engine 보안", en: "Docker Engine security" }
+  url: https://docs.docker.com/engine/security/
+  checkedAt: 2026-12-31
+  status: stable
+- id: security-seccomp
+  title: { ko: "seccomp 프로필", en: "Seccomp security profiles" }
+  url: https://docs.docker.com/engine/security/seccomp/
+  checkedAt: 2026-12-31
+  status: stable
+- id: security-apparmor
+  title: { ko: "AppArmor 프로필", en: "AppArmor security profiles" }
+  url: https://docs.docker.com/engine/security/apparmor/
+  checkedAt: 2026-12-31
+  status: stable
+- id: run-privilege
+  title: { ko: "컨테이너의 권한과 capability", en: "Runtime privilege and Linux capabilities" }
+  url: https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-attestations
+  title: { ko: "빌드 증명: SBOM과 provenance", en: "Build attestations" }
+  url: https://docs.docker.com/build/metadata/attestations/
+  checkedAt: 2026-12-31
+  status: stable
+- id: dac-security-lessons
+  title: { ko: "DAC: 고친 약점으로 배우기", en: "DAC: lessons from weaknesses that were fixed" }
+  url: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/master/docs/SECURITY_LESSONS.md
+  checkedAt: 2026-12-31
+  status: stable
 - id: logging-configure
   title: { ko: "로깅 드라이버 설정", en: "Configure logging drivers" }
   url: https://docs.docker.com/engine/logging/configure/
@@ -133,6 +163,31 @@
   url: https://docs.docker.com/engine/storage/volumes/
   section: "Back up, restore, or migrate data volumes"
   checkedAt: 2026-12-05
+  status: stable
+- id: cli-image-save
+  title: { ko: "docker image save", en: "docker image save" }
+  url: https://docs.docker.com/reference/cli/docker/image/save/
+  checkedAt: 2026-12-31
+  status: stable
+- id: cli-container-export
+  title: { ko: "docker container export", en: "docker container export" }
+  url: https://docs.docker.com/reference/cli/docker/container/export/
+  checkedAt: 2026-12-31
+  status: stable
+- id: kac
+  title: { ko: "KAC: 쿠버네티스 관리센터 (이 과정 다음)", en: "KAC: Kubernetes Administration Center" }
+  url: https://github.com/hacknyang-back/Kubernetes-Administration-Center-KAC
+  checkedAt: 2026-12-31
+  status: stable
+- id: postgres-backup-file
+  title: { ko: "PostgreSQL: 파일 복사로 백업하기", en: "PostgreSQL: file system level backup" }
+  url: https://www.postgresql.org/docs/17/backup-file.html
+  checkedAt: 2026-12-31
+  status: stable
+- id: dboc
+  title: { ko: "DBOC: 데이터베이스 관리 센터 (DB 백업은 여기서)", en: "DBOC: Database Orchestration Center" }
+  url: https://github.com/hacknyang-back/Database-Orchestration-Center-DBOC
+  checkedAt: 2026-12-31
   status: stable
 - id: storage-bind-mounts
   title: { ko: "바인드 마운트", en: "Bind mounts" }
@@ -659,4 +714,234 @@
   title: { ko: "strace 매뉴얼", en: "strace manual" }
   url: https://man7.org/linux/man-pages/man1/strace.1.html
   checkedAt: 2026-12-10
+  status: stable
+- id: man-namespaces
+  title: { ko: "namespaces(7): Namespace의 종류", en: "namespaces(7)" }
+  url: https://man7.org/linux/man-pages/man7/namespaces.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-pid-namespaces
+  title: { ko: "pid_namespaces(7): PID Namespace", en: "pid_namespaces(7)" }
+  url: https://man7.org/linux/man-pages/man7/pid_namespaces.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-user-namespaces
+  title: { ko: "user_namespaces(7): 사용자 번호를 나누기", en: "user_namespaces(7)" }
+  url: https://man7.org/linux/man-pages/man7/user_namespaces.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-network-namespaces
+  title: { ko: "network_namespaces(7): 네트워크를 나누기", en: "network_namespaces(7)" }
+  url: https://man7.org/linux/man-pages/man7/network_namespaces.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-veth
+  title: { ko: "veth(4): 짝을 이룬 가상 네트워크 장치", en: "veth(4)" }
+  url: https://man7.org/linux/man-pages/man4/veth.4.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: kernel-cgroup-v2
+  title: { ko: "리눅스 커널 문서: cgroup v2", en: "Linux kernel docs: Control Group v2" }
+  url: https://docs.kernel.org/admin-guide/cgroup-v2.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: userns-remap
+  title: { ko: "user namespace로 나누기 (userns-remap)", en: "Isolate containers with a user namespace" }
+  url: https://docs.docker.com/engine/security/userns-remap/
+  checkedAt: 2026-12-30
+  status: stable
+- id: resource-constraints
+  title: { ko: "컨테이너의 메모리와 CPU 제한", en: "Resource constraints" }
+  url: https://docs.docker.com/engine/containers/resource_constraints/
+  checkedAt: 2026-12-30
+  status: stable
+- id: runmetrics
+  title: { ko: "컨테이너 자원 사용량과 cgroup", en: "Runtime metrics" }
+  url: https://docs.docker.com/engine/containers/runmetrics/
+  checkedAt: 2026-12-30
+  status: stable
+- id: docker-what-container
+  title: { ko: "컨테이너란 무엇인가 (VM과 견주기)", en: "What is a container?" }
+  url: https://docs.docker.com/learn/content/what-is-a-container/
+  checkedAt: 2026-12-30
+  status: stable
+- id: redhat-hypervisor
+  title: { ko: "하이퍼바이저란: Type 1과 Type 2 (Red Hat)", en: "What is a hypervisor? (Red Hat)" }
+  url: https://www.redhat.com/en/topics/virtualization/what-is-a-hypervisor
+  checkedAt: 2026-12-30
+  status: stable
+- id: kernel-kvm
+  title: { ko: "리눅스 커널: KVM", en: "Linux kernel: KVM" }
+  url: https://docs.kernel.org/virt/kvm/index.html
+  checkedAt: 2026-12-31
+  status: stable
+- id: man-chroot
+  title: { ko: "chroot(2): 보안을 위한 것이 아님", en: "chroot(2)" }
+  url: https://man7.org/linux/man-pages/man2/chroot.2.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: freebsd-jails
+  title: { ko: "FreeBSD 핸드북: Jails", en: "FreeBSD Handbook: Jails" }
+  url: https://docs.freebsd.org/en/books/handbook/jails/
+  checkedAt: 2026-12-30
+  status: stable
+- id: lxc-intro
+  title: { ko: "LXC 소개", en: "LXC introduction" }
+  url: https://linuxcontainers.org/lxc/introduction/
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-overview
+  title: { ko: "OCI: 세 가지 규격", en: "About the Open Container Initiative" }
+  url: https://opencontainers.org/about/overview/
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-probes
+  title: { ko: "Kubernetes: 프로브", en: "Kubernetes: probes" }
+  url: https://kubernetes.io/docs/concepts/workloads/pods/probes/
+  checkedAt: 2026-12-31
+  status: stable
+- id: k8s-overview
+  title: { ko: "Kubernetes 개요", en: "Kubernetes overview" }
+  url: https://kubernetes.io/docs/concepts/overview/
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-runtime-spec
+  title: { ko: "OCI Runtime Spec", en: "OCI Runtime Specification" }
+  url: https://github.com/opencontainers/runtime-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-image-spec
+  title: { ko: "OCI Image Spec", en: "OCI Image Format Specification" }
+  url: https://github.com/opencontainers/image-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: oci-distribution-spec
+  title: { ko: "OCI Distribution Spec", en: "OCI Distribution Specification" }
+  url: https://github.com/opencontainers/distribution-spec/blob/main/spec.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: runc-readme
+  title: { ko: "runc", en: "runc" }
+  url: https://github.com/opencontainers/runc
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-cri
+  title: { ko: "Kubernetes: 컨테이너 런타임 인터페이스(CRI)", en: "Container Runtime Interface (CRI)" }
+  url: https://kubernetes.io/docs/concepts/containers/cri/
+  checkedAt: 2026-12-30
+  status: stable
+- id: k8s-dockershim
+  title: { ko: "Kubernetes: Dockershim 제거 FAQ", en: "Dockershim removal FAQ" }
+  url: https://kubernetes.io/blog/2022/02/17/dockershim-faq/
+  checkedAt: 2026-12-30
+  status: stable
+- id: live-restore
+  title: { ko: "Live restore: 데몬을 멈춰도 컨테이너를 켜 두기", en: "Live restore" }
+  url: https://docs.docker.com/engine/daemon/live-restore/
+  checkedAt: 2026-12-30
+  status: stable
+- id: containerd-docs
+  title: { ko: "containerd 시작하기", en: "Getting started with containerd" }
+  url: https://containerd.io/docs/2.4/getting-started/
+  checkedAt: 2026-12-30
+  status: stable
+- id: docker-image-concept
+  title: { ko: "컨테이너와 이미지란 무엇인가", en: "What is a container? (and an image)" }
+  url: https://docs.docker.com/learn/content/what-is-a-container/
+  checkedAt: 2026-12-31
+  status: stable
+- id: oci-image-config
+  title: { ko: "OCI Image Config: 이미지 ID는 규격에 없음", en: "OCI Image Configuration" }
+  url: https://github.com/opencontainers/image-spec/blob/main/config.md
+  checkedAt: 2026-12-30
+  status: stable
+- id: overlayfs-driver
+  title: { ko: "OverlayFS storage driver", en: "OverlayFS storage driver" }
+  url: https://docs.docker.com/engine/storage/drivers/overlayfs-driver/
+  checkedAt: 2026-12-30
+  status: stable
+- id: kernel-overlayfs
+  title: { ko: "리눅스 커널: Overlay Filesystem", en: "Linux kernel: Overlay Filesystem" }
+  url: https://docs.kernel.org/filesystems/overlayfs.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: docker-container-ls
+  title: { ko: "docker container ls (docker ps)", en: "docker container ls" }
+  url: https://docs.docker.com/reference/cli/docker/container/ls/
+  checkedAt: 2026-12-30
+  status: stable
+- id: imagetools-inspect
+  title: { ko: "docker buildx imagetools inspect", en: "docker buildx imagetools inspect" }
+  url: https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/
+  checkedAt: 2026-12-30
+  status: stable
+- id: restart-policy
+  title: { ko: "컨테이너를 저절로 다시 켜기 (재시작 정책)", en: "Start containers automatically" }
+  url: https://docs.docker.com/engine/containers/start-containers-automatically/
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-signal
+  title: { ko: "signal(7): 신호의 목록과 기본 동작", en: "signal(7)" }
+  url: https://man7.org/linux/man-pages/man7/signal.7.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: man-wait
+  title: { ko: "wait(2): 좀비 프로세스", en: "wait(2)" }
+  url: https://man7.org/linux/man-pages/man2/wait.2.html
+  checkedAt: 2026-12-30
+  status: stable
+- id: cli-container-attach
+  title: { ko: "docker container attach", en: "docker container attach" }
+  url: https://docs.docker.com/reference/cli/docker/container/attach/
+  checkedAt: 2026-12-30
+  status: stable
+- id: cli-container-create
+  title: { ko: "docker container create", en: "docker container create" }
+  url: https://docs.docker.com/reference/cli/docker/container/create/
+  checkedAt: 2026-12-30
+  status: stable
+- id: build-secrets
+  title: { ko: "빌드에서 비밀값 쓰기 (build secrets)", en: "Build secrets" }
+  url: https://docs.docker.com/build/building/secrets/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-cache-invalidation
+  title: { ko: "빌드 캐시가 무효가 되는 규칙", en: "Build cache invalidation" }
+  url: https://docs.docker.com/build/cache/invalidation/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-cache-optimize
+  title: { ko: "빌드 캐시를 잘 쓰는 법", en: "Optimize cache usage in builds" }
+  url: https://docs.docker.com/build/cache/optimize/
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-provenance
+  title: { ko: "빌드 출처 정보 (provenance)", en: "Provenance attestations" }
+  url: https://docs.docker.com/build/metadata/attestations/slsa-provenance/
+  checkedAt: 2026-12-31
+  status: stable
+- id: trusted-content
+  title: { ko: "믿을 수 있는 이미지: Official, Verified Publisher", en: "Trusted content on Docker Hub" }
+  url: https://docs.docker.com/docker-hub/image-library/trusted-content/
+  checkedAt: 2026-12-31
+  status: stable
+- id: registry-deploy
+  title: { ko: "레지스트리 운영하기 (CNCF Distribution)", en: "Deploy a registry server" }
+  url: https://distribution.github.io/distribution/about/deploying/
+  checkedAt: 2026-12-31
+  status: stable
+- id: registry-insecure
+  title: { ko: "HTTPS가 없는 레지스트리", en: "Test an insecure registry" }
+  url: https://distribution.github.io/distribution/about/insecure/
+  checkedAt: 2026-12-31
+  status: stable
+- id: kernel-tmpfs
+  title: { ko: "리눅스 커널: tmpfs와 스왑", en: "Linux kernel: tmpfs" }
+  url: https://docs.kernel.org/filesystems/tmpfs.html
+  checkedAt: 2026-12-31
+  status: stable
+- id: redis-persistence
+  title: { ko: "Redis: 자료를 디스크에 남기는 법", en: "Redis persistence" }
+  url: https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/
+  checkedAt: 2026-12-31
   status: stable

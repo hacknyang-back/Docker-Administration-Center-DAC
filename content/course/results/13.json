@@ -1,0 +1,172 @@
+{
+ "unit": "13",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8"
+ },
+ "examples": {
+  "setup": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-web -p 127.0.0.1:18130:80 nginx:alpine > /dev/null\ndocker run -d --name dacedu-busy --init --cpus 0.5 --memory 64m --pids-limit 50 busybox sh -c 'while :; do :; done' > /dev/null\nsleep 2; for i in 1 2 3; do curl -s http://127.0.0.1:18130 > /dev/null; done",
+   "out": "",
+   "exit": 0
+  },
+  "stats": {
+   "kind": "ok",
+   "cmd": "docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}} | {{.NetIO}} | {{.BlockIO}} | {{.PIDs}}' dacedu-web dacedu-busy",
+   "out": "dacedu-web | 0.00% | 4.812MiB / 7.709GiB | 4.52kB / 4.59kB | 0B / 12.3kB | 5\ndacedu-busy | 54.05% | 616KiB / 64MiB | 2.31kB / 126B | 0B / 0B | 2",
+   "exit": 0,
+   "varies": [
+    "모든 숫자"
+   ],
+   "verifies": [
+    "resource-limits"
+   ]
+  },
+  "top": {
+   "kind": "ok",
+   "cmd": "docker top dacedu-busy -o pid,ppid,comm | tr -s ' '",
+   "out": "PID PPID COMMAND\n1552119 1552095 docker-init\n1552138 1552119 sh",
+   "exit": 0,
+   "varies": [
+    "PID"
+   ]
+  },
+  "logs": {
+   "kind": "ok",
+   "cmd": "docker logs --tail 1 dacedu-web",
+   "out": "172.17.0.1 - - [30/Dec/2026:23:35:44 +0000] \"GET / HTTP/1.1\" 200 896 \"-\" \"curl/7.81.0\" \"-\"",
+   "exit": 0,
+   "varies": [
+    "IP와 시각"
+   ],
+   "verifies": [
+    "logging"
+   ]
+  },
+  "events": {
+   "kind": "ok",
+   "cmd": "docker restart -t 1 dacedu-busy > /dev/null\ndocker events --since 30s --until $(($(date +%s) + 1)) --filter container=dacedu-busy --format '{{.Action}}' | tail -5",
+   "out": "kill\nstop\ndie\nstart\nrestart",
+   "exit": 0,
+   "varies": [
+    "stop과 die의 순서"
+   ]
+  },
+  "oom": {
+   "kind": "ok",
+   "cmd": "docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1\ndocker run --name dacedu-oom0 --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero; exit 0' > /dev/null 2>&1\ndocker run -d --name dacedu-kill busybox sleep 60 > /dev/null; docker kill dacedu-kill > /dev/null\ndocker inspect -f '{{.Name}} | {{.State.Status}} | {{.State.ExitCode}} | {{.State.OOMKilled}}' dacedu-oom dacedu-oom0 dacedu-kill",
+   "out": "/dacedu-oom | exited | 137 | false\n/dacedu-oom0 | exited | 0 | true\n/dacedu-kill | exited | 137 | false",
+   "exit": 0,
+   "varies": [
+    "앞의 두 OOMKilled"
+   ],
+   "verifies": [
+    "resource-limits"
+   ]
+  },
+  "pids": {
+   "kind": "fail",
+   "cmd": "docker run --rm --pids-limit 5 busybox sh -c 'for i in 1 2 3 4 5 6 7 8; do sleep 1 & done; wait'",
+   "out": "sh: line 0: can't fork: Resource temporarily unavailable",
+   "exit": 2,
+   "verifies": [
+    "resource-limits"
+   ]
+  },
+  "share": {
+   "kind": "ok",
+   "cmd": "printf 'FROM nginx:alpine\\nRUN echo hi > /new\\n' | docker build -q -t dacedu-share - > /dev/null\nlayers() { docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}' $1 | grep sha256; }\nlayers nginx:alpine > base.txt\nfor i in nginx:alpine dacedu-share; do\n  echo \"$i | $(docker images --format '{{.Size}}' $i) | $(layers $i | wc -l) | $(layers $i | grep -cFf base.txt)\"\ndone",
+   "out": "nginx:alpine | 103MB | 8 | 8\ndacedu-share | 102MB | 9 | 8",
+   "exit": 0,
+   "varies": [
+    "크기"
+   ]
+  },
+  "df": {
+   "kind": "ok",
+   "cmd": "docker system df",
+   "out": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          18        2         5.556GB   538.4MB (9%)\nContainers      5         2         102.4kB   12.29kB (12%)\nLocal Volumes   0         0         0B        0B\nBuild Cache     108       0         832.1MB   365.1MB",
+   "exit": 0,
+   "varies": [
+    "모든 숫자",
+    "빈칸"
+   ]
+  },
+  "look": {
+   "kind": "ok",
+   "cmd": "docker volume create dacedu-unused > /dev/null\necho '멈춘 컨테이너:'; docker ps -a --filter status=exited --filter name=dacedu- --format '{{.Names}} ({{.Status}})'\necho '아무도 안 쓰는 볼륨:'; docker volume ls --filter dangling=true --filter name=dacedu- --format '{{.Name}}'",
+   "out": "멈춘 컨테이너:\ndacedu-kill (Exited (137) 10 seconds ago)\ndacedu-oom0 (Exited (0) 11 seconds ago)\ndacedu-oom (Exited (137) 12 seconds ago)\n아무도 안 쓰는 볼륨:\ndacedu-unused",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "filelog": {
+   "kind": "ok",
+   "cmd": "docker run --name dacedu-log busybox sh -c 'echo 파일에 적은 오류 > /var/app.log; echo 화면에 적은 글' > /dev/null\ndocker logs dacedu-log",
+   "out": "화면에 적은 글",
+   "exit": 0,
+   "verifies": [
+    "logging"
+   ]
+  },
+  "twice": {
+   "kind": "answer",
+   "cmd": "for i in 1 2 3; do docker stats --no-stream --format '{{.CPUPerc}} | {{.MemUsage}}' dacedu-busy; done",
+   "out": "53.81% | 608KiB / 64MiB\n51.39% | 608KiB / 64MiB\n50.63% | 608KiB / 64MiB",
+   "exit": 0,
+   "varies": [
+    "모든 숫자"
+   ]
+  },
+  "swap": {
+   "kind": "ok",
+   "cmd": "docker run --rm --memory 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c'\ndocker run --rm --memory 16m --memory-swap 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c' 2> /dev/null | sed 's/^/스왑 없이: /'",
+   "out": "25165824\n스왑 없이: 0",
+   "exit": 0,
+   "verifies": [
+    "resource-limits"
+   ]
+  },
+  "update": {
+   "kind": "ok",
+   "cmd": "docker update --cpus 0.2 dacedu-busy > /dev/null; sleep 2\ndocker stats --no-stream --format '{{.CPUPerc}}' dacedu-busy",
+   "out": "20.29%",
+   "exit": 0,
+   "varies": [
+    "숫자"
+   ],
+   "verifies": [
+    "resource-limits"
+   ]
+  },
+  "driver": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-local --log-driver local --log-opt max-size=1m --log-opt max-file=3 busybox echo 안녕 > /dev/null\ndocker run -d --name dacedu-nolog --log-driver none busybox echo 안녕 > /dev/null; sleep 1\nfor c in dacedu-web dacedu-local dacedu-nolog; do\n  echo \"$c | $(docker inspect -f '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' $c) | $(docker logs --tail 1 $c 2>&1 | cut -c1-90)\"\ndone",
+   "out": "dacedu-web | json-file {} | 172.17.0.1 - - [30/Dec/2026:23:35:44 +0000] \"GET / HTTP/1.1\" 200 896 \"-\" \"curl/7.81.0\" \"-\"\ndacedu-local | local {\"max-file\":\"3\",\"max-size\":\"1m\"} | 안녕\ndacedu-nolog | none {} | Error response from daemon: configured logging driver does not support reading",
+   "exit": 0,
+   "varies": [
+    "IP와 시각"
+   ],
+   "verifies": [
+    "logging"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-web dacedu-busy dacedu-oom dacedu-oom0 dacedu-kill dacedu-log dacedu-local dacedu-nolog\ndocker volume rm dacedu-unused; docker rmi dacedu-share | grep Untagged",
+   "out": "dacedu-web\ndacedu-busy\ndacedu-oom\ndacedu-oom0\ndacedu-kill\ndacedu-log\ndacedu-local\ndacedu-nolog\ndacedu-unused\nUntagged: dacedu-share:latest",
+   "exit": 0
+  }
+ }
+}

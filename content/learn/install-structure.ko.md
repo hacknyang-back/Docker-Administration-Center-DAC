@@ -29,7 +29,8 @@ verified:
 - containerd.io: containerd + runc
 - docker-buildx-plugin: docker buildx / BuildKit 클라이언트
 - docker-compose-plugin: docker compose (v2, 플러그인)
-- 저장소: /etc/apt/sources.list.d/docker.sources (deb822), 키: /etc/apt/keyrings/docker.asc
+- Ubuntu가 직접 만든 패키지는 이름이 다름: docker.io, containerd, runc, docker-buildx, docker-compose-v2
+- 공식 패키지의 저장소: /etc/apt/sources.list.d/docker.sources (deb822), 키: /etc/apt/keyrings/docker.asc
 
 ## 직접 해 보기
 

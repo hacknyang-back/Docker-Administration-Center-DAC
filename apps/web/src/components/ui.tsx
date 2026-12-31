@@ -1,6 +1,7 @@
 import { useState, type ReactNode, useEffect, useMemo } from 'react';
 import { Copy, Check, Info, AlertTriangle, XCircle, CheckCircle2, X, Download, Server, BookOpen, ShieldAlert, Power, Search, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useT, t, tr, type I18nKey } from '../lib/i18n';
+import { commands } from '../lib/commands';
 import { go, useStatus, refreshStatus, learnPanel, engineUp, type Status } from '../lib/state';
 import { post } from '../lib/api';
 import { q } from '../../../../packages/actions/registry';
@@ -72,13 +73,16 @@ export function prettyCmd(cmd: string, width = 88) {
   }).join('\n');
 }
 
-export function Cmd({ cmd, api, prompt = true, wrap = true }: { cmd: string; api?: string; prompt?: boolean; wrap?: boolean }) {
-  const text = wrap ? prettyCmd(cmd) : cmd;
+/** `wrap={false}`: the command is shown as written; a line that is too long goes on at a space, never inside an option.
+ *  `does`: one line for each command, always in sight, that says what it does. */
+export function Cmd({ cmd, api, prompt = true, wrap = true, does }: { cmd: string; api?: string; prompt?: boolean; wrap?: boolean; does?: string[] }) {
+  // only the first line of a command gets a prompt: not the body of a loop, a here-document or an open quote
+  const one = (c: string[]) => c.map((l, i) => <div key={i}>{prompt && !i && !l.startsWith('#') ? <span className="p">$ </span> : null}{wrap ? l : l.split(/( +)/).map((w, j) => (w.trim() ? <span key={j} className="w">{w}</span> : w))}</div>);
   return (
     <div className="cmd">
       {api && <div><span className="lbl">[Engine API]</span>{api}</div>}
       {api && <div className="lbl" style={{ marginTop: 4 }}>{tr('[대응 CLI]', '[Equivalent CLI]')}</div>}
-      {(() => { let inDoc = false; return text.split('\n').map((l, i) => { const showP = prompt && !inDoc && !l.startsWith('  ') && !l.startsWith('#'); if (/<<\s*'?EOF/.test(l)) inDoc = true; else if (l.trim() === 'EOF') inDoc = false; return <div key={i}>{showP ? <span className="p">$ </span> : null}{l}</div>; }); })()}
+      {does ? commands(cmd).map((c, i) => <div key={i} className="one"><div className="code">{one(c)}</div><div className="does">{does[i]}</div></div>) : commands(wrap ? prettyCmd(cmd) : cmd).map((c, i) => <div key={i}>{one(c)}</div>)}
       <CopyBtn text={cmd} />
     </div>
   );

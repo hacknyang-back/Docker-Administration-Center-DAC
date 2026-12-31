@@ -13,15 +13,16 @@ related:
 - engine-api
 - install-structure
 refs:
+- live-restore
 - engine-overview
 - engine-api
 verified:
   docs: '2026-12-05'
-  runtime: null
+  runtime: '2026-12-30'
 ---
 ## 왜 필요한가요?
 
-오류 메시지가 어느 계층에서 왔는지 알면 원인을 빨리 찾습니다. "Cannot connect to the daemon"은 CLI↔dockerd 사이, "OCI runtime create failed"는 runc 단계입니다.
+오류 메시지가 어느 계층에서 왔는지 알면 원인을 빨리 찾습니다. "Cannot connect to the Docker daemon"이나 "failed to connect to the docker API"(Engine 29)는 CLI↔dockerd 사이, "OCI runtime create failed"는 runc 단계입니다.
 
 ## 핵심 원리
 
@@ -40,4 +41,4 @@ curl --unix-socket /var/run/docker.sock http://localhost/version
 
 ## 흔한 실수와 오해
 
-- dockerd를 재시작하면 컨테이너가 모두 꺼진다고 생각하기 (live-restore 설정에 따라 다름)
+- dockerd를 멈춰도 컨테이너는 그대로일 것이라고 생각하기. 기본 설정에서는 함께 멈추고, `live-restore`를 켜야 계속 돕니다
