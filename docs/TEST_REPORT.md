@@ -736,7 +736,7 @@ v0.3.3 위에 [약점 수정](SECURITY_LESSONS.md)과 [새 디자인](verificati
 |---|---|---|
 | 단위 테스트 | 692/692 (v0.4.1은 479개) | 자동 |
 | 타입 검사 · 빌드 · 레퍼런스 주소 | 통과 · 통과 · 181개 정상 | 자동 |
-| `npm audit` | 높음 0. 보통 1건(`glob`)이 두 패키지에 표시됨. DAC가 쓰지 않는 기능([개발 기록](DEVELOPMENT_LOG.md)) | 자동 |
+| `npm audit` | 높음 0. 보통 1건(`glob`)이 두 패키지에 표시됨. DAC가 쓰지 않는 기능([개발 기록](DEVELOPMENT_LOG.md)). 발행 뒤 `glob`에 낮음 1건이 더 나옴(아래) | 자동 |
 | `npm run contrast` | 408쌍 통과 | 자동 |
 | `e2e:layout` · `e2e:faults` | 78/78 · 63/63 | 가짜 Engine, Chromium |
 | `e2e:session` | 28/28 | 가짜 Engine, Chromium·Firefox |
@@ -762,3 +762,16 @@ v0.3.3 위에 [약점 수정](SECURITY_LESSONS.md)과 [새 디자인](verificati
 - `helper-root-check.sh`, 설치 센터와 `daemon.json`의 실제 sudo: 그 코드가 v0.4.1과 같습니다.
 - 과정에서: docker 그룹에 넣어 권한 오류를 고치기(root 필요), rootless, 전체 prune, NAT 규칙 직접 보기(root 필요), 주소 없는 이미지 push(Docker Hub로 나감). 글과 근거 문서만 있고, 단원에도 돌려 보지 않았다고 적었습니다.
 - 진짜 휴대폰, 프로젝터, snap판 Firefox, 창이 있는 데스크톱, 로그인이 필요한 레지스트리, 외부 보안 스캐너.
+
+**발행한 뒤에 확인한 것 (2026-12-31)**
+
+| 확인 | 결과 |
+|---|---|
+| 태그 `v0.5.0`과 합친 커밋 | 둘 다 `8b435a8` |
+| 공개된 파일 셋의 체크섬 | 일치. 꾸러미의 파일 596개, 릴리스 파일 목록 327개도 일치 |
+| 소스 번들과 태그 | 같은 파일. 태그에서 다시 만든 번들의 SHA-256도 같음 |
+| 태그로 새 설치(`install.sh`, 따로 둔 자료 폴더와 포트) | 켜짐. 화면 4개 정상, 콘솔 오류 0, 보안 검증 화면에 "릴리스 v0.5.0 파일과 같습니다" |
+| 과정에 저장된 결과 | 단원 17개, 명령 281개(성공 226, 예상한 실패 29, 정답 17, 모듈의 설명 9) |
+| `npm audit` 다시 | 높음 0, 보통 1, 낮음 1. 둘 다 `glob` 14.0.9(`@fastify/static` 11.0.0이 씀) |
+
+`glob`의 두 경고(GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3)는 DAC에 닿지 않습니다. `@fastify/static`은 `wildcard: false`일 때만 `glob`을 부르고, DAC는 그 설정을 쓰지 않습니다(`apps/server/main.ts`). 고친 판은 `glob` 15에 있고 `@fastify/static`의 최신판(11.0.0)은 아직 14를 씁니다. `npm audit fix --force`는 `@fastify/static`을 7.0.4로 내리므로 쓰지 않습니다.

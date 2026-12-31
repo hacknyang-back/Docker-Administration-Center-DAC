@@ -6,7 +6,7 @@
 
 > **2026-12-30: v0.4.1(수업 리허설에서 찾은 문제 수정).** Docker 중지와 복구, `daemon.json` 적용, 템플릿 15종을 Ubuntu 22.04에서 실제 sudo로 확인했습니다([TEST_REPORT §22](docs/TEST_REPORT.md)). 남은 것은 Firefox, 창이 있는 데스크톱, 로그인이 필요한 레지스트리, 외부 보안 스캐너입니다.
 
-> **2026-12-31: v0.5.0(정규 과정 17개 단원).** 단원의 명령 281개와 새 Easy Center 확인을 Ubuntu 22.04의 실제 Engine에서 돌렸습니다([TEST_REPORT §23](docs/TEST_REPORT.md)). 남은 수동 항목은 그대로입니다. 과정의 글이나 예제를 고치면 `npm run course:results -- make <단원>`으로 다시 재고, 돌리는 동안에는 같은 Engine에서 Easy 16이나 3-Tier 템플릿을 켜지 않습니다.
+> **2026-12-31: v0.5.0(정규 과정 17개 단원).** 단원의 명령 281개와 새 Easy Center 확인을 Ubuntu 22.04의 실제 Engine에서 돌렸습니다([TEST_REPORT §23](docs/TEST_REPORT.md)). 남은 수동 항목은 그대로입니다. 과정의 글이나 예제를 고치면 `npm run course:results -- make <단원>`으로 다시 재고, 돌리는 동안에는 같은 Engine에서 Easy 16이나 3-Tier 템플릿을 켜지 않습니다. `npm audit`에 남은 `glob` 경고 둘은 DAC가 쓰지 않는 기능의 것이고, `@fastify/static`이 `glob` 15를 쓰는 판을 내면 올립니다. `npm audit fix --force`는 쓰지 않습니다(옛 판으로 내려감).
 
 작성 2026-12-20. 다음 할 일은 하나입니다: **Ubuntu 22.04 실습 VM에서 통합 검증의 남은 수동 항목을 실행하고 결과를 기록합니다.**
 기능 개발은 끝났습니다. 검증에서 나온 결함 수정 말고는 추가하지 않습니다.
