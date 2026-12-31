@@ -846,9 +846,9 @@
   checkedAt: 2026-12-30
   status: stable
 - id: docker-image-concept
-  title: { ko: "이미지란 무엇인가", en: "What is an image?" }
-  url: https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-an-image/
-  checkedAt: 2026-12-30
+  title: { ko: "컨테이너와 이미지란 무엇인가", en: "What is a container? (and an image)" }
+  url: https://docs.docker.com/learn/content/what-is-a-container/
+  checkedAt: 2026-12-31
   status: stable
 - id: oci-image-config
   title: { ko: "OCI Image Config: 이미지 ID는 규격에 없음", en: "OCI Image Configuration" }

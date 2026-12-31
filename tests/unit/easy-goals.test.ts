@@ -110,6 +110,6 @@ it('the goals in the content: fixed kinds, a sentence for each, and only command
   expect(steps.map((s) => s.id.slice(5, 7))).toEqual(['08', '09', '12', '16', '17', '18']);
   for (const s of steps) for (const g of s.goals) {
     expect(g.want, s.id).toMatch(/다\.$/); const [k, val] = Object.entries<any>(g.check)[0]; expect(kinds, s.id).toContain(k);
-    if (k === 'container.exec') expect(['cat /data/created.txt', 'nslookup -type=a dac-web', 'wget -qO- -T 3 http://dac-web | grep title', 'redis-cli GET visits'], s.id).toContain(val.cmd);
+    if (k === 'container.exec') expect(['cat /data/created.txt', 'nslookup -type=a dac-web', 'wget -S -O /dev/null -T 3 http://dac-web 2>&1 | grep HTTP/', 'redis-cli GET visits'], s.id).toContain(val.cmd);
   }
 });

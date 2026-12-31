@@ -36,7 +36,7 @@ export function CourseIndex() {
             return <li key={u.no}>{u.ready ? <a href={'#/learn/course/' + u.no}>{body}<ArrowRight aria-hidden="true" /></a> : <div>{body}<Badge>준비 중</Badge></div>}</li>;
           })}</ol>
         </Card>))}</div>
-      {first && <Card className="mt"><div className="row"><b>시작하기</b><a className="btn primary" href={'#/learn/course/' + first.no}>{first.no} {first.title}<ArrowRight /></a><span className="small muted">지금 볼 수 있는 첫 단원입니다.</span></div></Card>}
+      {first && <Card className="mt"><div className="row"><b>시작하기</b><a className="btn primary" href={'#/learn/course/' + first.no}>{first.no} {first.title}<ArrowRight /></a><span className="small muted">처음이라면 여기부터 차례로 봅니다.</span></div></Card>}
     </>
   );
 }
