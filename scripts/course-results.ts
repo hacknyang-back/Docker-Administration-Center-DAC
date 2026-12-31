@@ -3,7 +3,7 @@
 //   node scripts/course-results.ts check [02 06]   run them again and compare with what is saved. Values that vary (ID, PID, IP) are not compared,
 //                                                  their meaning is (the process is 1 inside and another number outside)
 // Everything it makes is named dacedu-…, but for the template three-tier and Easy 16, which keep their own names (tpl-3tier, dac-3tier). It stops when such a name is already there, writes down each ID it made, and removes only those.
-// Images it built, their build cache and unnamed volumes are written down too. It pulls no image from outside, opens ports on 127.0.0.1 only, and needs no root.
+// Images it built, their build cache and unnamed volumes are written down too. It pulls no large image: only unit 14 builds from a busybox of another CPU (arm64, about 2 MB) and removes it again. It opens ports on 127.0.0.1 only, and needs no root.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, networkInterfaces, release, tmpdir, userInfo } from 'node:os';

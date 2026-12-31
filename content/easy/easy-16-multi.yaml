@@ -103,6 +103,11 @@ verify:
 - http.get:
     url: http://127.0.0.1:8090
     contains: redis
+goals:
+- want: app이 healthy입니다.
+  check: { container.health: { name: dac-3tier-app-1 } }
+- want: db가 healthy입니다.
+  check: { container.health: { name: dac-3tier-db-1 } }
 explain: '새로고침할 때마다 방문 수가 늘어납니다: 브라우저 → web(nginx, 8090) → app(이름 "app"으로 접속) → db(redis). 데이터는 db-data 볼륨에 남습니다.'
 manual: cd ~/dac-workspace/easy-3tier && docker compose up -d --build --wait
 learn:

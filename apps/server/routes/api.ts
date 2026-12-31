@@ -14,7 +14,7 @@ import { helperMode, helperState, checkPassword } from '../lib/privileged.ts';
 import { db, getSetting, setSetting, WORKSPACE, DATA_DIR, ROOT } from '../lib/store.ts';
 import * as content from '../lib/content.ts';
 import { copies, copyTemplate, verifyTemplate } from '../lib/templates.ts';
-import { evalAll, httpCheck } from '../lib/verify.ts';
+import { evalAll, evalGoals, httpCheck, stateOf } from '../lib/verify.ts';
 import { exposure } from '../lib/exposure.ts';
 import { ACTIONS, cancelInfo, setWorkspace } from '../../../packages/actions/registry.ts';
 
@@ -327,7 +327,8 @@ export async function apiRoutes(app: FastifyInstance) {
     const [requires, verify] = await Promise.all([evalAll(s.requires), evalAll(s.verify)]);
     if (verify.ok) db.prepare(`insert into progress(step,status,updated_at) values(?,?,?) on conflict(step) do update set status=excluded.status, updated_at=excluded.updated_at`).run(s.id, 'done', Date.now());
     else db.prepare(`update progress set status='stale', updated_at=? where step=? and status='done'`).run(Date.now(), s.id);
-    return { requires, verify };
+    const goals = verify.ok ? await evalGoals(s.goals) : []; // looked at last, and never part of `done`: a finished step is not taken back for it
+    return { requires, verify, goals, state: stateOf(requires, verify, goals) };
   });
   app.post('/easy/:id/reset', async (req) => { db.prepare('delete from progress where step=?').run((req.params as any).id); return { ok: true }; });
   app.post('/easy/quiz/:id', async (req) => { db.prepare(`insert into progress(step,status,updated_at,data) values(?,?,?,?) on conflict(step) do update set data=excluded.data`).run('quiz:' + (req.params as any).id, 'answered', Date.now(), JSON.stringify(req.body)); return { ok: true }; });
