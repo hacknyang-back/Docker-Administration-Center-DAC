@@ -3,6 +3,14 @@ what: |
   Docker는 프로그램 하나가 아닙니다. 내가 치는 `docker`(CLI)는 부탁만 하고, 일은 뒤에서 도는 **Docker Engine**(dockerd, containerd, runc)이 합니다. **서버와 클라이언트**(client-server) 구조입니다.
   이 차례를 알면 "연결할 수 없다", "이미지가 없다", "실행 파일이 없다"가 서로 다른 곳의 문제라는 것이 보입니다.
 scene: scene-course-engine
+study:
+  to: "containers"
+  path: [["run", "생성 이벤트"], ["tree", "부모 PID"], ["host", "잘못된 주소"], ["host-fix", "원래 주소"]]
+  predict: "CLI가 없는 소켓을 가리키면 이미 실행 중인 nginx에도 변화가 생길까요?"
+  observe: "처음에 `dacedu-web`의 ID와 상태를 적습니다. 주소 오류 때 DAC에서 같은 ID가 계속 조회되는지 확인하고 마지막 명령의 이름과 대조합니다."
+  explain: "어떤 증거가 있어야 Engine이 멈췄다고 판단할 수 있을까요?"
+  recover: "주소 실험은 별도 Bash에서만 합니다. 그 셸을 나와 원래 엔드포인트와 DAC의 연결 대상을 확인한 뒤 다시 조회합니다."
+  coach: "접속 오류는 해당 주소로 요청하지 못했다는 증거입니다. 다른 클라이언트가 같은 Engine에서 계속 읽는다면 실패한 CLI의 대상과 권한부터 확인합니다."
 sections:
 - title: Engine을 이루는 것
   text: '`docker version`은 CLI와 Engine의 버전을 따로 보여 줍니다. 그중 Engine 쪽만 봅니다.'
@@ -70,7 +78,8 @@ sections:
   - [--pull never, 이미지가 없어도 받지 않습니다.]
   say: 왼쪽은 컨테이너를 만들기 전에 멈췄습니다(125). 오른쪽은 이미지와 컨테이너는 있었고, runc가 프로세스를 켜다 실패했습니다(127). `OCI runtime create failed`가 보이면 **그 뒤의 글**을 읽습니다. 시작 명령, 이미지 안의 파일, 마운트가 흔한 까닭입니다.
 screens:
-- { to: architecture, label: 아키텍처, see: 'CLI, API, dockerd, containerd, 컨테이너를 **지금 상태**로 그립니다. 위의 그림과 견주어 봅니다.' }
+- { to: containers, label: 컨테이너, see: "CLI에서 만든 `dacedu-web`의 이름과 ID, 시작 시각을 확인합니다." }
+- { to: architecture, label: 아키텍처, see: 'CLI, API, dockerd, containerd, 컨테이너를 설명하는 그림과 실제 구성도를 구별합니다. 실행된 프로세스의 부모는 위의 ps로 확인합니다. 위의 그림과 견주어 봅니다.' }
 - { to: engine, label: Engine, see: '버전, 설정 파일, 로그를 읽습니다.' }
 mistake:
   title: 연결이 안 되면 Docker를 다시 설치한다
@@ -121,7 +130,7 @@ extras:
 - title: Docker Context
   text: |
     CLI가 **어느 Engine에게 말할지** 정해 둔 것입니다. 다른 서버의 Engine이나 Rootless Engine을 이름으로 바꿔 가며 씁니다.
-    `docker context use`로 바꿉니다. `DOCKER_HOST`가 있으면 그것이 먼저입니다. "내 컨테이너가 안 보인다"면 엉뚱한 Engine을 보고 있을 수 있습니다.
+    `docker context use`로 바꿉니다. `DOCKER_HOST`는 저장한 기본 선택보다 앞서며 `DOCKER_CONTEXT`가 지정되면 이 환경 변수가 우선합니다. "내 컨테이너가 안 보인다"면 엉뚱한 Engine을 보고 있을 수 있습니다.
 - title: 이 Engine의 설정 읽기
   runs:
   - { id: info, table: [항목, 값] }

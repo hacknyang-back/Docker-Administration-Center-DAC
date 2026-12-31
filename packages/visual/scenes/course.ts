@@ -201,7 +201,7 @@ export const courseLife: Scene = {
     { caption: { ko: 'docker create: 컨테이너만 만듭니다. 이름, 설정, 쓰기 레이어가 생겼고 프로세스는 없습니다.', en: 'docker create: a container, but no process.' }, on: ['none', 'created'], flow: ['create'] },
     { caption: { ko: 'docker start: PID 1을 켭니다. docker run은 create와 start를 한 번에 합니다.', en: 'docker start runs PID 1. docker run is create and start.' }, on: ['created', 'running'], flow: ['start'] },
     { caption: { ko: 'docker pause와 unpause: 프로세스를 끝내지 않고 얼렸다가 풉니다. PID가 그대로입니다.', en: 'pause freezes the processes; they keep their PID.' }, on: ['running', 'paused'], flow: ['pause', 'unpause'] },
-    { caption: { ko: 'PID 1이 끝나면 exited입니다. 스스로 끝나도, stop이나 kill로 끝나도 같습니다. 종료 코드로 까닭을 가립니다.', en: 'When PID 1 ends, the container is exited, whatever the reason.' }, on: ['running', 'exited'], flow: ['end'] },
+    { caption: { ko: 'PID 1이 끝나면 exited입니다. 스스로 끝나도, stop이나 kill로 끝나도 같습니다. 종료 코드와 로그, 이벤트를 함께 봅니다.', en: 'When PID 1 ends, the container is exited, whatever the reason.' }, on: ['running', 'exited'], flow: ['end'] },
     { caption: { ko: 'docker start: 같은 컨테이너를 다시 켭니다. 쓰기 레이어가 남아 있고 PID는 새로 받습니다.', en: 'docker start runs the same container again, with a new PID.' }, on: ['exited', 'running'], flow: ['again'] },
     { caption: { ko: '재시작 정책(--restart)이 있으면 Engine이 저절로 다시 켭니다. 다시 켜기를 기다리는 동안이 restarting입니다.', en: 'With a restart policy the Engine starts it again: restarting.' }, on: ['exited', 'restarting', 'running'], flow: ['retry', 'retried'] },
     { caption: { ko: 'docker rm: 컨테이너가 없어집니다. "삭제됨"이라는 상태는 없습니다. 물어보면 그런 것이 없다고 답합니다.', en: 'docker rm: the object is gone. "Removed" is not a state.' }, on: ['exited', 'gone'], flow: ['rm'] },

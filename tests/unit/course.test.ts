@@ -221,3 +221,32 @@ it('checks all 281 stored observations against the same rules as the Engine run,
   }
   expect(counts).toEqual({ ok: 226, fail: 29, answer: 17, module: 9 });
 });
+
+describe.each(ready)('comparison in unit %s', (no) => {
+  it('uses displayed commands in recorded order, with a DAC destination and a separate explanation', () => {
+    const u = courseUnit(no)!.unit, study = u.study;
+    expect(study).toBeDefined();
+    const shown = used(u), order = ids(examples(no).examples);
+    expect(study.path.length).toBeGreaterThanOrEqual(2);
+    let last = -1;
+    for (const [id, label] of study.path) {
+      expect(shown).toContain(id);
+      expect(order.indexOf(id)).toBeGreaterThan(last);
+      expect(label).toBeTruthy();
+      last = order.indexOf(id);
+    }
+    expect(u.screens.map((s: any) => s.to)).toContain(study.to);
+    for (const k of ['predict', 'explain']) expect(study[k], k).toMatch(/\?$/);
+    for (const k of ['observe', 'recover', 'coach']) expect(study[k], k).toMatch(/다\.$/);
+  });
+});
+
+it('classroom instructions include the prerequisites of the actual commands', () => {
+  const unit = (n: string) => courseUnit(n)!.unit;
+  expect(unit('10').screens.find((x: any) => x.to === 'registry').see).toContain('15000');
+  expect(used(unit('11')).indexOf('env')).toBeLessThan(used(unit('11')).indexOf('hash'));
+  expect(used(unit('11')).indexOf('stop')).toBeLessThan(used(unit('11')).indexOf('order'));
+  expect(unit('12').try[0].a).toContain('6-ops.yaml');
+  expect(unit('14').faults.rows[1].why).toContain('locked.sock');
+  expect(unit('14').try[0].q).toContain('dacedu-stay');
+});
