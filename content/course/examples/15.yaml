@@ -1,0 +1,95 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# A volume is backed up and restored into a new one. The "ledger" of two files stands in for a database: it is no database.
+images: [busybox, 'registry:2']
+examples:
+- id: setup
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-data:/data busybox sh -c '
+      seq 1 200000 > /data/numbers.txt; mkdir /data/notes; echo "소중한 글" > /data/notes/memo.txt
+      chown -R 1000:1000 /data'
+  expect: ['^$']
+- id: backup
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-data:/from:ro -v "$PWD":/backup busybox tar czf /backup/data.tar.gz -C /from .
+    tar tzf data.tar.gz
+  expect: ['^\./numbers\.txt$', '^\./notes/memo\.txt$']
+  varies: [{ what: 줄의 순서, order: true }]
+- id: restore
+  kind: ok
+  cmd: |
+    docker volume create dacedu-new > /dev/null
+    docker run --rm -v dacedu-new:/to -v "$PWD":/backup:ro busybox tar xzf /backup/data.tar.gz -C /to
+  expect: ['^$']
+- id: compare
+  kind: ok
+  cmd: |
+    sum() { docker run --rm -v $1:/d:ro busybox sh -c 'cd /d; sha256sum $(find . -type f | sort)'; }
+    sum dacedu-data > before.txt; sum dacedu-new > after.txt
+    paste -d' ' before.txt after.txt | while read a file b _; do
+      echo "$file | ${a:0:16}… | ${b:0:16}… | $([ $a = $b ] && echo 같음 || echo 다름)"
+    done
+  expect: ['^\./notes/memo\.txt \| (\w{16})… \| \1… \| 같음$', '^\./numbers\.txt \| (\w{16})… \| \1… \| 같음$']
+  reject: [다름]
+- id: image
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-app -v dacedu-data:/data busybox sleep 600 > /dev/null
+    docker exec dacedu-app sh -c 'echo "레이어에 쓴 글" > /layer.txt'
+    docker commit dacedu-app dacedu-saved > /dev/null
+    docker save dacedu-saved -o image.tar; docker load -q -i image.tar
+    docker run --rm dacedu-saved sh -c 'cat /layer.txt; echo "/data의 파일: $(ls /data | wc -l)개"'
+  expect: ['^Loaded image: dacedu-saved:latest$', '^레이어에 쓴 글$', '^/data의 파일: 0개$']
+- id: live
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-ledger --init -v dacedu-ledger:/d busybox sh -c '
+      dd if=/dev/urandom of=/d/big bs=1M count=60 2> /dev/null; n=0
+      while :; do n=$((n+1)); echo $n > /d/a.txt; echo $n > /d/z.txt; sleep 0.01; done' > /dev/null
+    sleep 3
+    copy() {
+      docker run --rm -v dacedu-ledger:/d:ro busybox tar czf - -C /d a.txt big z.txt | tar xzf - -C "$1"
+      echo "$2 | $(cat $1/a.txt) | $(cat $1/z.txt) | $(cmp -s $1/a.txt $1/z.txt && echo 같음 || echo 다름)"
+    }
+    mkdir live still
+    copy live '켜 둔 채로'
+    docker stop -t 1 dacedu-ledger > /dev/null; copy still '멈춘 다음'
+  expect: ['^켜 둔 채로 \| \d+ \| \d+ \| 다름$', '^멈춘 다음 \| (\d+) \| \1 \| 같음$']
+  varies: [{ what: 숫자, re: '(?<=\| )\d+' }]
+- id: typo
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-dota:/from:ro -v "$PWD":/backup busybox tar czf /backup/typo.tar.gz -C /from .
+    echo "종료 코드 $?"; tar tzf typo.tar.gz
+    docker volume ls --filter name=dacedu-d --format '{{.Name}}'
+  expect: ['^종료 코드 0$', '^\./$', '^dacedu-data$', '^dacedu-dota$']
+  reject: ['numbers']
+- id: owner
+  kind: answer
+  cmd: docker run --rm -v dacedu-new:/d:ro busybox ls -ln /d
+  expect: [' 1000 +1000 .*numbers\.txt$']
+  varies: [{ what: 날짜, re: '\w{3} +\d+ \d\d:\d\d' }]
+- id: export
+  kind: ok
+  cmd: |
+    docker export dacedu-app -o files.tar
+    for f in layer.txt data/numbers.txt; do echo "$f | $(tar tf files.tar | grep -cx $f)"; done
+  expect: ['^layer\.txt \| 1$', '^data/numbers\.txt \| 0$']
+- id: reg
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-reg1 -p 127.0.0.1:18150:5000 -v dacedu-reg1:/var/lib/registry registry:2 > /dev/null; sleep 2
+    docker tag busybox localhost:18150/dacedu-box:1; docker push -q localhost:18150/dacedu-box:1 > /dev/null
+    docker stop dacedu-reg1 > /dev/null
+    docker run --rm -v dacedu-reg1:/from:ro -v dacedu-reg2:/to busybox sh -c 'tar cf - -C /from . | tar xf - -C /to'
+    docker run -d --name dacedu-reg2 -p 127.0.0.1:18151:5000 -v dacedu-reg2:/var/lib/registry registry:2 > /dev/null; sleep 2
+    curl -s http://127.0.0.1:18151/v2/_catalog
+  expect: ['^\{"repositories":\["dacedu-box"\]\}$']
+- id: clean
+  kind: ok
+  cmd: |
+    docker rm -f -v dacedu-app dacedu-ledger dacedu-reg1 dacedu-reg2
+    docker volume rm dacedu-data dacedu-new dacedu-dota dacedu-ledger dacedu-reg1 dacedu-reg2
+    docker rmi dacedu-saved localhost:18150/dacedu-box:1 | grep Untagged
+  expect: ['^dacedu-new$', '^Untagged: dacedu-saved:latest$', '^Untagged: localhost:18150/dacedu-box:1$']

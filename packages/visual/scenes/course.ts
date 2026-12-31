@@ -399,3 +399,25 @@ export const courseHealth: Scene = {
     { when: { view: 'narrow' }, caption: { ko: 'db의 상태를 봅니다. 끝나 있습니다. 원인을 찾았습니다.', en: 'db has exited: found.' }, show: ['n4'], on: ['db', 'n4'], mark: { db: 'warn' } },
   ],
 };
+
+const keep: [string, string, string, SNode['kind'], string][] = [['src', '소스와 Dockerfile', '사람이 씀', 'file', 'Git에 둔다'], ['comp', 'compose.yaml', '사람이 씀', 'file', 'Git에 둔다'], ['img', '이미지', '소스에서 나옴', 'image', '다시 빌드한다'], ['vol', '볼륨, bind mount', '앱이 씀', 'volume', 'tar로 백업한다'], ['sec', '비밀값', '.env, 인증서', 'note', '따로, 잠가서 둔다']];
+export const courseBackup: Scene = {
+  id: 'scene-course-backup', title: { ko: '무엇을 남기고 어떻게 되살리나', en: 'What to keep, how to bring it back' }, w: 900, h: 280,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'what', label: { ko: '① 무엇을 백업하나', en: '1. What to back up' } }, { v: 'how', label: { ko: '② 되살려서 견주기', en: '2. Restore and compare' } }] }],
+  nodes: [
+    ...keep.map(([id, label, sub, kind], i): SNode => ({ id, kind: kind === 'note' ? 'file' : kind, x: 14 + i * 178, y: 50, w: 160, h: 60, label, sub, hidden: true })),
+    ...keep.map(([id, , , , how], i): SNode => ({ id: id + 'h', kind: 'note', x: 14 + i * 178, y: 170, w: 160, h: 34, label: how, hidden: true })),
+    { id: 'a', kind: 'volume', x: 20, y: 40, w: 180, h: 60, label: '원본 볼륨', hidden: true }, { id: 't', kind: 'container', x: 290, y: 40, w: 180, h: 60, label: '잠깐 쓰는 컨테이너', sub: 'tar czf', hidden: true }, { id: 'f', kind: 'file', x: 590, y: 40, w: 200, h: 60, label: 'data.tar.gz', sub: '볼륨 밖의 파일', hidden: true },
+    { id: 't2', kind: 'container', x: 590, y: 180, w: 200, h: 60, label: '잠깐 쓰는 컨테이너', sub: 'tar xzf', hidden: true }, { id: 'b', kind: 'volume', x: 290, y: 180, w: 180, h: 60, label: '새 볼륨', hidden: true }, { id: 'same', kind: 'note', x: 20, y: 190, w: 200, h: 34, label: 'SHA-256이 같은가', hidden: true },
+  ],
+  edges: [...keep.map(([id]) => ({ id: 'e' + id, from: id, to: id + 'h' })), { id: 'x1', from: 'a', to: 't' }, { id: 'x2', from: 't', to: 'f' }, { id: 'x3', from: 'f', to: 't2' }, { id: 'x4', from: 't2', to: 'b' }],
+  steps: [
+    { when: { view: 'what' }, caption: { ko: '서비스 하나를 다시 세우는 데 필요한 것들입니다.', en: 'What it takes to rebuild a service.' }, show: ['src', 'comp', 'img', 'vol', 'sec'], on: ['src', 'comp', 'img', 'vol', 'sec'] },
+    { when: { view: 'what' }, caption: { ko: '사람이 쓴 소스와 설정은 Git에 둡니다. 이미지는 그것으로 다시 만들 수 있습니다.', en: 'Sources go to Git; the image is rebuilt from them.' }, show: ['srch', 'comph', 'imgh'], on: ['src', 'comp', 'img', 'srch', 'comph', 'imgh'], flow: ['esrc', 'ecomp', 'eimg'] },
+    { when: { view: 'what' }, caption: { ko: '앱이 쓴 자료는 다른 어디에도 없습니다. 꼭 백업할 것은 이것입니다.', en: 'What the app wrote exists nowhere else.' }, show: ['volh'], on: ['vol', 'volh'], flow: ['evol'], mark: { vol: 'warn' } },
+    { when: { view: 'what' }, caption: { ko: '비밀값은 Git이나 이미지에 넣지 않습니다. 따로 보관하지 않으면 되살릴 때 서비스를 못 켭니다.', en: 'Secrets are kept apart, locked.' }, show: ['sech'], on: ['sec', 'sech'], flow: ['esec'] },
+    { when: { view: 'how' }, caption: { ko: '잠깐 쓰는 컨테이너가 볼륨을 읽기 전용으로 붙이고 tar 파일 하나로 묶습니다.', en: 'A short-lived container packs the volume.' }, show: ['a', 't', 'f'], on: ['a', 't', 'f'], flow: ['x1', 'x2'] },
+    { when: { view: 'how' }, caption: { ko: '원본이 아니라 새 볼륨에 풉니다. 백업이 잘못됐어도 원본은 그대로입니다.', en: 'Unpack into a new volume, never over the original.' }, show: ['t2', 'b'], on: ['f', 't2', 'b'], flow: ['x3', 'x4'] },
+    { when: { view: 'how' }, caption: { ko: '두 볼륨의 파일마다 SHA-256을 견줍니다. 같아야 비로소 백업입니다.', en: 'Compare each file: only then is it a backup.' }, show: ['same'], on: ['a', 'b', 'same'], mark: { b: 'ok' } },
+  ],
+};

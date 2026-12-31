@@ -157,8 +157,8 @@ export function CourseUnit({ no }: { no: string }) {
       <div className="halves folds">{u.extras.map((b) => <Fold key={b.title} title={b.title}><Body b={b} res={res} /></Fold>)}
       <Fold title="실습에서 만든 것 지우기"><Run r={res[u.cleanup]} /><Parts parts={u.cleaning?.parts} /></Fold></div>
       <Card title="더 보기"><div className="more">
-        <div><h4><BookOpen aria-hidden="true" />심화 자료</h4>{me.modules.map((m) => <a key={m} href={'#/learn/' + m}>{mods?.find((x) => x.id === m)?.title ?? m}</a>)}</div>
-        <div><h4><FlaskConical aria-hidden="true" />Easy 실습</h4>{me.easy.map((e) => <a key={e} href={'#/easy/' + e}>Easy {e.slice(5, 7)} {L(easy?.find((x) => x.id === e)?.title)}</a>)}</div>
+        {!!me.modules.length && <div><h4><BookOpen aria-hidden="true" />심화 자료</h4>{me.modules.map((m) => <a key={m} href={'#/learn/' + m}>{mods?.find((x) => x.id === m)?.title ?? m}</a>)}</div>}
+        {!!me.easy.length && <div><h4><FlaskConical aria-hidden="true" />Easy 실습</h4>{me.easy.map((e) => <a key={e} href={'#/easy/' + e}>Easy {e.slice(5, 7)} {L(easy?.find((x) => x.id === e)?.title)}</a>)}</div>}
         <details><summary><ExternalLink aria-hidden="true" />근거가 된 공식 문서 {u.refs.length}개</summary>{u.refs.map((id) => { const x = refs?.find((y) => y.id === id); return x && <a key={id} href={x.url} target="_blank" rel="noreferrer">{L(x.title)}</a>; })}</details>
       </div></Card>
       <nav className="course-nav" aria-label="이전과 다음 단원">{step(near(-1))}{step(near(1))}</nav>

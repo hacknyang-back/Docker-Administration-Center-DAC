@@ -134,6 +134,26 @@
   section: "Back up, restore, or migrate data volumes"
   checkedAt: 2026-12-05
   status: stable
+- id: cli-image-save
+  title: { ko: "docker image save", en: "docker image save" }
+  url: https://docs.docker.com/reference/cli/docker/image/save/
+  checkedAt: 2026-12-31
+  status: stable
+- id: cli-container-export
+  title: { ko: "docker container export", en: "docker container export" }
+  url: https://docs.docker.com/reference/cli/docker/container/export/
+  checkedAt: 2026-12-31
+  status: stable
+- id: postgres-backup-file
+  title: { ko: "PostgreSQL: 파일 복사로 백업하기", en: "PostgreSQL: file system level backup" }
+  url: https://www.postgresql.org/docs/17/backup-file.html
+  checkedAt: 2026-12-31
+  status: stable
+- id: dboc
+  title: { ko: "DBOC: 데이터베이스 관리 센터 (DB 백업은 여기서)", en: "DBOC: Database Orchestration Center" }
+  url: https://github.com/hacknyang-back/Database-Orchestration-Center-DBOC
+  checkedAt: 2026-12-31
+  status: stable
 - id: storage-bind-mounts
   title: { ko: "바인드 마운트", en: "Bind mounts" }
   url: https://docs.docker.com/engine/storage/bind-mounts/
