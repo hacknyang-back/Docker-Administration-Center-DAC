@@ -109,7 +109,7 @@ describe.each(ready)('unit %s', (no) => {
     const facts = (v: any): any[] => Array.isArray(v) ? v.flatMap(facts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'facts' ? [x] : facts(x))) : [];
     for (const f of facts(u.unit)) for (const [k] of f.rows) expect(k, 'the first column is plain text').not.toMatch(/[`*]/);
     expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
-    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
+    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting', trust: 'Trust' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
 });
 

@@ -1,0 +1,93 @@
+{
+ "unit": "16",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
+ },
+ "examples": {
+  "rows": {
+   "kind": "ok",
+   "cmd": "try() {\n  echo \"$1 | $(docker run --rm ${@:2} busybox sh -c '\n    can() { \"$@\" 2> /dev/null && echo 됨 || echo 거절; }\n    echo \"$(id -u) | $(grep CapEff /proc/self/status | cut -f2) | $(can touch /new) | $(can chown 1 /etc/passwd) | $(grep NoNewPrivs /proc/self/status | cut -f2)\"')\"\n}\ntry '기본'\ntry '일반 사용자로' --user 1000\ntry 'capability를 모두 뺌' --cap-drop ALL\ntry '읽기 전용' --read-only\ntry '모두 함께' --user 1000 --cap-drop ALL --read-only --security-opt no-new-privileges",
+   "out": "기본 | 0 | 00000000a80425fb | 됨 | 됨 | 0\n일반 사용자로 | 1000 | 0000000000000000 | 거절 | 거절 | 0\ncapability를 모두 뺌 | 0 | 0000000000000000 | 됨 | 거절 | 0\n읽기 전용 | 0 | 00000000a80425fb | 거절 | 거절 | 0\n모두 함께 | 1000 | 0000000000000000 | 거절 | 거절 | 1",
+   "exit": 0,
+   "verifies": [
+    "security-overview"
+   ]
+  },
+  "group": {
+   "kind": "ok",
+   "cmd": "stat -c '%n: 주인 %U, 그룹 %G, 권한 %A' /run/docker.sock\nps -C dockerd -o user=,comm=",
+   "out": "/run/docker.sock: 주인 root, 그룹 docker, 권한 srw-rw----\nroot     dockerd",
+   "exit": 0,
+   "verifies": [
+    "docker-group",
+    "security-overview"
+   ]
+  },
+  "same": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-root busybox sleep 600 > /dev/null\ndocker run -d --name dacedu-user --user 1000 busybox sleep 600 > /dev/null\nfor c in dacedu-root dacedu-user; do\n  echo \"$c | $(docker exec $c id -u) | $(ps -o uid= -p $(docker inspect -f '{{.State.Pid}}' $c) | xargs)\"\ndone",
+   "out": "dacedu-root | 0 | 0\ndacedu-user | 1000 | 1000",
+   "exit": 0,
+   "verifies": [
+    "security-overview"
+   ]
+  },
+  "compose": {
+   "kind": "ok",
+   "cmd": "mkdir safe; cd safe; cat > compose.yaml <<'EOF'\nname: dacedu-safe\nservices:\n  web:\n    image: busybox\n    command: sh -c 'echo 잘 됩니다 > /tmp/index.html; exec httpd -f -p 8080 -h /tmp'\n    ports: [\"127.0.0.1:18160:8080\"]\n    user: \"1000:1000\"\n    read_only: true\n    tmpfs: [/tmp]\n    cap_drop: [ALL]\n    security_opt: [\"no-new-privileges:true\"]\n    init: true\nEOF\ndocker compose --progress quiet up -d; sleep 1\ncurl -s http://127.0.0.1:18160",
+   "out": "잘 됩니다",
+   "exit": 0
+  },
+  "env": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-env -e DB_PASSWORD=yeonseup busybox sleep 600 > /dev/null\ndocker inspect -f '{{index .Config.Env 0}}' dacedu-env",
+   "out": "DB_PASSWORD=yeonseup",
+   "exit": 0
+  },
+  "secret": {
+   "kind": "ok",
+   "cmd": "mkdir secret; cd secret; echo yeonseup > pw.txt; cat > compose.yaml <<'EOF'\nname: dacedu-secret\nservices:\n  app:\n    image: busybox\n    command: sleep 600\n    environment: { DB_PASSWORD_FILE: /run/secrets/pw }\n    secrets: [pw]\nsecrets:\n  pw: { file: ./pw.txt }\nEOF\ndocker compose --progress quiet up -d\ndocker inspect -f '{{index .Config.Env 0}}' dacedu-secret-app-1\ndocker compose exec -T app cat /run/secrets/pw",
+   "out": "DB_PASSWORD_FILE=/run/secrets/pw\nyeonseup",
+   "exit": 0
+  },
+  "rootcan": {
+   "kind": "answer",
+   "cmd": "docker exec dacedu-root sh -c 'id -u; hostname other'",
+   "out": "0\nhostname: sethostname: Operation not permitted",
+   "exit": 1
+  },
+  "kernel": {
+   "kind": "ok",
+   "cmd": "echo \"호스트 | $(grep Seccomp: /proc/self/status | cut -f2) | $(cat /proc/self/attr/current)\"\necho \"컨테이너 | $(docker exec dacedu-root sh -c 'grep Seccomp: /proc/self/status | cut -f2; cat /proc/self/attr/current' | xargs | sed 's/ / | /')\"",
+   "out": "호스트 | 0 | unconfined\n컨테이너 | 2 | docker-default (enforce)",
+   "exit": 0
+  },
+  "label": {
+   "kind": "ok",
+   "cmd": "printf 'FROM busybox\\nLABEL owner=\"나는 관리자다\"\\n' | docker build -q -t dacedu-label - > /dev/null\ndocker run -d --name dacedu-label dacedu-label sleep 600 > /dev/null\ndocker inspect -f '{{index .Config.Labels \"owner\"}}' dacedu-label",
+   "out": "나는 관리자다",
+   "exit": 0
+  },
+  "backup": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v \"$PWD\":/backup busybox sh -c 'echo 고객 명단 > /tmp/a; tar czf /backup/open.tar.gz -C /tmp a'\nstat -c '%n %A' open.tar.gz",
+   "out": "open.tar.gz -rw-r--r--",
+   "exit": 0
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "(cd safe; docker compose --progress quiet down); (cd secret; docker compose --progress quiet down)\ndocker rm -f dacedu-root dacedu-user dacedu-env dacedu-label\ndocker rmi dacedu-label | grep Untagged",
+   "out": "dacedu-root\ndacedu-user\ndacedu-env\ndacedu-label\nUntagged: dacedu-label:latest",
+   "exit": 0
+  }
+ }
+}

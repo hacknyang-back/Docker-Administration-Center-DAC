@@ -421,3 +421,24 @@ export const courseBackup: Scene = {
     { when: { view: 'how' }, caption: { ko: '두 볼륨의 파일마다 SHA-256을 견줍니다. 같아야 비로소 백업입니다.', en: 'Compare each file: only then is it a backup.' }, show: ['same'], on: ['a', 'b', 'same'], mark: { b: 'ok' } },
   ],
 };
+
+export const courseSecurity: Scene = {
+  id: 'scene-course-security', title: { ko: '누가 무엇을 할 수 있나', en: 'Who can do what' }, w: 900, h: 290,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'socket', label: { ko: '① docker 그룹과 소켓', en: '1. The docker group and the socket' } }, { v: 'less', label: { ko: '② 권한을 하나씩 빼기', en: '2. Taking rights away' } }] }],
+  nodes: [
+    { id: 'u', kind: 'user', x: 20, y: 100, w: 160, h: 60, label: '일반 사용자', sub: 'docker 그룹', hidden: true }, { id: 's', kind: 'socket', x: 260, y: 100, w: 160, h: 60, label: 'docker.sock', sub: 'root와 docker 그룹만', hidden: true }, { id: 'd', kind: 'daemon', x: 500, y: 100, w: 160, h: 60, label: 'dockerd', sub: 'root로 돈다', hidden: true }, { id: 'h', kind: 'host', x: 730, y: 100, w: 150, h: 60, label: '이 컴퓨터 전체', hidden: true },
+    { id: 'z', kind: 'note', x: 260, y: 200, w: 500, h: 34, label: '사용자의 부탁이 root의 일이 된다. 비밀번호도 묻지 않는다.', hidden: true },
+    { id: 'c', kind: 'zone', x: 20, y: 20, w: 860, h: 250, label: '컨테이너', hidden: true }, { id: 'p', kind: 'app', x: 50, y: 110, w: 150, h: 60, label: '프로세스', sub: 'root (UID 0)', hidden: true }, { id: 'p2', kind: 'app', x: 50, y: 110, w: 150, h: 60, label: '프로세스', sub: 'UID 1000', hidden: true },
+    { id: 'w1', kind: 'note', x: 290, y: 60, w: 560, h: 34, label: 'USER: 남의 파일에 못 쓴다', hidden: true }, { id: 'w2', kind: 'note', x: 290, y: 100, w: 560, h: 34, label: '--cap-drop ALL: root의 특별한 권한이 없다', hidden: true }, { id: 'w3', kind: 'note', x: 290, y: 140, w: 560, h: 34, label: '--read-only: 이미지의 파일을 못 바꾼다', hidden: true }, { id: 'w4', kind: 'note', x: 290, y: 180, w: 560, h: 34, label: 'no-new-privileges: 실행 중에 권한이 늘지 않는다', hidden: true }, { id: 'w0', kind: 'note', x: 290, y: 220, w: 560, h: 34, label: 'seccomp, AppArmor: 처음부터 켜져 있다', hidden: true },
+  ],
+  edges: [{ id: 'e1', from: 'u', to: 's' }, { id: 'e2', from: 's', to: 'd' }, { id: 'e3', from: 'd', to: 'h' }],
+  steps: [
+    { when: { view: 'socket' }, caption: { ko: '소켓은 root와 docker 그룹만 쓸 수 있습니다. 그룹에 든 사용자는 sudo 없이 docker를 씁니다.', en: 'Members of the docker group use the socket without sudo.' }, show: ['u', 's'], on: ['u', 's'], flow: ['e1'] },
+    { when: { view: 'socket' }, caption: { ko: '부탁을 받는 dockerd는 root입니다. 호스트의 어느 폴더든 컨테이너에 붙일 수 있습니다.', en: 'dockerd runs as root.' }, show: ['d', 'h'], on: ['d', 'h'], flow: ['e2', 'e3'], mark: { d: 'warn' } },
+    { when: { view: 'socket' }, caption: { ko: '그래서 docker 그룹은 root와 같은 권한입니다. 소켓을 컨테이너에 붙이면 그 컨테이너도 같습니다.', en: 'So the group is as good as root.' }, show: ['z'], on: ['u', 'z'], mark: { u: 'warn' } },
+    { when: { view: 'less' }, caption: { ko: '아무것도 정하지 않으면 컨테이너의 프로세스는 root입니다. 다만 커널의 두 장치는 처음부터 켜져 있습니다.', en: 'By default: root, with seccomp and AppArmor on.' }, show: ['c', 'p', 'w0'], on: ['p', 'w0'], mark: { p: 'warn' } },
+    { when: { view: 'less' }, caption: { ko: '일반 사용자로 바꿉니다. 가장 먼저 할 일입니다.', en: 'First: a plain user.' }, hide: ['p'], show: ['p2', 'w1'], on: ['p2', 'w1'] },
+    { when: { view: 'less' }, caption: { ko: '특별한 권한을 빼고 파일 시스템을 읽기 전용으로 합니다. 막는 것이 서로 다릅니다.', en: 'Drop capabilities, make the root read-only.' }, show: ['w2', 'w3'], on: ['w2', 'w3'] },
+    { when: { view: 'less' }, caption: { ko: '실행 중에 권한이 늘어나는 길도 막습니다. 하나가 뚫려도 다른 것이 남습니다.', en: 'And no way to gain rights later.' }, show: ['w4'], on: ['p2', 'w4'], mark: { p2: 'ok' } },
+  ],
+};

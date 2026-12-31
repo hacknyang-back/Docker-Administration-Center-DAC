@@ -88,6 +88,36 @@
   url: https://docs.docker.com/reference/cli/dockerd/
   checkedAt: 2026-12-05
   status: stable
+- id: security-engine
+  title: { ko: "Docker Engine 보안", en: "Docker Engine security" }
+  url: https://docs.docker.com/engine/security/
+  checkedAt: 2026-12-31
+  status: stable
+- id: security-seccomp
+  title: { ko: "seccomp 프로필", en: "Seccomp security profiles" }
+  url: https://docs.docker.com/engine/security/seccomp/
+  checkedAt: 2026-12-31
+  status: stable
+- id: security-apparmor
+  title: { ko: "AppArmor 프로필", en: "AppArmor security profiles" }
+  url: https://docs.docker.com/engine/security/apparmor/
+  checkedAt: 2026-12-31
+  status: stable
+- id: run-privilege
+  title: { ko: "컨테이너의 권한과 capability", en: "Runtime privilege and Linux capabilities" }
+  url: https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities
+  checkedAt: 2026-12-31
+  status: stable
+- id: build-attestations
+  title: { ko: "빌드 증명: SBOM과 provenance", en: "Build attestations" }
+  url: https://docs.docker.com/build/metadata/attestations/
+  checkedAt: 2026-12-31
+  status: stable
+- id: dac-security-lessons
+  title: { ko: "DAC: 고친 약점으로 배우기", en: "DAC: lessons from weaknesses that were fixed" }
+  url: https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/master/docs/SECURITY_LESSONS.md
+  checkedAt: 2026-12-31
+  status: stable
 - id: logging-configure
   title: { ko: "로깅 드라이버 설정", en: "Configure logging drivers" }
   url: https://docs.docker.com/engine/logging/configure/
