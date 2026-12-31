@@ -775,3 +775,24 @@ v0.3.3 위에 [약점 수정](SECURITY_LESSONS.md)과 [새 디자인](verificati
 | `npm audit` 다시 | 높음 0, 보통 1, 낮음 1. 둘 다 `glob` 14.0.9(`@fastify/static` 11.0.0이 씀) |
 
 `glob`의 두 경고(GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3)는 DAC에 닿지 않습니다. `@fastify/static`은 `wildcard: false`일 때만 `glob`을 부르고, DAC는 그 설정을 쓰지 않습니다(`apps/server/main.ts`). 고친 판은 `glob` 15에 있고 `@fastify/static`의 최신판(11.0.0)은 아직 14를 씁니다. `npm audit fix --force`는 `@fastify/static`을 7.0.4로 내리므로 쓰지 않습니다.
+
+## 24. 정규 과정 심화 (2027-01-01 KST)
+
+`work/dac-course-depth`에서 `e348df1`을 기준으로 확인했습니다. Node 26.15.1, npm 11.21.3에서 `npm ci`로 의존성을 설치했습니다.
+
+| 검사 | 결과 | 확인 범위 |
+|---|---|---|
+| `npm run typecheck`, `npm run build` | 통과 | 기존 registry.ts 동적·정적 가져오기 중복 경고가 남음 |
+| `npm test` | 33개 파일, 714/714 | 17단원 비교 순서, DAC 연결, Bash 묶음 문법 및 아래 저장 기록 포함 |
+| 교육 기준 | 281/281 | 성공 226, 예상 실패 29, 정답 17, 모듈 9. 기존 명령과 저장 결과 파일 변경 없음 |
+| `npm run check-references`, `npm run contrast` | URL 181개 정상(이동 3개), 대비 408쌍 통과 | 온라인 링크와 8가지 디자인·테마 조합 |
+| `e2e:mock` | 100개 화면 이상 없음 | 한국어, 1440·420px, 라이트·다크 |
+| `e2e:layout`, `e2e:faults`, `e2e:session` | 78/78, 63/63, 28/28 | 배치·장애 응답과 Chromium·Firefox 세션 |
+| `e2e:course` 교육 화면 | 272/272 | Chromium, 17단원 × 디자인 4종 × 라이트·다크 × 1440·360px. 비교 지점 76곳 이동, 설명과 정답을 펼친 배치 검사 |
+| `e2e:course` 원문 복사 | 275/275 | 화면에 표시하는 272개 항목과 14단원에서 다시 보여 주는 3개를 클립보드와 대조. 모듈 설명 9개는 단위 시험에서 확인 |
+
+브라우저 검사는 실제 브라우저와 저장소의 시험용 Engine을 사용했습니다. 단위·브라우저 시험에서 생성만 한 컨테이너의 종료 코드, 포트 요청과 게시, UDP의 HTTP 링크, Compose 라벨 누락, 표에서 빠진 오류 출력, 복사 실패 표시를 재현해 고쳤습니다. 14단원의 이동 대상 중복과 CSS 200% 확대 시 본문 넘침도 회귀시험에 넣었습니다.
+
+브라우저 검사와 병행한 단위 시험에서 대용량 YAML 검사 하나가 제한 시간을 넘겼습니다. 제한을 바꾸지 않고 전체 단위 시험을 단독으로 다시 실행해 통과했습니다. 교육 화면 검사도 한 차례 중단돼 처음부터 다시 실행했습니다. 키보드로 결과 펼치기, 다음 명령으로 이동, 전체 화면에서 그림 재생과 단계 이동까지 통과했습니다.
+
+**미실시 (NOT RUN)** 기존 자원과 격리된 전용 Docker Engine을 확보하지 못해 `course:results -- make`와 `check`, `e2e:real`, `e2e:functional`, `scripts/vm-verify.sh`는 실행하지 않았습니다. 위 교육 기준 수치는 저장 기록을 순서대로 기존 판정 함수에 대조한 결과입니다. 실제 CLI와 DAC 화면을 새로 동시 관찰하지 않았습니다.
