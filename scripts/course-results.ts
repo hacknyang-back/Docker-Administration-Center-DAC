@@ -3,6 +3,7 @@
 //   node scripts/course-results.ts check [02 06]   run them again and compare with what is saved. Values that vary (ID, PID, IP) are not compared,
 //                                                  their meaning is (the process is 1 inside and another number outside)
 // Everything it makes is named dacedu-…, but for the template three-tier and Easy 16, which keep their own names (tpl-3tier, dac-3tier). It stops when such a name is already there, writes down each ID it made, and removes only those.
+// While it runs, do not start Easy 16, the template three-tier or another build on the same Engine: it could not tell them from its own.
 // Images it built, their build cache and unnamed volumes are written down too. It pulls no large image: only unit 14 builds from a busybox of another CPU (arm64, about 2 MB) and removes it again. It opens ports on 127.0.0.1 only, and needs no root.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,15 +23,18 @@ const lines = (s: string) => s.split('\n').filter(Boolean);
 const KINDS = { container: ['ps', '-a', '--no-trunc', '--format', '{{.ID}} {{.Names}}'], network: ['network', 'ls', '--no-trunc', '--format', '{{.ID}} {{.Name}}'], volume: ['volume', 'ls', '--format', '{{.Name}} {{.Name}}'] } as const;
 type Kind = keyof typeof KINDS;
 const list = (k: Kind) => new Map(lines(docker(...KINDS[k])).map((l) => l.split(' ') as [string, string]));
-const mine = (name: string) => /(^|\/)(dacedu-|tpl-3tier|dac-3tier)/.test(name); // also localhost:5000/dacedu-…
+const FIXED = ['tpl-3tier', 'dac-3tier']; // the template three-tier and Easy 16 keep their own names
+let using: string[] = []; // the fixed names of the unit that runs now: a student's own Easy 16, started meanwhile, is not this run's
+const mine = (name: string) => /(^|\/)dacedu-/.test(name) || using.some((f) => name.startsWith(f)); // also localhost:5000/dacedu-…
 /** Tag → ID, and ID → ID for an image that has lost its tag. */
 const images = () => new Map(lines(docker('images', '--no-trunc', '--format', '{{.Repository}}:{{.Tag}} {{.ID}}')).map((l) => l.split(' ')).map(([t, id]) => [t.includes('<none>') ? id : t, id] as [string, string]));
 const cache = () => new Set(lines(docker('buildx', 'du', '--format', 'json')).map((l) => JSON.parse(l).ID as string));
 const everything = () => ({ container: list('container'), network: list('network'), volume: list('volume'), image: new Map(lines(docker('images', '-a', '--no-trunc', '--format', '{{.ID}} {{.Repository}}:{{.Tag}}')).map((l) => [l, l])) });
 const me = { user: userInfo().username, host: hostname(), home: homedir(), ips: Object.values(networkInterfaces()).flat().filter((i) => i && !i.internal && !/^(172\.(1[7-9]|2\d|3[01])\.|fe80:)/.test(i.address)).map((i) => i!.address) };
 
+const named = (n: string) => mine(n) || FIXED.some((f) => n.startsWith(f));
 const before = everything(), images0 = images(), cache0 = cache();
-const taken = [...(['container', 'network', 'volume'] as const).flatMap((k) => [...before[k].values()].filter(mine).map((n) => `${k} ${n}`)), ...[...images0.keys()].filter(mine).map((n) => `image ${n}`)];
+const taken = [...(['container', 'network', 'volume'] as const).flatMap((k) => [...before[k].values()].filter(named).map((n) => `${k} ${n}`)), ...[...images0.keys()].filter(named).map((n) => `image ${n}`)];
 if (taken.length) { console.error(`NOT RUN: these names are already in use, and they may be somebody's work: ${taken.join(', ')}`); process.exit(3); }
 
 const made = new Map<string, Kind>(); // the IDs this run made
@@ -67,6 +71,11 @@ const count = { ok: [0, 0], fail: [0, 0], answer: [0, 0], module: [0, 0] };
 let bad = 0;
 for (const unit of units) {
   const { images, projects = [], examples } = YAML.parse(readFileSync(join(C, 'examples', unit + '.yaml'), 'utf8')) as { images: string[]; projects?: string[]; examples: Example[] };
+  const text = JSON.stringify([projects, examples]); using = [];
+  const fixed = FIXED.filter((f) => text.includes(f) || (f === 'dac-3tier' && projects.some((p) => p.startsWith('easy-16'))) || (f === 'tpl-3tier' && projects.includes('three-tier')));
+  const busy = (['container', 'network', 'volume'] as const).flatMap((k) => [...list(k).values()].filter((n) => fixed.some((f) => n.startsWith(f))));
+  if (busy.length) { console.log(`✗ ${unit}: NOT RUN: these names came into use while this ran: ${busy.join(', ')}`); bad++; continue; }
+  using = fixed;
   const file = join(C, 'results', unit + '.json'), old: Results | null = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   const digests = Object.fromEntries(images.map((i) => { const d = JSON.parse(docker('image', 'inspect', '--format', '{{json .RepoDigests}}', i)); if (!d[0]) throw new Error(`${i} has no digest: pull it first`); return [i, d[0]]; }));
   const out: Results = { unit, date: new Date().toLocaleDateString('sv-SE'), env, images: digests, examples: {} };

@@ -66,7 +66,7 @@ mistake:
   say: 이미지를 받은 사람은 누구나 이력을 볼 수 있습니다. `ENV`도 마찬가지입니다. 비밀값은 **build secret**으로 넘깁니다. 이미 올렸다면 지우는 것으로 끝나지 않고, 그 비밀번호를 바꿔야 합니다.
 try:
 - q: 같은 Dockerfile을 두 번 빌드하면 언제나 같은 이미지가 나올까요?
-  a: 아닙니다. 아래는 시각을 적는 줄이 있어 내용이 달라졌습니다. 그런 줄이 없어도 **베이스 태그가 다른 이미지로 옮겨 가거나**, 패키지 저장소의 버전이 오르거나, 복사하는 파일이 바뀌면 달라집니다. 베이스를 `FROM busybox@sha256:…`처럼 다이제스트로 고정하고 패키지 버전을 적으면 차이가 줄어듭니다.
+  a: 아닙니다. 아래는 시각을 적는 줄이 있어 내용이 달라졌습니다. 그런 줄이 없어도 **베이스 태그가 다른 이미지로 옮겨 가거나**, 패키지 저장소의 버전이 오르거나, 복사하는 파일이 바뀌면 달라집니다. 베이스를 `FROM busybox@sha256:…`처럼 다이제스트로 고정하고 패키지 버전을 적으면 차이가 줄어듭니다. 이 Engine에서는 내용이 같아도 출처 정보 때문에 ID가 달라질 수 있습니다(09단원).
   runs:
   - { id: same }
 - interview: true
@@ -105,8 +105,8 @@ extras:
   say: '`running`은 PID 1이 살아 있다는 뜻이고, `healthy`는 그 명령이 성공했다는 뜻입니다. **무엇을 확인하느냐**가 중요하며 14단원에서 다룹니다.'
 - title: COPY와 ADD
   text: |
-    둘 다 파일을 넣습니다. `ADD`는 주소에서 받거나 압축 파일을 풀기도 합니다. 그냥 복사라면 뜻이 분명한 `COPY`를 씁니다.
-    `USER`를 쓰기 전에 만든 파일은 root의 것입니다. 앱이 고쳐야 하는 파일은 `COPY --chown=`으로 주인을 정합니다.
+    둘 다 파일을 넣습니다. `ADD`는 주소에서 받거나 tar 묶음을 풀기도 합니다. 그냥 복사라면 뜻이 분명한 `COPY`를 씁니다.
+    `COPY`한 파일은 `USER` 뒤에 적어도 root의 것입니다. 앱이 고쳐야 하는 파일은 `COPY --chown=`으로 주인을 정합니다.
 refs: [dockerfile-reference, dockerfile-best-practices, build-context, build-secrets, build-checks, build-checks-reference, man-signal]
 cleanup: clean
 does:

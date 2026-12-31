@@ -117,7 +117,7 @@ extras:
   - [--rm, 끝나면 컨테이너를 지웁니다.]
   say: '`wbps`(쓰기)만 1048576바이트로 묶였고, 읽기(`rbps`)와 횟수(`riops`, `wiops`)는 `max`, 곧 제한이 없습니다.'
 - title: cgroup v1과 v2
-  text: Ubuntu 22.04는 v2를 씁니다. v2는 파일 하나하나가 `/sys/fs/cgroup` 바로 아래에 있고, v1은 `memory`, `cpu`처럼 종류마다 폴더가 나뉘고 파일 이름도 다릅니다(`memory.limit_in_bytes`).
+  text: Ubuntu 22.04는 v2를 씁니다. 컨테이너 안에서 보면 v2는 파일이 모두 `/sys/fs/cgroup` 바로 아래에 있고, v1은 `memory`, `cpu`처럼 종류마다 폴더가 나뉘고 파일 이름도 다릅니다(`memory.limit_in_bytes`).
   runs:
   - { id: cgv }
   parts:

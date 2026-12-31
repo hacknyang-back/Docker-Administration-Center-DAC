@@ -62,14 +62,21 @@ describe('the new conditions', () => {
     job('b', 'dac-app:1.0', '#5 [2/3] WORKDIR /app\n#5 CACHED\n#6 [3/3] COPY\n#6 CACHED\n', 2); expect(await v.evalCond(c)).toMatchObject({ ok: true, detail: 'CACHED 2단계' });
     job('c', 'other:1', '#5 DONE\n', 3); job('d', 'dac-app:1.0', '', 4, 'failed'); expect((await v.evalCond(c)).ok).toBe(true);
     job('e', 'dac-app:1.0', 'the word CACHED in a message\n', 5); expect((await v.evalCond(c)).ok).toBe(false);
+    // a masked value can cut a record's JSON: that one record must not stop the check
+    db.prepare("insert into jobs(id,action,title,status,args,log,started_at) values('f','build.run','t','success','{\"tag\":\"x\",\"buildArgs\":{\"O\":\"--password ••','',6)").run(); expect((await v.evalCond(c)).detail).toBe('CACHED가 없습니다');
+    const { clip, LOG_MAX } = await import('../../packages/actions/clip.ts'); job('g', 'dac-app:1.0', clip('#5 DONE\n'.repeat(LOG_MAX)), 7); expect(await v.evalCond(c)).toMatchObject({ ok: false, detail: '빌드 기록이 길어 가운데가 빠졌습니다. 알 수 없습니다' });
   });
   it('compose.redeployed: the changed service is a newer container than the ones that kept running', async () => {
-    const svc = (s: string, Created: string, StartedAt: string) => ctr(`dac-3tier-${s}-1`, { Created, State: { StartedAt }, Config: { Labels: { 'com.docker.compose.project': 'dac-3tier', 'com.docker.compose.service': s } } });
+    const svc = (s: string, Created: string, StartedAt: string) => ctr(`dac-3tier-${s}-1`, { Created, State: { StartedAt }, Config: { Labels: { 'com.docker.compose.project': 'dac-3tier', 'com.docker.compose.service': s, 'com.docker.compose.oneoff': 'False' } } });
     const c = { 'compose.redeployed': { project: 'dac-3tier', changed: 'app', kept: ['web', 'db'] } };
     expect((await v.evalCond(c)).ok).toBe(false);
     svc('db', '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z'); svc('app', '2026-01-01T00:00:00.1Z', '2026-01-01T00:00:07Z'); svc('web', '2026-01-01T00:00:00.2Z', '2026-01-01T00:00:13Z');
     expect((await v.evalCond(c)).ok, 'the first deployment').toBe(false);
     svc('app', '2026-01-01T01:00:00Z', '2026-01-01T01:00:01Z'); const r = await v.evalCond(c); expect(r.ok).toBe(true); expect(r.detail).toMatch(/app .*새로 만듦.*web .*그대로.*db .*그대로/);
+    svc('web', '2026-01-01T00:00:00Z', '2026-01-01T02:00:00Z'); const later = await v.evalCond(c); // restarted since: nobody can tell any more
+    expect(later.ok).toBe(false); expect(later.detail).toMatch(/web .*나중에 다시 켜짐/); expect(later.detail).not.toMatch(/처음 그대로|새로 만듦/);
+    delete ctrs['dac-3tier-app-1']; ctr('dac-3tier-app-run-1', { Created: '2026-01-01T03:00:00Z', Config: { Labels: { 'com.docker.compose.project': 'dac-3tier', 'com.docker.compose.service': 'app', 'com.docker.compose.oneoff': 'True' } } });
+    expect(await v.evalCond(c), 'docker compose run is not the service').toMatchObject({ ok: false, detail: 'missing' });
   });
 });
 
@@ -103,6 +110,6 @@ it('the goals in the content: fixed kinds, a sentence for each, and only command
   expect(steps.map((s) => s.id.slice(5, 7))).toEqual(['08', '09', '12', '16', '17', '18']);
   for (const s of steps) for (const g of s.goals) {
     expect(g.want, s.id).toMatch(/다\.$/); const [k, val] = Object.entries<any>(g.check)[0]; expect(kinds, s.id).toContain(k);
-    if (k === 'container.exec') expect(['cat /data/created.txt', 'nslookup dac-web', 'wget -qO- -T 3 http://dac-web | grep title', 'redis-cli GET visits'], s.id).toContain(val.cmd);
+    if (k === 'container.exec') expect(['cat /data/created.txt', 'nslookup -type=a dac-web', 'wget -qO- -T 3 http://dac-web | grep title', 'redis-cli GET visits'], s.id).toContain(val.cmd);
   }
 });

@@ -63,7 +63,7 @@ extras:
   - { id: log }
   parts:
   - ["grep -E '…|CACHED'", 단계의 이름과 `CACHED`가 든 줄만 고릅니다.]
-  say: '`#번호`가 같은 줄끼리 한 단계입니다. 다섯 번 고친 뒤 그대로 다시 빌드한 로그이고, 모든 단계에 `CACHED`가 붙었습니다. DAC의 Build Center도 이 로그를 읽습니다.'
+  say: '`#번호`가 같은 줄끼리 한 단계입니다. 위에서 다섯 번 빌드한 뒤, 바꾼 것 없이 한 번 더 빌드한 로그이고, 모든 단계에 `CACHED`가 붙었습니다. DAC의 Build Center도 이 로그를 읽습니다.'
 - title: 고친 시각만 바뀌면
   runs:
   - { id: touch }

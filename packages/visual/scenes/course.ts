@@ -219,7 +219,7 @@ export const courseDockerfile: Scene = {
     { id: 'i2', kind: 'layer', x: 332, y: 148, w: 232, h: 42, label: 'server.js', hidden: true },
     { id: 'i3', kind: 'image', x: 332, y: 202, w: 232, h: 96, label: '설정 (config)', sub: '환경 변수, 포트, 사용자, 시작 명령', hidden: true },
     { id: 'cw', kind: 'container', x: 646, y: 140, w: 226, h: 58, label: '쓰기 레이어', sub: '실행하면서 바뀐 파일', hidden: true },
-    { id: 'cp', kind: 'cli', x: 646, y: 214, w: 226, h: 72, label: 'node server.js', sub: 'PID 1, 사용자 node', hidden: true },
+    { id: 'cp', kind: 'cli', x: 646, y: 214, w: 226, h: 72, label: 'node server.js', sub: '사용자 node', hidden: true },
   ],
   edges: [{ id: 'e0', from: 'f0', to: 'i0' }, { id: 'e1', from: 'f1', to: 'i1' }, { id: 'e2', from: 'f2', to: 'i2' }, { id: 'e3', from: 'f3', to: 'i3' }, { id: 'e4', from: 'f4', to: 'i3' }, { id: 'r1', from: 'i3', to: 'cp' }, { id: 'r2', from: 'i2', to: 'cw' }],
   steps: [
@@ -265,10 +265,10 @@ export const courseRegistry: Scene = {
   id: 'scene-course-registry', title: { ko: '올리고, 받고, 태그를 옮기기', en: 'Push, pull, and a tag that moves' }, w: 900, h: 300,
   nodes: [
     { id: 'z1', kind: 'zone', x: 14, y: 8, w: 250, h: 284, label: '만드는 컴퓨터' }, { id: 'z2', kind: 'zone', x: 318, y: 8, w: 264, h: 284, label: '레지스트리' }, { id: 'z3', kind: 'zone', x: 636, y: 8, w: 250, h: 284, label: '쓰는 컴퓨터' },
-    { id: 'a1', kind: 'image', x: 30, y: 100, w: 218, h: 56, label: '첫 판', sub: 'sha256:1136…' }, { id: 'a2', kind: 'image', x: 30, y: 210, w: 218, h: 56, label: '고친 판', sub: 'sha256:b82f…', hidden: true },
+    { id: 'a1', kind: 'image', x: 30, y: 100, w: 218, h: 56, label: '첫 판', sub: '다이제스트 A' }, { id: 'a2', kind: 'image', x: 30, y: 210, w: 218, h: 56, label: '고친 판', sub: '다이제스트 B', hidden: true },
     { id: 'tag', kind: 'user', x: 336, y: 40, w: 228, h: 40, label: '태그 page:1.0' },
-    { id: 'r1', kind: 'registry', x: 336, y: 114, w: 228, h: 56, label: '첫 판', sub: 'sha256:1136…', hidden: true }, { id: 'r2', kind: 'registry', x: 336, y: 210, w: 228, h: 56, label: '고친 판', sub: 'sha256:b82f…', hidden: true },
-    { id: 't1', kind: 'container', x: 652, y: 210, w: 218, h: 56, label: 'page:1.0으로 받음', sub: '고친 판이 켜짐', hidden: true }, { id: 'd1', kind: 'container', x: 652, y: 114, w: 218, h: 56, label: 'page@sha256:1136…로 받음', sub: '늘 첫 판이 켜짐', hidden: true },
+    { id: 'r1', kind: 'registry', x: 336, y: 114, w: 228, h: 56, label: '첫 판', sub: '다이제스트 A', hidden: true }, { id: 'r2', kind: 'registry', x: 336, y: 210, w: 228, h: 56, label: '고친 판', sub: '다이제스트 B', hidden: true },
+    { id: 't1', kind: 'container', x: 652, y: 210, w: 218, h: 56, label: 'page:1.0으로 받음', sub: '고친 판이 켜짐', hidden: true }, { id: 'd1', kind: 'container', x: 652, y: 114, w: 218, h: 56, label: 'page@다이제스트 A로 받음', sub: '늘 첫 판이 켜짐', hidden: true },
     { id: 'p1', kind: 'container', x: 652, y: 40, w: 218, h: 48, label: 'page:1.0으로 받음', sub: '첫 판이 켜짐', hidden: true },
   ],
   edges: [
@@ -372,7 +372,7 @@ export const courseWatch: Scene = {
   steps: [
     { when: { view: 'look' }, caption: { ko: '컨테이너 하나를 두고 볼 곳이 다섯입니다. 저마다 다른 질문에 답합니다.', en: 'Five places, five questions.' }, show: ['proc', 'cg', 'out', 'ev', 'disk'], on: ['proc', 'cg', 'out', 'ev', 'disk'] },
     { when: { view: 'look' }, caption: { ko: 'docker top은 프로세스를, docker stats는 cgroup이 센 CPU와 메모리를 보여 줍니다. 지금의 값입니다.', en: 'top and stats: right now.' }, show: ['procc', 'cgc'], on: ['proc', 'cg', 'procc', 'cgc'], flow: ['eproc', 'ecg'] },
-    { when: { view: 'look' }, caption: { ko: 'docker logs는 표준 출력에 적은 글만 보여 줍니다. docker events는 시작, 종료, OOM 같은 일을 시각과 함께 보여 줍니다. 지나간 일입니다.', en: 'logs and events: what has happened.' }, show: ['outc', 'evc'], on: ['out', 'ev', 'outc', 'evc'], flow: ['eout', 'eev'] },
+    { when: { view: 'look' }, caption: { ko: 'docker logs는 표준 출력과 표준 오류에 적은 글만 보여 줍니다. docker events는 시작, 종료, OOM 같은 일을 시각과 함께 보여 줍니다. 지나간 일입니다.', en: 'logs and events: what has happened.' }, show: ['outc', 'evc'], on: ['out', 'ev', 'outc', 'evc'], flow: ['eout', 'eev'] },
     { when: { view: 'look' }, caption: { ko: 'docker system df는 이미지, 컨테이너, 볼륨, 빌드 캐시가 차지한 디스크를 보여 줍니다.', en: 'system df: the disk.' }, show: ['diskc'], on: ['disk', 'diskc'], flow: ['edisk'] },
     { when: { view: 'oom' }, caption: { ko: '컨테이너 안에 프로세스가 둘입니다. 자식인 tail이 제한보다 많은 메모리를 쓰려고 합니다.', en: 'The child wants more than the limit.' }, show: ['box', 'p1', 'ch'], on: ['p1', 'ch'], flow: ['fork'], mark: { ch: 'warn' } },
     { when: { view: 'oom' }, caption: { ko: '제한을 넘으면 커널이 그 안의 프로세스 하나를 골라 SIGKILL로 끝냅니다. 여기서는 자식이 끝났고 PID 1은 살아 있습니다.', en: 'The kernel kills one process inside: here the child.' }, hide: ['ch'], show: ['chx', 'ker'], on: ['ker', 'chx'], flow: ['kill'] },

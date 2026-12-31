@@ -4,6 +4,7 @@ import { api, engineState, execCollect, gone } from '../adapters/docker.ts';
 import { diagnostics } from '../adapters/system.ts';
 import { sh } from './exec.ts';
 import { db, WORKSPACE } from './store.ts';
+import { leftOut } from '../../../packages/actions/clip.ts';
 import { join } from 'node:path';
 
 export interface Cond { [k: string]: any }
@@ -86,17 +87,17 @@ export async function evalCond(c: Cond): Promise<CondResult> {
     }
     // From DAC's own job history. A build from a terminal is not in it: then it stays unknown.
     case 'build.cached': {
-      const j = db.prepare("select log from jobs where action='build.run' and status='success' and json_extract(args,'$.tag')=? order by started_at desc limit 1").get(val) as { log: string } | undefined;
+      const j = db.prepare("select log from jobs where action='build.run' and status='success' and case when json_valid(args) then json_extract(args,'$.tag') end=? order by started_at desc limit 1").get(val) as { log: string } | undefined;
       const n = j?.log.split('\n').filter((l) => /^#\d+ CACHED\s*$/.test(l)).length ?? 0;
-      return R(n > 0, !j ? '빌드 기록이 없습니다' : n ? `CACHED ${n}단계` : 'CACHED가 없습니다');
+      return R(n > 0, !j ? '빌드 기록이 없습니다' : n ? `CACHED ${n}단계` : leftOut(j.log) ? '빌드 기록이 길어 가운데가 빠졌습니다. 알 수 없습니다' : 'CACHED가 없습니다');
     }
     // `up` first creates every container and then starts them, so only a later `up` makes one after the others were already running.
     case 'compose.redeployed': {
-      const of = async (service: string) => { const [c] = await api('GET', '/containers/json', { query: { filters: { label: [`com.docker.compose.project=${val.project}`, `com.docker.compose.service=${service}`] } } }); return c ? ctr(c.Id) : null; };
+      const of = async (service: string) => { const [c] = await api('GET', '/containers/json', { query: { filters: { label: [`com.docker.compose.project=${val.project}`, `com.docker.compose.service=${service}`, 'com.docker.compose.oneoff=False'] } } }); return c ? ctr(c.Id) : null; };
       const changed = await of(val.changed), kept: [string, any][] = []; for (const s of val.kept) kept.push([s, await of(s)]);
       if (!changed || kept.some(([, c]) => !c)) return R(false, 'missing');
       const old = kept.map(([s, c]) => [s, c, Date.parse(c.State.StartedAt) < Date.parse(changed.Created)] as const), id = (c: any) => String(c.Id).slice(0, 12);
-      return R(old.every(([, , o]) => o), [`${val.changed} ${id(changed)} (${old.some(([, , o]) => o) ? '새로 만듦' : '처음 그대로'})`, ...old.map(([s, c, o]) => `${s} ${id(c)} (${o ? '그대로' : '함께 켜짐'})`)].join(', '));
+      return R(old.every(([, , o]) => o), [`${val.changed} ${id(changed)} ${old.every(([, , o]) => o) ? ' (새로 만듦)' : ''}`, ...old.map(([s, c, o]) => `${s} ${id(c)} (${o ? '그대로' : `${val.changed}보다 나중에 다시 켜짐`})`)].join(', '));
     }
     default: return R(false, 'unknown condition ' + key);
   }

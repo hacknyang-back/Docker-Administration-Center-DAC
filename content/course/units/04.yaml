@@ -103,7 +103,7 @@ extras:
   - [--pull never, 없어도 받지 않습니다.]
   - [uname -m, 'CPU 종류입니다. `x86_64`가 amd64입니다.']
   - [docker buildx imagetools inspect, 이미지를 받지 않고 레지스트리에 있는 정보만 읽습니다. 인터넷이 필요합니다.]
-  say: '받은 것은 `linux/amd64` 하나이고 나머지는 0B입니다. Apple Silicon Mac은 arm64이므로 거기서 만든 이미지를 이 VM에서 쓰려면 플랫폼을 맞춰 만들어야 합니다. 다른 CPU의 프로그램을 켜면 `exec format error`가 납니다.'
+  say: '받은 것은 `linux/amd64` 하나이고 나머지는 0B입니다. Apple Silicon Mac은 arm64이므로 거기서 만든 이미지를 이 VM에서 쓰려면 플랫폼을 맞춰 만들어야 합니다. 에뮬레이터(QEMU)가 없는 컴퓨터에서 다른 CPU의 프로그램을 켜면 `exec format error`가 납니다.'
 - title: 저장 방식은 설치에 따라 다르다
   runs:
   - { id: driver }

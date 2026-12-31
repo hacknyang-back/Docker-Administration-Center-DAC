@@ -68,7 +68,7 @@ sections:
   parts:
   - [--rm, 끝나면 컨테이너를 지웁니다.]
   - [--pull never, 이미지가 없어도 받지 않습니다.]
-  say: 왼쪽은 컨테이너를 만들기 전에 멈췄습니다(125). 오른쪽은 이미지와 컨테이너는 있었고, runc가 프로세스를 켜다 실패했습니다(127). `OCI runtime create failed`가 보이면 **시작 명령과 이미지 안의 파일**을 봅니다.
+  say: 왼쪽은 컨테이너를 만들기 전에 멈췄습니다(125). 오른쪽은 이미지와 컨테이너는 있었고, runc가 프로세스를 켜다 실패했습니다(127). `OCI runtime create failed`가 보이면 **그 뒤의 글**을 읽습니다. 시작 명령, 이미지 안의 파일, 마운트가 흔한 까닭입니다.
 screens:
 - { to: architecture, label: 아키텍처, see: 'CLI, API, dockerd, containerd, 컨테이너를 **지금 상태**로 그립니다. 위의 그림과 견주어 봅니다.' }
 - { to: engine, label: Engine, see: '버전, 설정 파일, 로그를 읽습니다.' }
@@ -80,7 +80,7 @@ mistake:
   - { id: host-fix, title: '변수가 없는 새 셸에서: 멀쩡합니다', whole: true }
   parts:
   - [export DOCKER_HOST=, 'CLI가 갈 곳을 바꿉니다. 이 셸에서만 그렇습니다. `unset DOCKER_HOST`로 지웁니다.']
-  - [docker context ls, 'CLI가 갈 수 있는 Engine의 목록입니다. `*`가 지금 쓰는 것입니다.']
+  - [docker context ls, 'CLI가 갈 수 있는 Engine의 목록입니다. `--format` 없이 치면 지금 쓰는 것에 `*`가 붙습니다.']
   - [--filter name=, 이름으로 고릅니다.]
   say: 오류에 적힌 **주소**를 먼저 읽습니다. 그다음 `docker context ls`, 소켓의 권한, `systemctl status docker` 차례로 봅니다. 다시 설치하는 것은 답이 아닙니다.
 try:
@@ -117,7 +117,7 @@ extras:
 - title: Kubernetes는 왜 Docker 없이도 되나
   text: |
     Kubernetes는 **CRI**(Container Runtime Interface)라는 약속으로 런타임을 부릅니다. containerd는 이 약속을 바로 알아듣지만 dockerd는 아닙니다. 그래서 사이에 dockershim이라는 다리를 두었고, 1.24에서 뺐습니다.
-    Docker로 만든 이미지는 OCI 규격이라 그대로 쓸 수 있습니다. 두 쪽 모두 containerd와 runc를 씁니다.
+    Docker로 만든 이미지는 OCI 규격이라 그대로 쓸 수 있습니다. Kubernetes도 containerd와 runc를 쓰는 경우가 많습니다.
 - title: Docker Context
   text: |
     CLI가 **어느 Engine에게 말할지** 정해 둔 것입니다. 다른 서버의 Engine이나 Rootless Engine을 이름으로 바꿔 가며 씁니다.

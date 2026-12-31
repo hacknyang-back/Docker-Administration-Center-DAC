@@ -703,6 +703,10 @@ async function easy() {
     let v = (await api('POST', `/easy/${s.id}/verify`)).j;
     for (let i = 0; i < 10 && !v.verify.ok; i++) { await sleep(2000); v = (await api('POST', `/easy/${s.id}/verify`)).j; }
     if (v.verify.ok) ok++;
+    if (s.goals) { // 18: the kernel sometimes leaves OOMKilled false, so there only the three values must be told
+      for (let i = 0; i < 5 && v.state !== 'learned'; i++) { await sleep(2000); v = (await api('POST', `/easy/${s.id}/verify`)).j; }
+      check(`${s.id}: 학습 목표 ${v.goals.filter((g: any) => g.ok).length}/${v.goals.length}`, v.state === 'learned' || (s.id.startsWith('easy-18') && /종료 코드 \d+, OOMKilled false/.test(v.goals[0].detail)), v.goals.map((g: any) => g.detail).join('; '));
+    }
     check(`${s.id}: 동작 → verify ${v.verify.ok ? '통과' : '실패'}`, v.verify.ok, [...fails, ...v.verify.results.filter((x: any) => !x.ok).map((x: any) => `${x.cond} → ${x.detail}`)].join('; '));
   }
   check('진행률 요약 = 실제 통과 단계 수', (await api('GET', '/progress/summary')).j.done === ok, ok);

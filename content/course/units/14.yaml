@@ -59,7 +59,7 @@ faults:
     sign: s-engine
     look: l-engine
     why: '오류에 **어디로 가려 했는지**가 적혀 있습니다. 그 소켓은 없고, 원래 소켓은 있습니다. 주소가 틀린 것입니다. 원래 소켓도 없다면 Engine이 꺼진 것입니다.'
-    fix: '`DOCKER_HOST`를 지우거나 `docker context use default`로 되돌립니다. Engine이 꺼졌다면 DAC의 설치 센터에서 켭니다.'
+    fix: '`unset DOCKER_HOST`로 지웁니다. 이 변수가 있으면 context는 쓰이지 않습니다. 변수가 없는데 context가 다른 곳을 가리키면 `docker context use default`로 되돌립니다. Engine이 꺼졌다면 DAC의 설치 센터에서 켭니다.'
     fixed: f-engine
     to: daemon-down
   - name: 권한이 없음

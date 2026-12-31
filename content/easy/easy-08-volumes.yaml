@@ -85,4 +85,4 @@ quiz:
   - 함께 삭제된다
   - 읽기 전용이 된다
   answer: 0
-  why: 볼륨은 컨테이너와 독립된 객체입니다. docker volume rm 이나 prune 으로만 삭제됩니다.
+  why: 볼륨은 컨테이너와 독립된 객체입니다. docker volume rm, docker volume prune -a, docker compose down -v처럼 볼륨을 지우는 명령을 써야 지워집니다.

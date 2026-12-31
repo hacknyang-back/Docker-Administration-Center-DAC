@@ -11,6 +11,7 @@ export function commands(text: string): string[][] {
     const more = !!doc || !!q || on || /^(\s|(done|fi)\b|[)}])/.test(l);
     if (more && out.length) out[out.length - 1].push(l); else out.push([l]);
     if (doc) { if (l.trim() === doc) doc = ''; continue; }
+    if (!q && /^\s*#/.test(l)) { on = false; continue; } // an apostrophe in a comment opens nothing
     q = quote(l, q); on = !q && l.endsWith('\\'); doc = q ? '' : /<<\s*'?(\w+)'?/.exec(l)?.[1] ?? '';
   }
   return out;

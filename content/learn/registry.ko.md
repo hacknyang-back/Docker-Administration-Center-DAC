@@ -29,7 +29,7 @@ verified:
 - Official Images: docker.io/library/* (Docker가 관리)
 - Hub 비인증 pull: IP(IPv4 또는 IPv6 /64)당 6시간 100회, Personal 로그인 200회 (2026-12-31 확인, 바뀔 수 있음)
 - 로컬 실습 레지스트리: registry:2 이미지로 localhost:5000
-- localhost 레지스트리는 HTTP 허용, 그 외는 HTTPS 필요(insecure-registries 설정 예외)
+- 이 컴퓨터 자신(localhost, 127.0.0.0/8)의 레지스트리는 HTTP 허용, 그 외는 HTTPS 필요(insecure-registries 설정 예외)
 - 로그인 정보: ~/.docker/config.json (따로 정하지 않으면 base64로 적혀 있을 뿐 암호화된 것이 아님. credential helper 권장)
 
 ## 직접 해 보기

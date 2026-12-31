@@ -40,7 +40,7 @@
   "change": {
    "kind": "ok",
    "cmd": "cd three-tier\nlook() { echo \"$1 | $(curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs) | $(docker compose ps -q app | cut -c1-8) | $(docker compose ps -q db | cut -c1-8)\"; }\nlook '고치기 전'\necho 'MESSAGE=내가 고친 3-Tier' > .env\ndocker compose --progress quiet up -d --wait; look '고친 뒤'",
-   "out": "고치기 전 | DAC 3-Tier template 방문 수(redis): 2 | b734bd52 | 26f057fb\n고친 뒤 | 내가 고친 3-Tier 방문 수(redis): 3 | fad15bd0 | 26f057fb",
+   "out": "고치기 전 | DAC 3-Tier template 방문 수(redis): 2 | 7c6d5db8 | cd63dcfb\n고친 뒤 | 내가 고친 3-Tier 방문 수(redis): 3 | fe12f2e6 | cd63dcfb",
    "exit": 0,
    "varies": [
     "ID"
@@ -48,7 +48,7 @@
   },
   "break": {
    "kind": "ok",
-   "cmd": "cd three-tier; docker compose --progress quiet stop app\ncurl -s -m 40 -o /dev/null -w '사용자가 받는 코드 %{http_code}\\n' http://127.0.0.1:8114\ndocker compose ps -a --format '{{.Service}} | {{.State}}'\ndocker compose logs --no-log-prefix web | grep -oE 'connect\\(\\) failed \\([^)]*\\)' | tail -1",
+   "cmd": "cd three-tier; docker compose --progress quiet stop app; sleep 50\ncurl -s -m 90 -o /dev/null -w '사용자가 받는 코드 %{http_code}\\n' http://127.0.0.1:8114\ndocker compose ps -a --format '{{.Service}} | {{.State}}'\ndocker compose logs --no-log-prefix web | grep -oE 'connect\\(\\) failed \\([^)]*\\)' | tail -1",
    "out": "사용자가 받는 코드 502\napp | exited\ndb | running\nweb | running\nconnect() failed (113: Host is unreachable)",
    "exit": 0,
    "varies": [

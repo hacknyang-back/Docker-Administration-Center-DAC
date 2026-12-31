@@ -61,7 +61,7 @@ screens:
 - { to: architecture, label: 아키텍처, see: 'Ubuntu 위의 Docker Engine과 컨테이너를 실제 상태로 그립니다. 그림 ①의 위 세 층입니다.' }
 mistake:
   title: 이미지를 바꾸면 커널도 바뀐다
-  text: 세 가지 배포판의 이미지에서 커널 버전을 봅니다.
+  text: 서로 다른 이미지 셋에서 커널 버전을 봅니다.
   runs:
   - { id: images, table: [이미지, 커널] }
   parts:

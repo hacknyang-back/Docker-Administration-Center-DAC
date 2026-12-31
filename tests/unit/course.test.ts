@@ -136,6 +136,7 @@ it('a module says "실측" with a date only when an example checked it', () => {
 it('a block of commands is taken apart into its commands', () => {
   expect(commands('a\nb')).toEqual([['a'], ['b']]);
   expect(commands("docker info --format '\na | b\nc'\nls")).toEqual([["docker info --format '", 'a | b', "c'"], ['ls']]);
+  expect(commands("# don't stop\nls")).toEqual([["# don't stop"], ['ls']]);
   expect(commands('echo "it\'s"\nls')).toEqual([['echo "it\'s"'], ['ls']]);
   expect(commands('sh -c "\n  a\n"\nls')).toEqual([['sh -c "', '  a', '"'], ['ls']]);
   expect(commands('docker run \\\nx\nls')).toEqual([['docker run \\', 'x'], ['ls']]);

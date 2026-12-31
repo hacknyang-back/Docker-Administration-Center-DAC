@@ -5,7 +5,7 @@ import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
 import { go } from '../lib/state';
 import { L } from '../lib/i18n';
-import { Badge, Card, Cmd, Empty, PageHead } from './ui';
+import { Badge, Card, Cmd, Empty, ErrorState, PageHead } from './ui';
 import { Markdown } from './Markdown';
 import { ScenePlayer } from './ScenePlayer';
 
@@ -23,8 +23,8 @@ interface Unit {
 type Results = Record<string, Saved>;
 
 export function CourseIndex() {
-  const { data: c } = useApi<Outline>('/content/course');
-  if (!c) return <div className="muted">불러오는 중…</div>;
+  const { data: c, error, reload } = useApi<Outline>('/content/course');
+  if (!c) return error ? <ErrorState error={error} onRetry={reload} /> : <div className="muted">불러오는 중…</div>;
   const first = c.units.find((u) => u.ready);
   return (
     <>
@@ -144,13 +144,15 @@ function Try({ t, n, res }: { t: Unit['try'][number]; n: number; res: Results })
 }
 
 export function CourseUnit({ no }: { no: string }) {
-  const { data: c } = useApi<Outline>('/content/course');
-  const { data, error } = useApi<{ unit: Unit; results: { date: string; env: Record<string, string>; examples: Results } }>(`/content/course/${encodeURIComponent(no)}`);
+  const { data: c, error: noOutline, reload: again } = useApi<Outline>('/content/course');
+  const { data, error, reload } = useApi<{ unit: Unit; results: { date: string; env: Record<string, string>; examples: Results } }>(`/content/course/${encodeURIComponent(no)}`);
   const { data: refs } = useApi<any[]>('/content/references');
   const { data: mods } = useApi<any[]>('/content/learn');
   const { data: easy } = useApi<any[]>('/easy');
   const back = <button className="btn ghost sm" onClick={() => go('learn')}><ArrowLeft />정규 과정 목차</button>;
-  if (error) return <>{back}<Empty title="아직 없는 단원입니다" mood="sad" /></>;
+  if (error?.status === 404) return <>{back}<Empty title="아직 없는 단원입니다" mood="sad" /></>;
+  if (!data && error) return <>{back}<ErrorState error={error} onRetry={reload} /></>;
+  if (!c && noOutline) return <>{back}<ErrorState error={noOutline} onRetry={again} /></>;
   if (!data || !c) return <div className="muted">불러오는 중…</div>;
   const { unit: u, results: r } = data, res: Results = Object.fromEntries(Object.entries(r.examples).map(([k, e]) => [k, { ...e, does: [u.does[k] ?? []].flat() }])), i = c.units.findIndex((x) => x.no === no), me = c.units[i];
   const near = (d: number) => { const x = c.units[i + d]; return x && { ...x, d }; };
