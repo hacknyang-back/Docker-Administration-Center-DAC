@@ -57,7 +57,7 @@ python3 scripts/gen-reference-mapping.py   # docs/REFERENCE_MAPPING.md 재생성
 
 | 항목 | 결과 |
 |---|---|
-| 레퍼런스 | 고유 주소 182개를 실제로 열어 모두 정상. 새 문서로 합쳐진 주소 하나는 다시 읽고 고침 |
+| 레퍼런스 | 고유 주소 181개를 실제로 열어 모두 정상. 새 문서로 합쳐진 주소 하나는 다시 읽고 고침 |
 | 정규 과정 | 단원 17개의 명령 281개를 실제 Engine에서 실측. 화면은 저장된 결과만 보여 줌. [방법](COURSE.md) |
 | 학습 모듈 | 39개를 모두 읽음. 결과로 확인한 모듈에만 `verified.runtime` 날짜를 넣음. 해 보지 않은 `rootless`, `prune` 등은 비워 둠 |
 | 고친 설명 | 전과 후를 [개발 기록](DEVELOPMENT_LOG.md)에 적음 |

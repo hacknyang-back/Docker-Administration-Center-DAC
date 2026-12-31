@@ -161,6 +161,11 @@ describe('judging a result', () => {
     expect(judge(ex({}), { out: '', exit: 0 }, vars())).toEqual([]);
     expect(judge(ex({ exit: 1 }), { out: '', exit: 0 }, vars())).toHaveLength(1);
     expect(judge(ex({ kind: 'fail', exit: 1 }), { out: '', exit: 1 }, vars())).toEqual([]);
+    // measured to end in one of two ways: both are named, any third is wrong
+    const two = ex({ kind: 'fail', exit: 56, orExit: 52 });
+    expect(judge(two, { out: '', exit: 56 }, vars())).toEqual([]);
+    expect(judge(two, { out: '', exit: 52 }, vars())).toEqual([]);
+    expect(judge(two, { out: '', exit: 0 }, vars())).toHaveLength(1);
   });
   it('text that must be there, text that must not', () => {
     expect(judge(ex({ expect: ['^PID 1$'] }), { out: 'a\nPID 1\n', exit: 0 }, vars())).toEqual([]);

@@ -136,8 +136,10 @@ examples:
 - id: s-conn
   kind: fail
   exit: 56
+  orExit: 52 # 200 runs: 186 × 56, 14 × 52
   cmd: curl -sS http://127.0.0.1:18143
-  expect: ['Recv failure: Connection reset by peer']
+  expect: ['^curl: \((56\) Recv failure: Connection reset by peer|52\) Empty reply from server)$']
+  varies: [{ what: '오류의 번호와 글(56 또는 52)', re: '\(5[26]\) .*' }]
 - id: l-conn
   kind: ok
   cmd: docker exec dacedu-local netstat -ltn

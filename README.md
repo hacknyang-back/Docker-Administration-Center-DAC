@@ -171,6 +171,10 @@ v0.4.0을 실제 Docker Engine 29.10.2에 연결해 Chromium에서 촬영했습�
 | | Ubuntu 22.04 VM, 실제 Engine 29.1.3(docker.io)과 29.10.2(docker-ce): 기능 감사(템플릿 15종 포함) · `e2e:real` · `security-check` | 247/247(처음에 4개는 시험 환경과 검사의 문제로 다시 돌림) · 49/49 · 79/79. [자세히](docs/TEST_REPORT.md) |
 | | 실제 sudo: 설치 센터로 설치·제거·다시 설치 · `daemon.json` 적용과 되돌리기 · Docker 중지와 복구 | 통과. [자세히](docs/TEST_REPORT.md) |
 | | snap판 Firefox · 로그인이 필요한 레지스트리 · 창이 있는 데스크톱 | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
+| **v0.5.0 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit | 692/692 · 통과 · 통과 · 높음 0, 보통 1건(DAC가 쓰지 않는 기능) |
+| | 가짜 Engine: 장애 화면 · 배치·대비 · 로그인과 편집기(Chromium·Firefox) · 화면 감사 | 63/63 · 78/78 · 28/28 · 1440·420폭 화면 100개 문제 0 |
+| | Ubuntu 22.04 VM, 실제 Engine 29.1.3(docker.io): **정규 과정의 명령** · 기능 감사(템플릿 15종 포함) · `e2e:real` · `security-check` | 281/281 · 203/203(처음에 하나가 떨어져 고침) · 49/49 · 79/79. [자세히](docs/TEST_REPORT.md) |
+| | 기능 감사의 이미지·네트워크·볼륨 정리 구역 · 실제 sudo · 진짜 휴대폰과 프로젝터 | **미검증**(이번 릴리스에서 실행하지 않음). [직접 확인할 항목](docs/TO_VERIFY.md) |
 
 - **실측과 대체 검증을 구분합니다.** root helper를 실제 sudo로 실행하는 경로 가운데 Docker 설치·제거·데이터 삭제와 권한 정리는 v0.4.0에서 버리는 Ubuntu 22.04 VM으로 확인했습니다. `daemon.json` 적용, 서비스 제어, 실제 dockerd 중지는 v0.4.1에서 확인했습니다. 그 전에는 장애를 주입하는 가짜 Engine, 가짜 sudo, 네트워크 없는 컨테이너 안의 실제 root로 확인했고, 이를 실제 호스트 sudo 검증으로 보지 않습니다.
 - 재현 방법: `npm test`, `npm run typecheck`, `npm run e2e:real`, `npm run e2e:functional`, `node tests/e2e/security-check.ts`, `bash tests/e2e/helper-root-check.sh`, `scripts/security-scan.sh`

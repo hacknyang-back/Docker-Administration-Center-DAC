@@ -24,7 +24,7 @@ examples:
   save: { shim: '^ *(\d+) +1 containerd-shim$', parent: '^ *\d+ +(\d+) nginx$' }
   equal: [[shim, parent]]
   expect: ['^ +1 +0 systemd$', '^지금 도는 runc: 0개$']
-  varies: [{ what: PID, re: '\d{3,}' }]
+  varies: [{ what: PID, re: '^ *\d{3,}|\d{3,}' }]
 - id: sock
   kind: ok
   cmd: |

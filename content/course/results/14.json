@@ -158,7 +158,10 @@
    "kind": "fail",
    "cmd": "curl -sS http://127.0.0.1:18143",
    "out": "curl: (56) Recv failure: Connection reset by peer",
-   "exit": 56
+   "exit": 56,
+   "varies": [
+    "오류의 번호와 글(56 또는 52)"
+   ]
   },
   "l-conn": {
    "kind": "ok",
@@ -214,7 +217,7 @@
   "s-build": {
    "kind": "fail",
    "cmd": "docker build --progress plain -t dacedu-site site 2>&1 | grep -o 'ERROR.*' | tail -1; exit ${PIPESTATUS[0]}",
-   "out": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gpjcdhucjalz2613n7hwp9kaq::epfhb7djsnf266cikiyh55uuh: \"/indx.html\": not found",
+   "out": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gpjcdhucjalz2613n7hwp9kaq::ytjnm8hoe9eo4tzpmvhnj1qkc: \"/indx.html\": not found",
    "exit": 1,
    "varies": [
     "참조 ID"
@@ -301,7 +304,7 @@
   "l-stale": {
    "kind": "ok",
    "cmd": "docker inspect -f '컨테이너가 쓰는 이미지 {{printf \"%.19s\" .Image}}' dacedu-page\ndocker image inspect -f '지금 dacedu-page 이미지 {{printf \"%.19s\" .Id}}' dacedu-page",
-   "out": "컨테이너가 쓰는 이미지 sha256:170a916f07cb\n지금 dacedu-page 이미지 sha256:e0910b2a3a93",
+   "out": "컨테이너가 쓰는 이미지 sha256:6432090bc82e\n지금 dacedu-page 이미지 sha256:ef6d414eb96c",
    "exit": 0,
    "varies": [
     "이미지 ID"

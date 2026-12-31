@@ -26,24 +26,23 @@
 
 검증 대상은 이 저장소의 서버(Fastify)·웹(React)·root helper·설치 스크립트·템플릿입니다. Docker Engine 자체, 운영체제, 사용자가 직접 띄운 컨테이너 이미지는 검증 대상이 아닙니다. 실제 sudo 권한이 필요한 경로는 컨테이너 안의 실제 root와 가짜 sudo로 대신 검증했고, 실제 sudo 실행은 BLOCKED로 남겼습니다. 릴리스 v0.2.0은 이 검증 커밋(b7f5d88)과 비교해 실행 코드 범위에서 package.json·package-lock.json의 version 값만 다릅니다(git diff로 확인). 소스 SHA-256 목록은 v0.2.0 파일로 다시 만들었습니다. v0.2.0에서 다시 실행한 것은 단위 테스트·타입 검사·빌드·이 화면·인증·보안 헤더·실행 중 무결성 대조이고, 나머지 검사 결과는 b7f5d88 기준입니다.
 
-## 릴리스 무결성 — v0.4.1
+## 릴리스 무결성 — v0.5.0
 
-위의 판정과 아래 공통 보안 검사 결과는 검증 커밋 `b7f5d88` 기준입니다. 릴리스 `v0.4.1`(2026-12-30)는 그 기록을 그대로 두고 아래 값을 따로 가집니다.
+위의 판정과 아래 공통 보안 검사 결과는 검증 커밋 `b7f5d88` 기준입니다. 릴리스 `v0.5.0`(2026-12-31)는 그 기록을 그대로 두고 아래 값을 따로 가집니다.
 
 | 항목 | 값 |
 |---|---|
 | 기준 검증 커밋 | `b7f5d88` |
-| 검증 커밋 이후 바뀐 범위 | 수업 리허설에서 찾은 문제를 고침(목록은 CHANGELOG.md). 보안과 관계있는 것: 주소 속 비밀번호의 @ 뒤쪽이 작업 기록에 남던 문제, install.sh가 다른 사용자의 쓰기 권한을 뺌, helper의 서비스 중지와 daemon.json 적용. 관리자 작업을 거절하는 조건은 그대로다. |
-| 릴리스 소스 SHA-256 (파일 270개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:7ea2f80c0a0e7fdd187a879045b5daa77675cf5b16324487bf735f86277f88ef` |
-| 다시 실행하지 않은 검사 | snap판 Firefox, 창이 있는 데스크톱에서 브라우저 열기, 로그인이 필요한 레지스트리, 방화벽 화면의 실제 sudo, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
+| 검증 커밋 이후 바뀐 범위 | 정규 과정(읽는 단원과 저장된 실측 결과)과 읽기만 하는 Easy Center 확인 조건을 더함. 보안과 관계있는 것: ws 8.23.4와 minimatch 11.0.31로 올림(공개된 약점). 새 확인은 정해 둔 명령 넷만 쓰고, 요청하는 쪽이 명령·주소·경로를 고를 수 없다. root 도우미, 설치 스크립트, 로그인, 작업 실행기는 v0.4.1과 같다. |
+| 릴리스 소스 SHA-256 (파일 327개 목록 `content/security/RELEASE-SHA256SUMS`의 해시) | `sha256:39676409d5e4437cfc2a9844b86f3434fa9e0791b36fbc4608c2271ec90c43ad` |
+| 다시 실행하지 않은 검사 | root 도우미의 검사(파일이 v0.4.1과 같음), 설치 센터의 실제 sudo, e2e:functional의 images와 netvol 구역, snap판 Firefox, 창이 있는 데스크톱에서 브라우저 열기, 로그인이 필요한 레지스트리, 방화벽 화면의 실제 sudo, 공통 10개 분야의 외부 스캐너(Semgrep·Gitleaks·Trivy·ZAP·ClamAV 등)는 이번 릴리스에서 실행하지 않았다. |
 
 이 릴리스에서 실행한 검사:
 
-- **자동 검사 (Engine 없음)** — 단위 테스트 479/479, 타입 검사, 프로덕션 빌드, 레퍼런스 ID 통과. npm audit 취약점 0
-- **Ubuntu 22.04.5 가상 머신 (실제 Docker Engine 29.1.3, docker.io)** — e2e:functional 153/153(템플릿 15종 포함), e2e:real 49/49, security-check 79/79
-- **버리는 Ubuntu 22.04 컨테이너 (실제 sudo, Docker Engine 29.10.2, docker-ce)** — 설치 센터의 설치·제거·다시 설치, e2e:functional 94/94(containers, images, netvol). 자세히: docs/TEST_REPORT.md §22
-- **root helper (컨테이너 안의 실제 root)** — helper-root-check 37/37
-- **브라우저 검사 (가짜 Engine)** — 장애 화면 63/63, 배치·대비 78/78 (Chromium), 로그인·편집기 28/28 (Chromium·Firefox)
+- **자동 검사 (Engine 없음)** — 단위 테스트 692/692, 타입 검사, 프로덕션 빌드, 레퍼런스 주소 181개 통과. npm audit: 높음 0, 보통 1건(glob, DAC가 쓰지 않는 기능)이 두 패키지에 표시됨
+- **Ubuntu 22.04.5 가상 머신 (실제 Docker Engine 29.1.3, docker.io)** — security-check 79/79, e2e:real 49/49, e2e:functional 203/203(images와 netvol 구역은 전역 정리가 들어 있어 돌리지 않음. 처음에 하나가 떨어져 고친 뒤 그 구역을 다시 돌림), 정규 과정의 명령 281/281
+- **브라우저 검사 (가짜 Engine)** — 장애 화면 63/63, 배치·대비 78/78, 화면 감사 100개 문제 0 (Chromium), 로그인·편집기 28/28 (Chromium·Firefox)
+- **발행 전 검토** — 처음 보는 검토자가 v0.4.1과의 차이에서 코드와 새 화면을 한 번 읽음. 자료가 새거나 로그인 없이 열리는 곳은 찾지 못함. 자세히: docs/TEST_REPORT.md §23
 
 SHA-256은 파일이 손상·변경되지 않았는지 확인하는 값이며 배포자를 증명하는 서명이 아닙니다.
 

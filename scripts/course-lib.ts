@@ -4,6 +4,7 @@ export interface Example {
   kind: 'ok' | 'fail' | 'answer' | 'module'; // shown and works · shown and must fail · behind an answer button · checks what a module says, not shown in the unit
   cmd: string;                    // exactly what the unit shows and what bash runs
   exit?: number;                  // the exit code it must have (0)
+  orExit?: number;                // the other code it was measured to end with, when there are two
   expect?: string[];              // regular expressions (multi-line) that the output must match
   reject?: string[];
   save?: Record<string, string>;  // name → expression: its first group is kept for equal/differ
@@ -21,7 +22,7 @@ const re = (s: string, flags = 'm') => new RegExp(s, flags);
 /** What is wrong with this run, judged by its meaning. `vars` carries the kept values from example to example. */
 export function judge(e: Example, r: { out: string; exit: number }, vars: Record<string, string>): string[] {
   const bad: string[] = [];
-  if (r.exit !== (e.exit ?? 0)) bad.push(`exit ${r.exit}, expected ${e.exit ?? 0}`);
+  if (r.exit !== (e.exit ?? 0) && r.exit !== e.orExit) bad.push(`exit ${r.exit}, expected ${e.exit ?? 0}${e.orExit === undefined ? '' : ` or ${e.orExit}`}`);
   for (const x of e.expect ?? []) if (!re(x).test(r.out)) bad.push(`not in the output: ${x}`);
   for (const x of e.reject ?? []) if (re(x).test(r.out)) bad.push(`must not be in the output: ${x}`);
   for (const [name, x] of Object.entries(e.save ?? {})) { const m = re(x).exec(r.out); if (m?.[1] === undefined) bad.push(`nothing to keep as ${name}: ${x}`); else vars[name] = m[1]; }
