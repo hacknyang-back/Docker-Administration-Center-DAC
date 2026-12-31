@@ -7,16 +7,16 @@ import { SCENES } from '../../packages/visual/scenes/index';
 import { judge, leaks, removesItsOwn, same, type Example, type Saved } from '../../scripts/course-lib.ts';
 import { commands } from '../../apps/web/src/lib/commands.ts';
 process.env.DAC_DB = ':memory:';
-const { course, courseUnit, easySteps, learnIndex, references } = await import('../../apps/server/lib/content.ts');
+const { course, courseUnit, easySteps, learnIndex, references, troubleshooting } = await import('../../apps/server/lib/content.ts');
 
 const C = join(import.meta.dirname, '../../content/course');
 const ids = (xs: any[]) => xs.map((x) => x.id);
 const examples = (no: string) => YAML.parse(readFileSync(join(C, 'examples', `${no}.yaml`), 'utf8')) as { images: string[]; examples: Example[] };
 const ready = course().units.filter((u: any) => u.ready).map((u: any) => u.no) as string[];
-/** Every value under a key named `runs`, `ok`, `stuck`, `cleanup` or `setup` names an example. */
+/** Every value under a key named `runs`, `ok`, `stuck`, `cleanup` names an example, and so do the three of a fault. */
 const used = (v: any, out: string[] = []): string[] => {
   if (Array.isArray(v)) v.forEach((x) => used(x, out));
-  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (['ok', 'stuck', 'cleanup'].includes(k)) out.push(x as string); else if (k === 'runs') (x as any[]).forEach((r) => out.push(r.id)); else used(x, out); }
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (['ok', 'stuck', 'cleanup'].includes(k)) out.push(x as string); else if (k === 'faults') { used({ runs: (x as any).setup }, out); (x as any).rows.forEach((f: any) => out.push(...[f.sign, f.look, f.fixed].filter(Boolean))); } else if (k === 'does') continue; else if (k === 'runs') (x as any[]).forEach((r) => out.push(r.id)); else used(x, out); }
   return out;
 };
 
@@ -94,6 +94,13 @@ describe.each(ready)('unit %s', (no) => {
     expect(Object.keys(u.unit.does).filter((k) => !ex.examples.some((e) => e.id === k))).toEqual([]);
   });
   it('a step says first what it means, then why it is stuck', () => { for (const r of u.unit.steps?.rows ?? []) { expect(r.means, r.name).toMatch(/다\.$/); expect(r.say, r.name).toBeTruthy(); } });
+  it('a fault is told from what is seen to what proves it, and only then how it is mended', () => {
+    for (const f of u.unit.faults?.rows ?? []) {
+      expect(Object.keys(f).filter((k) => k !== 'to' && k !== 'fixed'), f.name).toEqual(['name', 'sign', 'look', 'why', 'fix']);
+      expect(f.why, f.name).toMatch(/다\.$/); expect(f.fix, f.name).toMatch(/다\.$/);
+      if (f.to) expect(ids(troubleshooting() as any[]), f.name).toContain(f.to);
+    }
+  });
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
@@ -102,8 +109,12 @@ describe.each(ready)('unit %s', (no) => {
     const facts = (v: any): any[] => Array.isArray(v) ? v.flatMap(facts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'facts' ? [x] : facts(x))) : [];
     for (const f of facts(u.unit)) for (const [k] of f.rows) expect(k, 'the first column is plain text').not.toMatch(/[`*]/);
     expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
-    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
+    for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
+});
+
+it('unit 14 has the fourteen faults', () => {
+  expect(courseUnit('14')?.unit.faults.rows.map((f: any) => f.name)).toEqual(['Engine에 닿지 않음', '권한이 없음', '켜자마자 끝남', '포트가 겹침', '이름을 못 찾음', '연결이 안 됨', '환경 변수가 없음', '뒤의 서비스가 멈춤', '헬스체크가 실패함', '빌드가 실패함', '볼륨에 쓰지 못함', '메모리가 모자람', 'CPU 종류가 다름', '고쳤는데 그대로임']);
 });
 
 it('a module says "실측" with a date only when an example checked it', () => {

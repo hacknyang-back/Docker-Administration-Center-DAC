@@ -740,6 +740,11 @@
   url: https://opencontainers.org/about/overview/
   checkedAt: 2026-12-30
   status: stable
+- id: k8s-probes
+  title: { ko: "Kubernetes: 프로브", en: "Kubernetes: probes" }
+  url: https://kubernetes.io/docs/concepts/workloads/pods/probes/
+  checkedAt: 2026-12-31
+  status: stable
 - id: k8s-overview
   title: { ko: "Kubernetes 개요", en: "Kubernetes overview" }
   url: https://kubernetes.io/docs/concepts/overview/

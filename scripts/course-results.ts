@@ -53,7 +53,7 @@ const sweep = () => { for (const k of ['container', 'network', 'volume'] as cons
   // a record that others are built on can only go after them
   for (let n = -1; n !== madeCache.size && madeCache.size;) { n = madeCache.size; for (const id of madeCache) { spawnSync('docker', ['buildx', 'prune', '-a', '-f', '--filter', `id=${id}`]); } const now = cache(); for (const id of madeCache) if (!now.has(id)) madeCache.delete(id); }
   made.clear(); madeImages.clear(); madeCache.clear(); };
-process.on('SIGINT', () => { try { note(); sweep(); } finally { process.exit(130); } });
+for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { try { note(); sweep(); } finally { process.exit(130); } });
 
 /** The files a student gets: a template (Templates → create) or the files of an Easy step, in a folder of the same name. */
 const project = (name: string, cwd: string) => {

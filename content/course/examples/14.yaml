@@ -1,0 +1,278 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# The template three-tier with only Redis stopped, then fourteen small faults: what is seen (s-), where to look first (l-), mended and checked again (f-).
+images: [busybox, 'nginx:alpine', 'redis:7-alpine', 'node:22-alpine']
+projects: [three-tier]
+examples:
+- id: up
+  kind: ok
+  cmd: cd three-tier; docker compose --progress quiet up -d --build --wait
+  expect: ['^$']
+- id: redis
+  kind: ok
+  cmd: |
+    cd three-tier
+    look() {
+      echo "$1 | $(docker inspect -f '{{.State.Status}}' tpl-3tier-web-1) | $(docker inspect -f '{{.State.Health.Status}}' tpl-3tier-app-1) | $(docker compose exec -T app wget -qO- http://127.0.0.1:3000/health) | $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8114)"
+    }
+    look '모두 켜졌을 때'
+    docker compose --progress quiet stop db; sleep 12
+    look 'Redis만 멈춘 뒤'
+  expect: ['^모두 켜졌을 때 \| running \| healthy \| ok \| 200$', '^Redis만 멈춘 뒤 \| running \| healthy \| ok \| 503$']
+- id: s-dep
+  kind: ok
+  cmd: curl -s http://127.0.0.1:8114
+  expect: ['^db not ready: getaddrinfo (ENOTFOUND|EAI_AGAIN) db$']
+  varies: [{ what: 오류의 이름, re: 'ENOTFOUND|EAI_AGAIN' }]
+- id: l-dep
+  kind: ok
+  cmd: cd three-tier; docker compose ps -a --format '{{.Service}} | {{.State}} | {{.Health}}'
+  expect: ['^app \| running \| healthy$', '^db \| exited \| *$', '^web \| running \| *$']
+  varies: [{ what: 줄의 순서, order: true }]
+- id: f-dep
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet up -d --wait
+    curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g'
+  expect: ['방문 수\(redis\): +2']
+- id: mild
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-lame --restart always --health-cmd 'exit 1' --health-interval 1s --health-retries 2 nginx:alpine > /dev/null
+    sleep 8; docker inspect -f '{{.Name}} | {{.State.Status}} | {{.State.Health.Status}} | {{.RestartCount}}' dacedu-lame
+  expect: ['^/dacedu-lame \| running \| unhealthy \| 0$']
+- id: setup
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-web -p 127.0.0.1:18141:80 nginx:alpine > /dev/null
+    docker run -d --name dacedu-client busybox sleep 600 > /dev/null
+    docker run -d --name dacedu-local --init -p 127.0.0.1:18143:80 busybox httpd -f -p 127.0.0.1:80 > /dev/null
+    docker run -d --name dacedu-sick --init --health-cmd 'curl -f http://127.0.0.1' --health-interval 1s --health-retries 2 busybox httpd -f -h /etc > /dev/null
+    docker volume create dacedu-data > /dev/null
+    docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1
+    mkdir site page; echo 안녕 > site/index.html; printf 'FROM busybox\nCOPY indx.html /\n' > site/Dockerfile
+    echo '첫째 글' > page/index.html; printf 'FROM nginx:alpine\nCOPY index.html /usr/share/nginx/html/\n' > page/Dockerfile
+    docker build -q -t dacedu-page page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null
+    printf 'FROM busybox\nCMD ["uname", "-m"]\n' > Dockerfile.cpu; docker build -q --platform linux/arm64 -t dacedu-cpu:arm - < Dockerfile.cpu > /dev/null
+    python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('locked.sock')"; chmod 000 locked.sock
+  expect: ['^$']
+- id: s-engine
+  kind: fail
+  exit: 1
+  cmd: DOCKER_HOST=unix:///tmp/none.sock docker ps
+  expect: ['failed to connect to the docker API at unix:///tmp/none\.sock']
+- id: l-engine
+  kind: ok
+  cmd: |
+    export DOCKER_HOST=unix:///tmp/none.sock
+    echo "가리키는 곳: $DOCKER_HOST"; ls /tmp/none.sock /run/docker.sock 2>&1
+  exit: 2
+  expect: ['^가리키는 곳: unix:///tmp/none\.sock$', "cannot access '/tmp/none\\.sock'", '^/run/docker\.sock$']
+- id: f-engine
+  kind: ok
+  cmd: |
+    unset DOCKER_HOST
+    docker version --format 'Engine {{.Server.Version}}'
+  expect: ['^Engine \d']
+- id: s-perm
+  kind: fail
+  exit: 1
+  cmd: DOCKER_HOST=unix://$PWD/locked.sock docker ps 2>&1 | sed "s#$PWD#.#g"; exit ${PIPESTATUS[0]}
+  expect: ['permission denied']
+- id: l-perm
+  kind: ok
+  cmd: stat -c '%A %U:%G %n' /run/docker.sock; id -nG | grep -ow docker
+  expect: ['^srw-rw---- root:docker /run/docker\.sock$', '^docker$']
+- id: s-quick
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-quick busybox > /dev/null; sleep 1
+    docker ps -a --filter name=dacedu-quick --format '{{.Names}} | {{.Status}}'
+  expect: ['^dacedu-quick \| Exited \(0\)']
+  varies: [{ what: 지난 시간, re: '(?<=\(0\) ).*' }]
+- id: l-quick
+  kind: ok
+  cmd: |
+    docker logs dacedu-quick
+    docker inspect -f '종료 코드 {{.State.ExitCode}}, 명령 {{json .Config.Cmd}}' dacedu-quick
+  expect: ['^종료 코드 0, 명령 \["sh"\]$']
+- id: f-quick
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-stay busybox sleep 600 > /dev/null; sleep 1
+    docker ps -a --filter name=dacedu-stay --format '{{.Names}} | {{.Status}}'
+  expect: ['^dacedu-stay \| Up ']
+  varies: [{ what: 지난 시간, re: '(?<=Up ).*' }]
+- id: s-port
+  kind: fail
+  exit: 125
+  cmd: docker run -d --name dacedu-web2 -p 127.0.0.1:18141:80 nginx:alpine 2>&1 | grep -o 'Bind for.*'; exit ${PIPESTATUS[0]}
+  expect: ['^Bind for 127\.0\.0\.1:18141 failed: port is already allocated']
+- id: l-port
+  kind: ok
+  cmd: docker ps --filter publish=18141 --format '{{.Names}} | {{.Ports}}'
+  expect: ['^dacedu-web \| 127\.0\.0\.1:18141->80/tcp$']
+- id: f-port
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-web3 -p 127.0.0.1:18142:80 nginx:alpine > /dev/null; sleep 1
+    curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18142
+  expect: ['^200$']
+- id: s-name
+  kind: fail
+  exit: 1
+  cmd: docker exec dacedu-client wget -qO- -T 3 http://dacedu-web
+  expect: ["wget: bad address 'dacedu-web'"]
+- id: l-name
+  kind: ok
+  cmd: docker inspect -f '{{.Name}} {{range $n, $v := .NetworkSettings.Networks}}{{$n}}{{end}}' dacedu-client dacedu-web
+  expect: ['^/dacedu-client bridge$', '^/dacedu-web bridge$']
+- id: f-name
+  kind: ok
+  cmd: |
+    docker network create dacedu-net > /dev/null
+    docker network connect dacedu-net dacedu-client; docker network connect dacedu-net dacedu-web
+    docker exec dacedu-client wget -qO- http://dacedu-web | grep title
+  expect: ['<title>Welcome to nginx!</title>']
+- id: s-conn
+  kind: fail
+  exit: 56
+  cmd: curl -sS http://127.0.0.1:18143
+  expect: ['Recv failure: Connection reset by peer']
+- id: l-conn
+  kind: ok
+  cmd: docker exec dacedu-local netstat -ltn
+  expect: ['127\.0\.0\.1:80 .*LISTEN']
+- id: f-conn
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-open --init -p 127.0.0.1:18145:80 busybox httpd -f -p 80 -h /etc > /dev/null; sleep 1
+    curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18145/passwd
+  expect: ['^200$']
+- id: s-env
+  kind: fail
+  exit: 2
+  cmd: docker run --name dacedu-env busybox sh -c 'echo "접속할 곳 ${DB_HOST:?값이 없습니다}"'
+  expect: ['DB_HOST: 값이 없습니다']
+- id: l-env
+  kind: ok
+  cmd: docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' dacedu-env
+  expect: ['^PATH=']
+  reject: ['DB_HOST']
+- id: f-env
+  kind: ok
+  cmd: docker run --rm -e DB_HOST=db busybox sh -c 'echo "접속할 곳 ${DB_HOST:?값이 없습니다}"'
+  expect: ['^접속할 곳 db$']
+- id: s-health
+  kind: ok
+  cmd: docker ps --filter name=dacedu-sick --format '{{.Names}} | {{.Status}}'
+  expect: ['^dacedu-sick \| Up .*\(unhealthy\)$']
+  varies: [{ what: 지난 시간, re: '(?<=Up ).*(?= \()' }]
+- id: l-health
+  kind: ok
+  cmd: docker inspect -f '{{with index .State.Health.Log 0}}종료 코드 {{.ExitCode}}, {{.Output}}{{end}}' dacedu-sick
+  expect: ['^종료 코드 127, .*curl: not found']
+- id: f-health
+  kind: ok
+  cmd: |
+    docker run -d --name dacedu-well --init --health-cmd 'wget -qO /dev/null http://127.0.0.1/passwd' --health-interval 1s busybox httpd -f -h /etc > /dev/null; sleep 4
+    docker inspect -f '{{.State.Health.Status}}' dacedu-well
+  expect: ['^healthy$']
+- id: s-build
+  kind: fail
+  exit: 1
+  cmd: docker build --progress plain -t dacedu-site site 2>&1 | grep -o 'ERROR.*' | tail -1; exit ${PIPESTATUS[0]}
+  expect: ['"/indx\.html": not found']
+  varies: [{ what: 참조 ID, re: '(?<=ref )\S+' }]
+- id: l-build
+  kind: ok
+  cmd: ls -A site; grep COPY site/Dockerfile
+  expect: ['^index\.html$', '^COPY indx\.html /$']
+- id: f-build
+  kind: ok
+  cmd: |
+    sed -i 's/indx/index/' site/Dockerfile
+    docker build -q -t dacedu-site site > /dev/null; docker run --rm dacedu-site cat /index.html
+  expect: ['^안녕$']
+- id: s-vol
+  kind: fail
+  exit: 1
+  cmd: docker run --rm --user 1000 -v dacedu-data:/data busybox touch /data/a
+  expect: ['touch: /data/a: Permission denied']
+- id: l-vol
+  kind: ok
+  cmd: docker run --rm --user 1000 -v dacedu-data:/data busybox sh -c 'echo "나는 UID $(id -u)"; stat -c "%A, 주인은 UID %u" /data'
+  expect: ['^나는 UID 1000$', '^drwxr-xr-x, 주인은 UID 0$']
+- id: f-vol
+  kind: ok
+  cmd: |
+    docker run --rm -v dacedu-data:/data busybox chown 1000 /data
+    docker run --rm --user 1000 -v dacedu-data:/data busybox sh -c 'touch /data/a && ls /data'
+  expect: ['^a$']
+- id: s-mem
+  kind: ok
+  cmd: docker ps -a --filter name=dacedu-oom --format '{{.Names}} | {{.Status}}'
+  expect: ['^dacedu-oom \| Exited \(137\)']
+  varies: [{ what: 지난 시간, re: '(?<=\(137\) ).*' }]
+- id: l-mem
+  kind: ok
+  cmd: docker inspect -f 'OOMKilled {{.State.OOMKilled}}, 제한 {{.HostConfig.Memory}}바이트' dacedu-oom
+  expect: ['^OOMKilled (true|false), 제한 33554432바이트$']
+  varies: [{ what: OOMKilled, re: '(?<=OOMKilled )\w+' }]
+- id: f-mem
+  kind: ok
+  cmd: docker run --rm --memory 128m busybox sh -c 'head -c 48m /dev/zero | tail | wc -c'
+  expect: ['^50331648$']
+- id: s-cpu
+  kind: fail
+  exit: 255
+  cmd: docker run --name dacedu-cpu dacedu-cpu:arm 2>&1 | grep -o 'exec.*'; exit ${PIPESTATUS[0]}
+  expect: ['exec format error']
+- id: l-cpu
+  kind: ok
+  cmd: |
+    docker image inspect -f '이미지: {{.Architecture}}' dacedu-cpu:arm
+    docker info --format '이 컴퓨터: {{.Architecture}}'
+  expect: ['^이미지: arm64$', '^이 컴퓨터: x86_64$']
+- id: f-cpu
+  kind: ok
+  cmd: |
+    docker build -q --platform linux/amd64 -t dacedu-cpu:amd - < Dockerfile.cpu > /dev/null
+    docker run --rm dacedu-cpu:amd
+  expect: ['^x86_64$']
+- id: s-stale
+  kind: ok
+  cmd: |
+    echo '고친 글' > page/index.html; docker build -q -t dacedu-page page > /dev/null
+    docker restart -t 1 dacedu-page > /dev/null; sleep 1; curl -s http://127.0.0.1:18144
+  expect: ['^첫째 글$']
+- id: l-stale
+  kind: ok
+  cmd: |
+    docker inspect -f '컨테이너가 쓰는 이미지 {{printf "%.19s" .Image}}' dacedu-page
+    docker image inspect -f '지금 dacedu-page 이미지 {{printf "%.19s" .Id}}' dacedu-page
+  save: { used: '쓰는 이미지 (\S+)', now: 'dacedu-page 이미지 (\S+)' }
+  differ: [[used, now]]
+  varies: [{ what: 이미지 ID, re: 'sha256:\w+' }]
+- id: f-stale
+  kind: ok
+  cmd: |
+    docker rm -f dacedu-page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null
+    sleep 1; curl -s http://127.0.0.1:18144
+  expect: ['^고친 글$']
+- id: answer
+  kind: answer
+  cmd: |
+    docker kill dacedu-client > /dev/null; docker stop -t 1 dacedu-stay > /dev/null
+    docker inspect -f '{{.Name}} | {{.State.ExitCode}} | {{.State.OOMKilled}} | {{.HostConfig.Memory}}' dacedu-client dacedu-stay dacedu-oom
+  expect: ['^/dacedu-client \| 137 \| false \| 0$', '^/dacedu-stay \| 137 \| false \| 0$', '^/dacedu-oom \| 137 \| (true|false) \| 33554432$']
+  varies: [{ what: 마지막 OOMKilled, re: '(?<=137 \| )\w+(?= \| 33)' }]
+  verifies: [exit-codes]
+- id: clean
+  kind: ok
+  cmd: |
+    (cd three-tier; docker compose --progress quiet down -v --rmi local)
+    docker rm -f dacedu-lame dacedu-web dacedu-web2 dacedu-web3 dacedu-client dacedu-local dacedu-open dacedu-sick dacedu-well > /dev/null
+    docker rm -f dacedu-quick dacedu-stay dacedu-env dacedu-oom dacedu-cpu dacedu-page > /dev/null
+    docker network rm dacedu-net; docker volume rm dacedu-data
+    docker rmi dacedu-page dacedu-site dacedu-cpu:arm dacedu-cpu:amd | grep Untagged
+  expect: ['^dacedu-net$', '^dacedu-data$', '^Untagged: dacedu-page']

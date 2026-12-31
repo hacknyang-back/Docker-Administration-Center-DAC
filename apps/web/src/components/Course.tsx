@@ -14,9 +14,10 @@ interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; does?: string[]; 
 interface Shown { id: string; title?: string; table?: string[]; fold?: boolean; whole?: boolean } // fold: the output is folded; whole: the command too
 interface Facts { head: string[]; rows: string[][] }
 interface Block { title?: string; text?: string; facts?: Facts; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
+interface Faults { title: string; text: string; setup: Shown[]; parts?: [string, string][]; rows: { name: string; sign: string; look: string; why: string; fix: string; fixed?: string; to?: string }[] }
 interface Unit {
   goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; means: string; ok: string; stuck: string; say: string }[] };
-  screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning?: { parts: [string, string][] }; does: Record<string, string | string[]>;
+  faults?: Faults; screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning?: { parts: [string, string][] }; does: Record<string, string | string[]>;
 }
 type Results = Record<string, Saved>;
 
@@ -62,10 +63,10 @@ function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: nu
 /** What each part of the commands above does: for whoever sees them for the first time. */
 const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
 const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts"><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
-const Say = ({ children }: { children: string }) => <div className="say"><b>이 결과가 말해 주는 것</b><Markdown text={children} /></div>;
+const Say = ({ children, of }: { children: string; of?: Shown[] }) => <div className="say"><b>{of?.length ? '이 결과가 말해 주는 것' : '기억할 것'}</b><Markdown text={children} /></div>;
 const Body = ({ b, res }: { b: Block; res: Results }) => b.side
-  ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><FactTable f={b.facts} /><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</div></div></>
-  : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say>{b.say}</Say>}</>;
+  ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><FactTable f={b.facts} /><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say of={b.runs}>{b.say}</Say>}</div></div></>
+  : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say of={b.runs}>{b.say}</Say>}</>;
 
 /** A card for each block; two `half` ones that follow each other share a row. */
 function Cards({ blocks, res }: { blocks: Block[]; res: Results }) {
@@ -85,6 +86,24 @@ function Steps({ s, res }: { s: NonNullable<Unit['steps']>; res: Results }) {
           <div className="stuck"><span className="tag">{i ? `${i}단계는 되고 여기서 막힌 예` : '켜졌지만 여기서 막힌 예'}</span><Run r={res[r.stuck]} small /></div>
         </li>))}</ol>
       <Parts parts={s.parts} />
+    </Card>
+  );
+}
+
+/** Faults: what is seen, where to look first and what proves it. How to mend it comes only when asked for. */
+function FaultList({ f, res }: { f: Faults; res: Results }) {
+  return (
+    <Card title={f.title}>
+      <Markdown text={f.text} />
+      <Runs runs={f.setup} res={res} />
+      <ol className="faults">{f.rows.map((r, i) => (
+        <li key={r.name}><details>
+          <summary><span className="n">{i + 1}</span><b>{r.name}</b><code>{res[r.sign].out.trim().split('\n')[0]}</code></summary>
+          <div className="runs c2"><Run r={res[r.sign]} x={{ title: '증상' }} small /><Run r={res[r.look]} x={{ title: '먼저 볼 명령' }} small /></div>
+          <div className="say"><b>판단 근거</b><Markdown text={r.why} /></div>
+          <details className="whole mend"><summary>해결과 다시 확인</summary><Markdown text={r.fix} />{r.fixed && <Run r={res[r.fixed]} small />}{r.to && <a className="btn sm" href={'#/troubleshooting/' + r.to}>트러블슈팅에서 더 보기<ArrowRight /></a>}</details>
+        </details></li>))}</ol>
+      <Parts parts={f.parts} />
     </Card>
   );
 }
@@ -127,6 +146,7 @@ export function CourseUnit({ no }: { no: string }) {
       <ScenePlayer scene={SCENES[u.scene]} big />
       <Cards blocks={u.sections} res={res} />
       {u.steps && <Steps s={u.steps} res={res} />}
+      {u.faults && <FaultList f={u.faults} res={res} />}
       {u.after && <Cards blocks={u.after} res={res} />}
       <div className="halves tools">
       <Card title="DAC에서 보기" icon={<MonitorCheck size={16} />}><ul className="screens">{u.screens.map((s) => <li key={s.to}><a className="btn sm" href={'#/' + s.to}>{s.label}<ArrowRight /></a><Markdown text={s.see} /></li>)}</ul></Card>

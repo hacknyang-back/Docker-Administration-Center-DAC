@@ -1,0 +1,335 @@
+{
+ "unit": "14",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+  "redis:7-alpine": "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+  "node:22-alpine": "node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+ },
+ "examples": {
+  "up": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet up -d --build --wait",
+   "out": "",
+   "exit": 0
+  },
+  "redis": {
+   "kind": "ok",
+   "cmd": "cd three-tier\nlook() {\n  echo \"$1 | $(docker inspect -f '{{.State.Status}}' tpl-3tier-web-1) | $(docker inspect -f '{{.State.Health.Status}}' tpl-3tier-app-1) | $(docker compose exec -T app wget -qO- http://127.0.0.1:3000/health) | $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8114)\"\n}\nlook '모두 켜졌을 때'\ndocker compose --progress quiet stop db; sleep 12\nlook 'Redis만 멈춘 뒤'",
+   "out": "모두 켜졌을 때 | running | healthy | ok | 200\nRedis만 멈춘 뒤 | running | healthy | ok | 503",
+   "exit": 0
+  },
+  "s-dep": {
+   "kind": "ok",
+   "cmd": "curl -s http://127.0.0.1:8114",
+   "out": "db not ready: getaddrinfo EAI_AGAIN db",
+   "exit": 0,
+   "varies": [
+    "오류의 이름"
+   ]
+  },
+  "l-dep": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose ps -a --format '{{.Service}} | {{.State}} | {{.Health}}'",
+   "out": "app | running | healthy\ndb | exited | \nweb | running |",
+   "exit": 0,
+   "varies": [
+    "줄의 순서"
+   ]
+  },
+  "f-dep": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet up -d --wait\ncurl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g'",
+   "out": " DAC 3-Tier template  방문 수(redis):  2",
+   "exit": 0
+  },
+  "mild": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-lame --restart always --health-cmd 'exit 1' --health-interval 1s --health-retries 2 nginx:alpine > /dev/null\nsleep 8; docker inspect -f '{{.Name}} | {{.State.Status}} | {{.State.Health.Status}} | {{.RestartCount}}' dacedu-lame",
+   "out": "/dacedu-lame | running | unhealthy | 0",
+   "exit": 0
+  },
+  "setup": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-web -p 127.0.0.1:18141:80 nginx:alpine > /dev/null\ndocker run -d --name dacedu-client busybox sleep 600 > /dev/null\ndocker run -d --name dacedu-local --init -p 127.0.0.1:18143:80 busybox httpd -f -p 127.0.0.1:80 > /dev/null\ndocker run -d --name dacedu-sick --init --health-cmd 'curl -f http://127.0.0.1' --health-interval 1s --health-retries 2 busybox httpd -f -h /etc > /dev/null\ndocker volume create dacedu-data > /dev/null\ndocker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1\nmkdir site page; echo 안녕 > site/index.html; printf 'FROM busybox\\nCOPY indx.html /\\n' > site/Dockerfile\necho '첫째 글' > page/index.html; printf 'FROM nginx:alpine\\nCOPY index.html /usr/share/nginx/html/\\n' > page/Dockerfile\ndocker build -q -t dacedu-page page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null\nprintf 'FROM busybox\\nCMD [\"uname\", \"-m\"]\\n' > Dockerfile.cpu; docker build -q --platform linux/arm64 -t dacedu-cpu:arm - < Dockerfile.cpu > /dev/null\npython3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('locked.sock')\"; chmod 000 locked.sock",
+   "out": "",
+   "exit": 0
+  },
+  "s-engine": {
+   "kind": "fail",
+   "cmd": "DOCKER_HOST=unix:///tmp/none.sock docker ps",
+   "out": "failed to connect to the docker API at unix:///tmp/none.sock; check if the path is correct and if the daemon is running: dial unix /tmp/none.sock: connect: no such file or directory",
+   "exit": 1
+  },
+  "l-engine": {
+   "kind": "ok",
+   "cmd": "export DOCKER_HOST=unix:///tmp/none.sock\necho \"가리키는 곳: $DOCKER_HOST\"; ls /tmp/none.sock /run/docker.sock 2>&1",
+   "out": "가리키는 곳: unix:///tmp/none.sock\nls: cannot access '/tmp/none.sock': No such file or directory\n/run/docker.sock",
+   "exit": 2
+  },
+  "f-engine": {
+   "kind": "ok",
+   "cmd": "unset DOCKER_HOST\ndocker version --format 'Engine {{.Server.Version}}'",
+   "out": "Engine 29.1.3",
+   "exit": 0
+  },
+  "s-perm": {
+   "kind": "fail",
+   "cmd": "DOCKER_HOST=unix://$PWD/locked.sock docker ps 2>&1 | sed \"s#$PWD#.#g\"; exit ${PIPESTATUS[0]}",
+   "out": "permission denied while trying to connect to the docker API at unix://./locked.sock",
+   "exit": 1
+  },
+  "l-perm": {
+   "kind": "ok",
+   "cmd": "stat -c '%A %U:%G %n' /run/docker.sock; id -nG | grep -ow docker",
+   "out": "srw-rw---- root:docker /run/docker.sock\ndocker",
+   "exit": 0
+  },
+  "s-quick": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-quick busybox > /dev/null; sleep 1\ndocker ps -a --filter name=dacedu-quick --format '{{.Names}} | {{.Status}}'",
+   "out": "dacedu-quick | Exited (0) 1 second ago",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "l-quick": {
+   "kind": "ok",
+   "cmd": "docker logs dacedu-quick\ndocker inspect -f '종료 코드 {{.State.ExitCode}}, 명령 {{json .Config.Cmd}}' dacedu-quick",
+   "out": "종료 코드 0, 명령 [\"sh\"]",
+   "exit": 0
+  },
+  "f-quick": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-stay busybox sleep 600 > /dev/null; sleep 1\ndocker ps -a --filter name=dacedu-stay --format '{{.Names}} | {{.Status}}'",
+   "out": "dacedu-stay | Up 1 second",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "s-port": {
+   "kind": "fail",
+   "cmd": "docker run -d --name dacedu-web2 -p 127.0.0.1:18141:80 nginx:alpine 2>&1 | grep -o 'Bind for.*'; exit ${PIPESTATUS[0]}",
+   "out": "Bind for 127.0.0.1:18141 failed: port is already allocated",
+   "exit": 125
+  },
+  "l-port": {
+   "kind": "ok",
+   "cmd": "docker ps --filter publish=18141 --format '{{.Names}} | {{.Ports}}'",
+   "out": "dacedu-web | 127.0.0.1:18141->80/tcp",
+   "exit": 0
+  },
+  "f-port": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-web3 -p 127.0.0.1:18142:80 nginx:alpine > /dev/null; sleep 1\ncurl -s -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:18142",
+   "out": "200",
+   "exit": 0
+  },
+  "s-name": {
+   "kind": "fail",
+   "cmd": "docker exec dacedu-client wget -qO- -T 3 http://dacedu-web",
+   "out": "wget: bad address 'dacedu-web'",
+   "exit": 1
+  },
+  "l-name": {
+   "kind": "ok",
+   "cmd": "docker inspect -f '{{.Name}} {{range $n, $v := .NetworkSettings.Networks}}{{$n}}{{end}}' dacedu-client dacedu-web",
+   "out": "/dacedu-client bridge\n/dacedu-web bridge",
+   "exit": 0
+  },
+  "f-name": {
+   "kind": "ok",
+   "cmd": "docker network create dacedu-net > /dev/null\ndocker network connect dacedu-net dacedu-client; docker network connect dacedu-net dacedu-web\ndocker exec dacedu-client wget -qO- http://dacedu-web | grep title",
+   "out": "<title>Welcome to nginx!</title>",
+   "exit": 0
+  },
+  "s-conn": {
+   "kind": "fail",
+   "cmd": "curl -sS http://127.0.0.1:18143",
+   "out": "curl: (56) Recv failure: Connection reset by peer",
+   "exit": 56
+  },
+  "l-conn": {
+   "kind": "ok",
+   "cmd": "docker exec dacedu-local netstat -ltn",
+   "out": "Active Internet connections (only servers)\nProto Recv-Q Send-Q Local Address           Foreign Address         State       \ntcp        0      0 127.0.0.1:80            0.0.0.0:*               LISTEN",
+   "exit": 0
+  },
+  "f-conn": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-open --init -p 127.0.0.1:18145:80 busybox httpd -f -p 80 -h /etc > /dev/null; sleep 1\ncurl -s -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:18145/passwd",
+   "out": "200",
+   "exit": 0
+  },
+  "s-env": {
+   "kind": "fail",
+   "cmd": "docker run --name dacedu-env busybox sh -c 'echo \"접속할 곳 ${DB_HOST:?값이 없습니다}\"'",
+   "out": "sh: line 0: DB_HOST: 값이 없습니다",
+   "exit": 2
+  },
+  "l-env": {
+   "kind": "ok",
+   "cmd": "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' dacedu-env",
+   "out": "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+   "exit": 0
+  },
+  "f-env": {
+   "kind": "ok",
+   "cmd": "docker run --rm -e DB_HOST=db busybox sh -c 'echo \"접속할 곳 ${DB_HOST:?값이 없습니다}\"'",
+   "out": "접속할 곳 db",
+   "exit": 0
+  },
+  "s-health": {
+   "kind": "ok",
+   "cmd": "docker ps --filter name=dacedu-sick --format '{{.Names}} | {{.Status}}'",
+   "out": "dacedu-sick | Up About a minute (unhealthy)",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "l-health": {
+   "kind": "ok",
+   "cmd": "docker inspect -f '{{with index .State.Health.Log 0}}종료 코드 {{.ExitCode}}, {{.Output}}{{end}}' dacedu-sick",
+   "out": "종료 코드 127, /bin/sh: line 0: curl: not found",
+   "exit": 0
+  },
+  "f-health": {
+   "kind": "ok",
+   "cmd": "docker run -d --name dacedu-well --init --health-cmd 'wget -qO /dev/null http://127.0.0.1/passwd' --health-interval 1s busybox httpd -f -h /etc > /dev/null; sleep 4\ndocker inspect -f '{{.State.Health.Status}}' dacedu-well",
+   "out": "healthy",
+   "exit": 0
+  },
+  "s-build": {
+   "kind": "fail",
+   "cmd": "docker build --progress plain -t dacedu-site site 2>&1 | grep -o 'ERROR.*' | tail -1; exit ${PIPESTATUS[0]}",
+   "out": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gpjcdhucjalz2613n7hwp9kaq::epfhb7djsnf266cikiyh55uuh: \"/indx.html\": not found",
+   "exit": 1,
+   "varies": [
+    "참조 ID"
+   ]
+  },
+  "l-build": {
+   "kind": "ok",
+   "cmd": "ls -A site; grep COPY site/Dockerfile",
+   "out": "Dockerfile\nindex.html\nCOPY indx.html /",
+   "exit": 0
+  },
+  "f-build": {
+   "kind": "ok",
+   "cmd": "sed -i 's/indx/index/' site/Dockerfile\ndocker build -q -t dacedu-site site > /dev/null; docker run --rm dacedu-site cat /index.html",
+   "out": "안녕",
+   "exit": 0
+  },
+  "s-vol": {
+   "kind": "fail",
+   "cmd": "docker run --rm --user 1000 -v dacedu-data:/data busybox touch /data/a",
+   "out": "touch: /data/a: Permission denied",
+   "exit": 1
+  },
+  "l-vol": {
+   "kind": "ok",
+   "cmd": "docker run --rm --user 1000 -v dacedu-data:/data busybox sh -c 'echo \"나는 UID $(id -u)\"; stat -c \"%A, 주인은 UID %u\" /data'",
+   "out": "나는 UID 1000\ndrwxr-xr-x, 주인은 UID 0",
+   "exit": 0
+  },
+  "f-vol": {
+   "kind": "ok",
+   "cmd": "docker run --rm -v dacedu-data:/data busybox chown 1000 /data\ndocker run --rm --user 1000 -v dacedu-data:/data busybox sh -c 'touch /data/a && ls /data'",
+   "out": "a",
+   "exit": 0
+  },
+  "s-mem": {
+   "kind": "ok",
+   "cmd": "docker ps -a --filter name=dacedu-oom --format '{{.Names}} | {{.Status}}'",
+   "out": "dacedu-oom | Exited (137) About a minute ago",
+   "exit": 0,
+   "varies": [
+    "지난 시간"
+   ]
+  },
+  "l-mem": {
+   "kind": "ok",
+   "cmd": "docker inspect -f 'OOMKilled {{.State.OOMKilled}}, 제한 {{.HostConfig.Memory}}바이트' dacedu-oom",
+   "out": "OOMKilled true, 제한 33554432바이트",
+   "exit": 0,
+   "varies": [
+    "OOMKilled"
+   ]
+  },
+  "f-mem": {
+   "kind": "ok",
+   "cmd": "docker run --rm --memory 128m busybox sh -c 'head -c 48m /dev/zero | tail | wc -c'",
+   "out": "50331648",
+   "exit": 0
+  },
+  "s-cpu": {
+   "kind": "fail",
+   "cmd": "docker run --name dacedu-cpu dacedu-cpu:arm 2>&1 | grep -o 'exec.*'; exit ${PIPESTATUS[0]}",
+   "out": "exec /bin/uname: exec format error",
+   "exit": 255
+  },
+  "l-cpu": {
+   "kind": "ok",
+   "cmd": "docker image inspect -f '이미지: {{.Architecture}}' dacedu-cpu:arm\ndocker info --format '이 컴퓨터: {{.Architecture}}'",
+   "out": "이미지: arm64\n이 컴퓨터: x86_64",
+   "exit": 0
+  },
+  "f-cpu": {
+   "kind": "ok",
+   "cmd": "docker build -q --platform linux/amd64 -t dacedu-cpu:amd - < Dockerfile.cpu > /dev/null\ndocker run --rm dacedu-cpu:amd",
+   "out": "x86_64",
+   "exit": 0
+  },
+  "s-stale": {
+   "kind": "ok",
+   "cmd": "echo '고친 글' > page/index.html; docker build -q -t dacedu-page page > /dev/null\ndocker restart -t 1 dacedu-page > /dev/null; sleep 1; curl -s http://127.0.0.1:18144",
+   "out": "첫째 글",
+   "exit": 0
+  },
+  "l-stale": {
+   "kind": "ok",
+   "cmd": "docker inspect -f '컨테이너가 쓰는 이미지 {{printf \"%.19s\" .Image}}' dacedu-page\ndocker image inspect -f '지금 dacedu-page 이미지 {{printf \"%.19s\" .Id}}' dacedu-page",
+   "out": "컨테이너가 쓰는 이미지 sha256:170a916f07cb\n지금 dacedu-page 이미지 sha256:e0910b2a3a93",
+   "exit": 0,
+   "varies": [
+    "이미지 ID"
+   ]
+  },
+  "f-stale": {
+   "kind": "ok",
+   "cmd": "docker rm -f dacedu-page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null\nsleep 1; curl -s http://127.0.0.1:18144",
+   "out": "고친 글",
+   "exit": 0
+  },
+  "answer": {
+   "kind": "answer",
+   "cmd": "docker kill dacedu-client > /dev/null; docker stop -t 1 dacedu-stay > /dev/null\ndocker inspect -f '{{.Name}} | {{.State.ExitCode}} | {{.State.OOMKilled}} | {{.HostConfig.Memory}}' dacedu-client dacedu-stay dacedu-oom",
+   "out": "/dacedu-client | 137 | false | 0\n/dacedu-stay | 137 | false | 0\n/dacedu-oom | 137 | true | 33554432",
+   "exit": 0,
+   "varies": [
+    "마지막 OOMKilled"
+   ],
+   "verifies": [
+    "exit-codes"
+   ]
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "(cd three-tier; docker compose --progress quiet down -v --rmi local)\ndocker rm -f dacedu-lame dacedu-web dacedu-web2 dacedu-web3 dacedu-client dacedu-local dacedu-open dacedu-sick dacedu-well > /dev/null\ndocker rm -f dacedu-quick dacedu-stay dacedu-env dacedu-oom dacedu-cpu dacedu-page > /dev/null\ndocker network rm dacedu-net; docker volume rm dacedu-data\ndocker rmi dacedu-page dacedu-site dacedu-cpu:arm dacedu-cpu:amd | grep Untagged",
+   "out": "dacedu-net\ndacedu-data\nUntagged: dacedu-page:latest\nUntagged: dacedu-site:latest\nUntagged: dacedu-cpu:arm\nUntagged: dacedu-cpu:amd",
+   "exit": 0
+  }
+ }
+}

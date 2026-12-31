@@ -14,7 +14,7 @@
   area: engine
   title: { ko: "Docker 데몬에 연결할 수 없음", en: "Cannot connect to the Docker daemon" }
   symptom: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
-  match: ["Cannot connect to the Docker daemon", "daemon_down", "Is the docker daemon running", "ECONNREFUSED.*docker.sock", "ENOENT.*docker.sock"]
+  match: ["Cannot connect to the Docker daemon", "failed to connect to the docker API at", "daemon_down", "Is the docker daemon running", "ECONNREFUSED.*docker.sock", "ENOENT.*docker.sock"]
   causes: ["docker.service가 중지되어 있습니다.", "daemon.json 오류로 dockerd가 시작에 실패했습니다.", "DOCKER_HOST 또는 context가 다른 곳을 가리킵니다."]
   checks:
     - { label: "서비스 상태", cmd: "systemctl status docker --no-pager" }

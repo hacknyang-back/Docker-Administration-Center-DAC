@@ -379,3 +379,23 @@ export const courseWatch: Scene = {
     { when: { view: 'oom' }, caption: { ko: '컨테이너의 종료 코드는 PID 1의 것입니다. 그래서 메모리가 모자랐어도 137일 수도, 0일 수도 있습니다. OOMKilled와 제한값을 함께 봅니다.', en: 'The exit code is that of PID 1: 137 or 0.' }, show: ['r1', 'r2', 'r3'], on: ['p1', 'r1', 'r2', 'r3'] },
   ],
 };
+
+export const courseHealth: Scene = {
+  id: 'scene-course-health', title: { ko: '실행 중, 정상, 쓸 수 있음', en: 'Running, healthy, usable' }, w: 900, h: 300,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'three', label: { ko: '① 저마다 보는 곳', en: '1. What each one looks at' } }, { v: 'narrow', label: { ko: '② 좁혀 가는 순서', en: '2. Narrowing it down' } }] }],
+  nodes: [
+    { id: 'user', kind: 'user', x: 10, y: 110, w: 110, h: 60, label: '사용자' }, { id: 'web', kind: 'web', x: 200, y: 110, w: 150, h: 60, label: 'web', sub: '실행 중' }, { id: 'app', kind: 'app', x: 450, y: 110, w: 150, h: 60, label: 'app', sub: '실행 중' }, { id: 'db', kind: 'db', x: 710, y: 110, w: 150, h: 60, label: 'db (Redis)', sub: '멈춤' },
+    { id: 'run', kind: 'note', x: 200, y: 20, w: 290, h: 34, label: '실행 중: 프로세스가 살아 있나', hidden: true }, { id: 'hc', kind: 'note', x: 450, y: 215, w: 400, h: 34, label: '헬스체크: app이 자기 /health에 답하나', hidden: true }, { id: 'use', kind: 'note', x: 10, y: 260, w: 430, h: 34, label: '쓸 수 있음: 사용자의 요청이 끝까지 가나', hidden: true },
+    { id: 'n1', kind: 'note', x: 10, y: 190, w: 180, h: 34, label: '1. 503이 나온다', hidden: true }, { id: 'n2', kind: 'note', x: 200, y: 215, w: 230, h: 34, label: '2. web은 넘겨 주고 있다', hidden: true }, { id: 'n3', kind: 'note', x: 450, y: 190, w: 230, h: 34, label: '3. app의 글: db를 못 찾음', hidden: true }, { id: 'n4', kind: 'note', x: 710, y: 215, w: 170, h: 34, label: '4. db가 끝나 있다', hidden: true },
+  ],
+  edges: [{ id: 'a', from: 'user', to: 'web' }, { id: 'b', from: 'web', to: 'app' }, { id: 'c', from: 'app', to: 'db' }],
+  steps: [
+    { when: { view: 'three' }, caption: { ko: '"실행 중"은 컨테이너의 프로세스가 살아 있다는 뜻입니다. web과 app이 그렇습니다.', en: 'Running: the process is alive.' }, show: ['run'], on: ['web', 'app', 'run'], mark: { db: 'warn' } },
+    { when: { view: 'three' }, caption: { ko: '헬스체크는 정해 둔 명령만 봅니다. 여기서는 app이 자기 안의 /health에 물었고 ok가 나왔습니다. db는 보지 않습니다.', en: 'The health check asks only what it was told to ask.' }, show: ['hc'], on: ['app', 'hc'], mark: { app: 'ok', db: 'warn' } },
+    { when: { view: 'three' }, caption: { ko: '사용자의 요청은 db까지 가야 끝납니다. 앞의 둘이 괜찮아도 여기서 막히면 못 쓰는 서비스입니다.', en: 'The request must reach db.' }, show: ['use'], on: ['user', 'web', 'app', 'db', 'use'], flow: ['a', 'b', 'c'], mark: { db: 'warn' } },
+    { when: { view: 'narrow' }, caption: { ko: '먼저 사용자가 보는 것을 그대로 봅니다. 접속은 되는데 503이 나옵니다.', en: 'See what the user sees.' }, show: ['n1'], on: ['user', 'n1'], flow: ['a'] },
+    { when: { view: 'narrow' }, caption: { ko: '503의 글이 app의 것이니 web은 할 일을 했습니다. web은 뺍니다.', en: 'web did its part.' }, show: ['n2'], on: ['web', 'n2'], flow: ['b'], mark: { web: 'ok' } },
+    { when: { view: 'narrow' }, caption: { ko: '글을 읽습니다. app이 db라는 이름을 찾지 못했습니다.', en: 'Read the message.' }, show: ['n3'], on: ['app', 'n3'], flow: ['c'] },
+    { when: { view: 'narrow' }, caption: { ko: 'db의 상태를 봅니다. 끝나 있습니다. 원인을 찾았습니다.', en: 'db has exited: found.' }, show: ['n4'], on: ['db', 'n4'], mark: { db: 'warn' } },
+  ],
+};

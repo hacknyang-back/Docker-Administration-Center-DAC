@@ -98,6 +98,9 @@ describe('registry ↔ handlers ↔ helper consistency', () => {
   it('troubleshooting: auth denial and containerd "not found" map to the right entry (first match wins)', async () => {
     const { troubleshooting } = await import('../../apps/server/lib/content.ts');
     const first = (msg: string) => (troubleshooting() as any[]).find((t) => t.match?.some((x: string) => new RegExp(x, 'i').test(msg)))?.id;
+    // what docker 29 prints (measured: course unit 14)
+    expect(first('failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory')).toBe('daemon-down');
+    expect(first('permission denied while trying to connect to the docker API at unix:///var/run/docker.sock')).toBe('socket-permission');
     expect(first('push access denied, repository does not exist or may require authorization: authorization failed: no basic auth credentials')).toBe('registry-unauthorized');
     expect(first('failed to resolve reference "docker.io/library/busybox:nope": docker.io/library/busybox:nope: not found')).toBe('pull-not-found');
     // classic (graphdriver) image store wording of a typo'd image: must stay "not found", not "log in"
