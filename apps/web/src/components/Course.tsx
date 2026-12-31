@@ -44,8 +44,14 @@ export function CourseIndex() {
 /** A command, what it printed when it was measured, and what of that may be different next time. */
 function Run({ r, x, small }: { r: Saved; x?: Partial<Shown>; small?: boolean }) {
   const cells = (l: string) => l.trim().split(l.includes(' | ') ? /\s*\|\s*/ : /\s+/), last = (v: string) => (v === '같음' ? <b className="same">= 같음</b> : v === '다름' ? <b>≠ 다름</b> : v);
-  const out = x?.table ? <div className="table-wrap"><table className="t"><thead><tr>{x.table.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-    {r.out.split('\n').map(cells).filter((c) => c.length === x.table!.length).map((c, i) => <tr key={i}>{c.map((v, j) => <td key={j} className={j ? 'mono small' : ''}>{last(v)}</td>)}</tr>)}</tbody></table></div>
+  const out = x?.table ? <div className="table-wrap" tabIndex={0}><table className="t"><thead><tr>{x.table.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+    {r.out.split('\n').map((line, i) => {
+      const row = cells(line);
+      // A setup ID or diagnostic can precede the table. Never discard such output.
+      return <tr key={i}>{row.length === x.table!.length
+        ? row.map((v, j) => <td key={j} className={j ? 'mono small' : ''}>{last(v)}</td>)
+        : <td colSpan={x.table!.length}><pre>{line}</pre></td>}</tr>;
+    })}</tbody></table></div>
     : <pre tabIndex={0}>{r.out}</pre>;
   return (
     <div className={'run' + (small ? ' small-run' : '') + (r.exit ? ' failed' : '')}>
@@ -63,7 +69,7 @@ function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: nu
 }
 /** What each part of the commands above does: for whoever sees them for the first time. */
 const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
-const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts"><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
+const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts" tabIndex={0}><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
 const Say = ({ children, of }: { children: string; of?: Shown[] }) => <div className="say"><b>{of?.length ? '이 결과가 말해 주는 것' : '기억할 것'}</b><Markdown text={children} /></div>;
 /** An address in a text comes from references.yaml by its id. */
 function RefLink({ id }: { id: string }) {

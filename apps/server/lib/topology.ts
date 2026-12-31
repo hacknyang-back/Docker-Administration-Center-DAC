@@ -65,8 +65,8 @@ export async function topology() {
       workingDir: L[P + 'project.working_dir'], configFiles: L[P + 'project.config_files'], managed: L['com.hacknyang.dac.managed'] === 'true',
       networks: Object.entries<any>(i.NetworkSettings.Networks ?? {}).map(([n, e]) => ({ name: n, ip: e.IPAddress, dns: (e.DNSNames ?? e.Aliases ?? []) as string[] })),
       mounts: (i.Mounts ?? []).map((m: any) => ({ type: m.Type, name: m.Name, source: m.Source, dest: m.Destination, rw: m.RW })),
-      // actual bindings while running (ephemeral ports resolved); the requested ones otherwise
-      ports: Object.entries<any>((i.State.Running ? i.NetworkSettings.Ports : null) ?? i.HostConfig.PortBindings ?? {}).flatMap(([k, bs]) => (bs ?? []).map((b: any) => ({ host: `${b.HostIp || '0.0.0.0'}:${b.HostPort || '?'}`, target: k }))),
+      // HostConfig records a request, even when creation or binding failed.
+      ports: Object.entries<any>((i.State.Running ? i.NetworkSettings.Ports : null) ?? {}).flatMap(([k, bs]) => (bs ?? []).map((b: any) => ({ host: `${b.HostIp || '?'}:${b.HostPort || '?'}`, target: k }))),
       exposed: Object.keys(i.Config.ExposedPorts ?? {}),
       env: (i.Config.Env ?? []) as string[], cmd: [...(i.Config.Entrypoint ?? []), ...(i.Config.Cmd ?? [])] as string[],
     };

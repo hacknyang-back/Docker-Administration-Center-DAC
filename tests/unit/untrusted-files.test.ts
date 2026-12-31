@@ -169,6 +169,13 @@ describe('the drawing of the containers', () => {
   const one = (id: string, o: any = {}) => ({ Id: id, Name: `/${id}`, Config: { Image: 'x', Labels: o.labels ?? {}, Env: [], ...o.config }, State: { Status: 'running', Running: true }, HostConfig: {}, NetworkSettings: { Networks: { n: { Aliases: o.dns ?? [] } }, Ports: {} }, Mounts: (o.binds ?? []).map((Source: string) => ({ Type: 'bind', Source })) });
   const draw = async (...cs: any[]) => { containers = cs.map((c) => ({ Id: c.Id, Names: [c.Name], Labels: {} })); inspect = Object.fromEntries(cs.map((c) => [`/containers/${c.Id}/json`, c])); return (await quick(() => get('/topology'))).json(); };
   const db = one('db', { dns: ['db'], config: { ExposedPorts: { '5432/tcp': {} } } });
+  it('does not draw a requested port as a current binding', async () => {
+    const requested = { '80/tcp': [{ HostIp: '127.0.0.1', HostPort: '8080' }] };
+    const off = { ...one('off'), State: { Running: false, Status: 'exited' }, HostConfig: { PortBindings: requested } };
+    const on = { ...one('on'), NetworkSettings: { Ports: requested } };
+    const r = await draw(off, on);
+    expect(r.containers.map((c: any) => c.ports)).toEqual([[], [{ host: '127.0.0.1:8080', target: '80/tcp' }]]);
+  });
   it('a line of a mounted file is shown without its secret', async () => {
     const p = put('m/app.conf', 'url = postgres://app:hunter2@db:5432/x\n'); const r = await draw(one('app', { binds: [p] }), db);
     expect(r.hints).toMatchObject([{ from: 'app', to: 'db', via: 'file' }]); expect(JSON.stringify(r)).not.toContain('hunter2');

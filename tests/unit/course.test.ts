@@ -203,3 +203,21 @@ it('a result with the name of the user, of the computer or its address is not ke
   expect(leaks('root sleep 3600\n172.18.0.2', me)).toEqual([]);
   expect(leaks('kim 1234 bash', me)).toHaveLength(1); expect(leaks('via 192.168.7.9', me)).toHaveLength(1); expect(leaks('/home/kim/x', me).length).toBeGreaterThan(0); expect(leaks('kimchi', me)).toEqual([]);
 });
+
+it('checks all 281 stored observations against the same rules as the Engine run, in order', () => {
+  const counts = { ok: 0, fail: 0, answer: 0, module: 0 };
+  for (const no of ready) {
+    const vars: Record<string, string> = {};
+    const saved = JSON.parse(readFileSync(join(C, 'results', no + '.json'), 'utf8'));
+    expect(saved.unit).toBe(no);
+    for (const e of examples(no).examples) {
+      const r = saved.examples[e.id], name = no + '/' + e.id;
+      expect(r.kind, name).toBe(e.kind);
+      expect(r.varies, name).toEqual(e.varies?.map(v => v.what));
+      expect(r.verifies, name).toEqual(e.verifies);
+      expect(judge(e, r, vars), name).toEqual([]);
+      counts[e.kind]++;
+    }
+  }
+  expect(counts).toEqual({ ok: 226, fail: 29, answer: 17, module: 9 });
+});

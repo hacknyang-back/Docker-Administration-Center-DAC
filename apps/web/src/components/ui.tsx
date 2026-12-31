@@ -2,7 +2,7 @@ import { useState, type ReactNode, useEffect, useMemo } from 'react';
 import { Copy, Check, Info, AlertTriangle, XCircle, CheckCircle2, X, Download, Server, BookOpen, ShieldAlert, Power, Search, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useT, t, tr, type I18nKey } from '../lib/i18n';
 import { commands } from '../lib/commands';
-import { go, useStatus, refreshStatus, learnPanel, engineUp, type Status } from '../lib/state';
+import { go, toast, useStatus, refreshStatus, learnPanel, engineUp, type Status } from '../lib/state';
 import { post } from '../lib/api';
 import { q } from '../../../../packages/actions/registry';
 
@@ -48,13 +48,28 @@ export function PageHead({ page, title, desc, actions, learn }: { page?: string;
   );
 }
 
-export function CopyBtn({ text, className = 'copy' }: { text: string; className?: string }) {
-  const [ok, setOk] = useState(false);
+export function CopyBtn({ text, className = 'copy', label }: { text: string; className?: string; label?: string }) {
+  const [status, setStatus] = useState<'idle' | 'ok' | 'failed'>('idle');
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); } catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-    setOk(true); setTimeout(() => setOk(false), 1200);
+    let copied = false;
+    try { await navigator.clipboard.writeText(text); copied = true; }
+    catch {
+      const previous = document.activeElement, ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      try { ta.select(); copied = document.execCommand('copy'); } catch { /* Clipboard unavailable */ }
+      finally { ta.remove(); if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }); }
+    }
+    setStatus(copied ? 'ok' : 'failed');
+    if (!copied) toast('err', tr('복사 실패 · 명령을 직접 선택해 복사하세요.', 'Copy failed. Select and copy the text manually.'));
   };
-  return <button className={className} onClick={copy} aria-label={t('c.copy')} title={t('c.copy')}>{ok ? <Check /> : <Copy />}</button>;
+  useEffect(() => {
+    if (status === 'idle') return;
+    const timer = setTimeout(() => setStatus('idle'), 1800);
+    return () => clearTimeout(timer);
+  }, [status, text]);
+  const title = status === 'ok' ? tr('복사됨', 'Copied') : status === 'failed' ? tr('복사 실패', 'Copy failed') : label ?? t('c.copy');
+  return <button className={className} onClick={copy} aria-label={title} title={title}>{status === 'ok' ? <Check /> : status === 'failed' ? <XCircle /> : <Copy />}{label}</button>;
 }
 
 /** Break long CLI at option boundaries with `\` (never mid-word). */

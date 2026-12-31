@@ -4,7 +4,7 @@ import { Save, Play, Square, RotateCw, ArrowDownToLine, ShieldCheck, Trash2, Fol
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi, cliText, cname, get } from '../lib/api';
 import { clearImport, readImport } from '../lib/composeImport';
-import { modelView, otherFolders, planProblem, planTarget, planUrl, sameFile, studioPath, type ModelView, type Plan } from '../lib/composeModel';
+import { compareConfig, modelView, otherFolders, planProblem, planTarget, planUrl, sameFile, studioPath, type ModelView, type Plan } from '../lib/composeModel';
 import { go, toast, useStatus, engineUp } from '../lib/state';
 import { PageHead, Card, Tabs, Badge, Callout, Cmd, Field, Dialog, RealBadge, ConceptBadge, StateBadge } from '../components/ui';
 import { runAction, LogBox } from '../components/actions';
@@ -79,7 +79,11 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, fr
   const fileName = main.split('/').pop()!;
   const [tab, setTab] = useState<'graph' | 'visual' | 'config' | 'state' | 'logs' | 'watch'>('graph');
   const [file, setFile] = useState<'compose' | 'env'>('compose');
-  const [cfg, setCfg] = useState<any>(null);
+  // Drop even a late validation response if the editor or its target changed.
+  const revision = useMemo(() => ({}), [text, env, f.external, envF.external, JSON.stringify(plan), labelProject]);
+  const [validation, setValidation] = useState<{ revision: object; result: any }>();
+  const cfg = validation?.revision === revision ? validation.result : null;
+  const setCfg = (result: any) => setValidation({ revision, result });
   const [down, setDown] = useState(false);
   const [opts, setOpts] = useState({ build: false, wait: true, forceRecreate: false });
   const diags = useMemo(() => (text ? lintCompose(text) : []), [text]);
@@ -230,8 +234,8 @@ function ComposeGraph({ model, running, part }: { model: ModelView; running: any
 }
 
 function StateTab({ running, model, cfg, part, onValidate }: { running: any[] | null; model: ModelView | null; cfg: any; part: boolean; onValidate?: () => void }) {
-  const whole = !part || !!cfg?.ok; // with more files than the editor's, only the merged result knows every service
-  const declared = [...new Set([...(model?.services ?? []).map((x) => x.name), ...(part && cfg?.ok ? Object.keys(cfg.model?.services ?? {}) : [])])];
+  const whole = !!cfg?.ok;
+  const declared = whole ? Object.keys(cfg.model?.services ?? {}) : (model?.services ?? []).map((x) => x.name);
   if (!running) return <Card title="선언 vs 실행 중"><p className="small muted">컨테이너 상태를 읽지 못해 비교할 수 없습니다.</p></Card>;
   return (
     <Card title="선언 vs 실행 중" extra={<RealBadge />}>
@@ -239,14 +243,14 @@ function StateTab({ running, model, cfg, part, onValidate }: { running: any[] | 
         {declared.map((name) => {
           const cs = running.filter((c) => c.Labels?.['com.docker.compose.service'] === name);
           const want = cfg?.hashes && Object.hasOwn(cfg.hashes, name) ? cfg.hashes[name] : undefined;
-          if (!cs.length) return <tr key={name}><td><b>{name}</b></td><td className="small muted">없음</td><td><Badge>미생성</Badge></td><td className="small muted">up 하면 생성</td></tr>;
-          return cs.map((c) => { const have = c.Labels['com.docker.compose.config-hash']; return <tr key={c.Id}><td><b>{name}</b></td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td>
-            <td className="small">{!want ? <span className="muted">{have?.slice(0, 8)}</span> : want === have ? <Badge kind="ok">일치 — 유지</Badge> : <Badge kind="warn">변경됨 → up 시 재생성</Badge>}</td></tr>; });
+          if (!cs.length) return <tr key={name}><td><b>{name}</b></td><td className="small muted">없음</td><td><Badge>미생성</Badge></td><td className="small muted">비교 대상 없음</td></tr>;
+          return cs.map((c) => { const have = c.Labels['com.docker.compose.config-hash'], comparison = compareConfig(want, have); return <tr key={c.Id}><td><b>{name}</b></td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td>
+            <td className="small">{comparison === 'unknown' ? <span className="muted">{have ? '라벨 ' + have.slice(0, 8) + ' · 비교 전' : '라벨 없음 · 비교 불가'}</span> : comparison === 'equal' ? <Badge kind="ok">설정 해시 일치</Badge> : <Badge kind="warn">설정 해시 다름</Badge>}</td></tr>; });
         })}
-        {running.filter((c) => !declared.includes(c.Labels?.['com.docker.compose.service'])).map((c) => <tr key={c.Id}><td className="muted">{c.Labels?.['com.docker.compose.service']}</td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td><td>{whole ? <Badge kind="warn">orphan (--remove-orphans)</Badge> : <span className="small muted">편집기의 파일에 없음 (config 검증으로 전체 확인)</span>}</td></tr>)}
+        {running.filter((c) => !declared.includes(c.Labels?.['com.docker.compose.service'])).map((c) => <tr key={c.Id}><td className="muted">{c.Labels?.['com.docker.compose.service']}</td><td className="mono small">{cname(c)}</td><td><StateBadge state={c.State} /></td><td>{whole ? <Badge kind="warn">검증한 모델에 없음</Badge> : <span className="small muted">{part ? '이 파일에 없음' : '편집 내용에 없음'} · config로 확인</span>}</td></tr>)}
       </tbody></table>
-      {!cfg?.hashes && onValidate && <button className="btn sm mt" onClick={onValidate}><Eye />config 해시 비교 (docker compose config --hash)</button>}
-      <p className="small muted mt">Compose는 서비스 설정의 해시를 컨테이너 라벨 <code>com.docker.compose.config-hash</code>에 저장하고, up 할 때 비교해 바뀐 서비스만 다시 만듭니다.</p>
+      {onValidate && <button className="btn sm mt" onClick={onValidate}><Eye />config 해시 비교 (docker compose config --hash)</button>}
+      <p className="small muted mt">마지막 config 검증 때의 서비스 설정과 생성 당시의 라벨 <code>com.docker.compose.config-hash</code>을 비교합니다. 다른 파일이 바뀌었다면 다시 검증하세요. 해시가 같아도 이미지가 바뀌면 up에서 교체될 수 있습니다. 실제 교체 여부는 전후 컨테이너 ID로 확인하세요.</p>
     </Card>
   );
 }

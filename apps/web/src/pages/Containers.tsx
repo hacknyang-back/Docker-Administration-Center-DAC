@@ -216,40 +216,62 @@ function Detail({ id, tab = 'overview' }: { id: string; tab?: string }) {
 const STATES = ['created', 'running', 'paused', 'restarting', 'exited', 'dead'];
 function Overview({ c, reload }: { c: any; reload: () => void }) {
   const st = c.State; const name = c.Name.slice(1);
-  const ports = Object.entries(c.NetworkSettings.Ports ?? {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => ({ k, ...b })));
+  const ports = Object.entries((c.State.Running && c.NetworkSettings.Ports) || {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => ({ k, ...b })));
   const [rename, setRename] = useState(name);
   const [restart, setRestart] = useState(c.HostConfig.RestartPolicy?.Name || 'no');
-  const [check, setCheck] = useState<any>(null);
-  const exitHint: Record<number, string> = { 0: '정상 종료', 1: '애플리케이션 오류', 125: 'docker run 자체 실패', 126: '명령을 실행할 수 없음(권한)', 127: '명령을 찾을 수 없음', 137: 'SIGKILL (OOM 또는 kill)', 139: 'Segmentation fault', 143: 'SIGTERM으로 정상 종료' };
+  const exitHint: Record<number, string> = {
+    0: '프로세스가 성공을 보고함', 1: '오류 가능성 · 로그 확인', 126: '실행 권한 등 확인', 127: '명령 경로 확인',
+    137: 'SIGKILL 가능성 · stop 시간 초과, kill, 메모리 한도와 이벤트 확인', 139: 'SIGSEGV 가능성', 143: 'SIGTERM 가능성',
+  };
+  const exited = st.Status === 'exited' || st.Status === 'dead';
   return (
     <div className="grid g2">
-      <Card title="상태 전이" extra={<RealBadge />}>
-        <div className="row" style={{ gap: 6 }}>{STATES.map((s, i) => <span key={s} className="row" style={{ gap: 6 }}><Badge kind={st.Status === s ? (s === 'running' ? 'ok' : s === 'exited' || s === 'dead' ? 'err' : 'warn') : undefined}>{st.Status === s ? '● ' : ''}{s}</Badge>{i < STATES.length - 1 && <span className="muted">→</span>}</span>)}</div>
-        <KV rows={[['Exit Code', st.Running ? '—' : <>{st.ExitCode} <span className="muted small">{exitHint[st.ExitCode]}</span></>], ['OOMKilled', String(st.OOMKilled)], ['Restart Count', c.RestartCount], ['Health', st.Health ? <>{st.Health.Status} · 실패 연속 {st.Health.FailingStreak}</> : '없음'], ['PID (호스트)', st.Pid || '—'], ['시작', st.StartedAt?.slice(0, 19).replace('T', ' ')], ['종료', st.FinishedAt?.startsWith('0001') ? '—' : st.FinishedAt?.slice(0, 19).replace('T', ' ')]]} />
+      <Card title="현재 상태" extra={<RealBadge />}>
+        <div className="row" style={{ gap: 6 }}>{STATES.map(s => <Badge key={s} kind={st.Status === s ? 'info' : undefined}>{st.Status === s ? '● ' : ''}{s}</Badge>)}</div>
+        <KV rows={[['Exit Code', exited && st.ExitCode != null ? <>{st.ExitCode} <span className="muted small">{exitHint[st.ExitCode]}</span></> : '—'], ['OOMKilled', st.OOMKilled?.toString()], ['Restart Count', c.RestartCount], ['Health', st.Health ? <>{st.Health.Status} · 실패 연속 {st.Health.FailingStreak}</> : '없음'], ['PID (호스트)', st.Pid || '—'], ['시작', st.StartedAt?.startsWith('0001') ? '—' : st.StartedAt?.slice(0, 19).replace('T', ' ')], ['종료', st.FinishedAt?.startsWith('0001') ? '—' : st.FinishedAt?.slice(0, 19).replace('T', ' ')]]} />
         {st.Health?.Log?.length > 0 && <details><summary className="small">최근 healthcheck 결과</summary><LogBox text={st.Health.Log.map((l: any) => `[${l.ExitCode}] ${l.Output}`).join('\n')} max={160} /></details>}
       </Card>
       <Card title="관계" extra={<RealBadge />}><Relation c={c} /></Card>
       <Card title="포트 · 접속 확인">
-        {ports.length ? ports.map((p) => (
-          <div key={p.k + p.HostPort} className="row mb"><code>{p.HostIp || '0.0.0.0'}:{p.HostPort} → {p.k}</code>
-            <button className="btn sm" onClick={async () => setCheck(await post('/http-check', { url: `http://127.0.0.1:${p.HostPort}` }))}><Globe />HTTP 확인</button>
-            <a className="btn sm" href={`http://127.0.0.1:${p.HostPort}`} target="_blank" rel="noreferrer"><ExternalLink />열기</a></div>)) : <p className="small muted">게시된 포트가 없습니다. EXPOSE만으로는 호스트에서 접속할 수 없어요.</p>}
-        {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{String(check.body ?? '').slice(0, 120)}</code></Callout>}
+        {ports.length ? <>
+          <p className="small muted">게시 정보만으로 앱의 응답은 알 수 없습니다. HTTP 확인은 이 호스트의 127.0.0.1로 연결되는 TCP 포트에서만 합니다.</p>
+          {ports.map(p => <PortCheck key={[c.Id, st.StartedAt, p.k, p.HostIp, p.HostPort].join('/')} port={p} />)}
+        </> : <p className="small muted">현재 게시된 포트가 없습니다. EXPOSE는 포트 설명입니다. 생성 시 요청한 값은 Inspect의 HostConfig.PortBindings에서 확인하세요.</p>}
       </Card>
       <Card title="설정 변경 (rename · update)">
         <div className="row"><input className="input mono" style={{ maxWidth: 240 }} value={rename} onChange={(e) => setRename(e.target.value)} /><button className="btn" disabled={rename === name} onClick={() => runAction('container.rename', { name, newName: rename }).then(() => go(path_('containers', rename))).catch(() => {})}>이름 변경</button></div>
         <div className="row mt"><select className="input" style={{ maxWidth: 240 }} value={restart} onChange={(e) => setRestart(e.target.value)}>{['no', 'on-failure', 'always', 'unless-stopped'].map((r) => <option key={r}>{r}</option>)}</select><button className="btn" onClick={() => runAction('container.update', { name, restart }).then(reload).catch(() => {})}>재시작 정책 적용</button></div>
-        <KV rows={[['이미지', <code>{c.Config.Image}</code>], ['명령', <code>{[...(c.Config.Entrypoint ?? []), ...(c.Config.Cmd ?? [])].join(' ')}</code>], ['메모리 제한', c.HostConfig.Memory ? fmtBytes(c.HostConfig.Memory) : '무제한'], ['CPU', c.HostConfig.NanoCpus ? c.HostConfig.NanoCpus / 1e9 + ' cores' : '무제한'], ['로그 드라이버', c.HostConfig.LogConfig?.Type]]} />
+        <KV rows={[['생성 시 이미지 이름', <code>{c.Config.Image}</code>], ['이미지 ID', c.Image && <code>{c.Image}</code>], ['명령', <code>{[...(c.Config.Entrypoint ?? []), ...(c.Config.Cmd ?? [])].join(' ')}</code>], ['메모리 제한', c.HostConfig.Memory ? fmtBytes(c.HostConfig.Memory) : '무제한'], ['CPU', c.HostConfig.NanoCpus ? c.HostConfig.NanoCpus / 1e9 + ' cores' : '무제한'], ['로그 드라이버', c.HostConfig.LogConfig?.Type]]} />
       </Card>
     </div>
   );
+}
+
+function PortCheck({ port: p }: { port: { k: string; HostIp: string; HostPort: string } }) {
+  const [check, setCheck] = useState<any>(null);
+  const [pending, setPending] = useState(false);
+  const local = p.k.endsWith('/tcp') && ['127.0.0.1', '0.0.0.0'].includes(p.HostIp) && !!p.HostPort;
+  const url = `http://127.0.0.1:${p.HostPort}`;
+  const probe = async () => {
+    setPending(true); setCheck(null);
+    try { setCheck(await post('/http-check', { url })); }
+    catch (e) { toast('err', (e as Error).message); }
+    finally { setPending(false); }
+  };
+  return <div className="mb">
+    <div className="row"><code>{p.HostIp || '?'}:{p.HostPort || '?'} → {p.k}</code>
+      {local && <><button className="btn sm" disabled={pending} onClick={probe}><Globe />HTTP 확인</button>
+        <a className="btn sm" href={url} target="_blank" rel="noreferrer"><ExternalLink />열기</a></>}
+    </div>
+    {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>마지막 확인 · {url} · HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{String(check.body ?? '').slice(0, 120)}</code></Callout>}
+  </div>;
 }
 
 /** Container ↔ image / networks / volumes / ports relationship diagram (real data). */
 function Relation({ c }: { c: any }) {
   const nets = Object.entries(c.NetworkSettings.Networks ?? {});
   const mounts = c.Mounts ?? [];
-  const ports = Object.entries(c.NetworkSettings.Ports ?? {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => `${b.HostPort}→${k}`));
+  const ports = Object.entries((c.State.Running && c.NetworkSettings.Ports) || {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => `${b.HostPort}→${k}`));
   const rows = Math.max(nets.length, mounts.length, 1);
   const cy = Math.max(rows * 31 + 92, 150); const H = Math.max(rows * 62 + 110, cy + 80); const W = 560;
   const rowY = (i: number, n: number) => cy - (n * 62 - 10) / 2 + i * 62;

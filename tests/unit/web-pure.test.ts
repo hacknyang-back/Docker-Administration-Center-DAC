@@ -141,3 +141,11 @@ describe('settings on their way to Compose Studio', () => {
     const { forget } = await import('../../apps/web/src/lib/session.ts'); session.setItem('dac.composeImport', 'x'); forget(); expect(session.getItem('dac.composeImport')).toBe(null);
   });
 });
+
+it('a missing Compose label is unknown and a matching hash says nothing about image replacement', async () => {
+  const { compareConfig } = await import('../../apps/web/src/lib/composeModel.ts');
+  expect(compareConfig('abc', undefined)).toBe('unknown');
+  expect(compareConfig(undefined, undefined)).toBe('unknown');
+  expect(compareConfig('abc', 'abc')).toBe('equal');
+  expect(compareConfig('abc', 'def')).toBe('different');
+});
