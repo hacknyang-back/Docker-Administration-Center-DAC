@@ -250,3 +250,19 @@ it('classroom instructions include the prerequisites of the actual commands', ()
   expect(unit('14').faults.rows[1].why).toContain('locked.sock');
   expect(unit('14').try[0].q).toContain('dacedu-stay');
 });
+
+it('preserves each original command inside a Bash subshell, including heredocs and exit', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { lessonShell } = await import('../../apps/web/src/lib/commands.ts');
+  for (const no of ready) for (const e of examples(no).examples) {
+    const cmd = e.cmd.trim(), wrapped = lessonShell(cmd);
+    if (/(^|; *)cd |^export |exit \$\{PIPESTATUS/m.test(cmd)) expect(wrapped, e.id).not.toBeNull();
+    if (wrapped) {
+      expect(wrapped).toBe('(\n' + cmd + '\n)');
+      expect(spawnSync('bash', ['-nc', wrapped], { timeout: 2000 }).status, no + '/' + e.id).toBe(0);
+    }
+  }
+  const sample = lessonShell('cd /; export DAC_LESSON=changed; exit 4');
+  const r = spawnSync('bash', ['-c', 'DAC_LESSON=start; dir=$PWD\n' + sample + '\n[ "$?" = 4 ] && [ "$dir" = "$PWD" ] && [ "$DAC_LESSON" = start ]']);
+  expect(r.status).toBe(0);
+});

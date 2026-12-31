@@ -16,3 +16,9 @@ export function commands(text: string): string[][] {
   }
   return out;
 }
+
+/** Keep lesson-local directory/variables and explicit exit out of the student's interactive shell.
+ * This does not isolate files or Docker resources. The unmodified command remains separately copyable. */
+export function lessonShell(cmd: string) {
+  return /(?:^|;\s*)(?:cd |export |unset |exit \$|\w+\(\)\s*\{)/m.test(cmd) ? '(\n' + cmd + '\n)' : null;
+}

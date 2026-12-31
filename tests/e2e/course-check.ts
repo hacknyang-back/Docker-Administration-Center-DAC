@@ -14,7 +14,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '/?token=' + token);
   const visit = async (path: string, sel: string) => {
-    await page.goto(base + '/#/' + path);
+    await page.evaluate(path => { location.hash = '#/' + path; }, path);
     await page.locator(sel).first().waitFor();
   };
   let created = true;
@@ -43,6 +43,106 @@ try {
   const copy = page.locator('.course .cmd .copy').first();
   await copy.click();
   check(await copy.locator('.lucide-check').count() === 0 && (await page.locator('body').innerText()).includes('복사 실패'), 'failed copy was reported as success');
+  await page.reload(); // restore the real clipboard
+  await page.locator('#study').waitFor();
+  await page.locator('#study nav button').first().press('Enter');
+  check(await page.locator('.run:focus').count() === 1, 'keyboard jump did not focus the command');
+  const result = page.locator('.run:focus .run-out summary');
+  await result.press('Space');
+  check(await page.locator('.run:has(:focus) .run-out details[open]').count() === 1, 'keyboard reveal');
+  await page.locator('.run:has(:focus) .next-run').press('Enter');
+  check(await page.locator('#run-slow:focus').count() === 1, 'next comparison');
+  const full = page.getByRole('button', { name: '크게 보기', exact: true });
+  await full.click();
+  await page.waitForSelector('.scene:fullscreen:focus');
+  const step = page.locator('.scene .caption .pill');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('.scene .caption .pill')?.textContent?.startsWith('2/'));
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => document.querySelector('.scene .caption .pill')?.textContent?.startsWith('1/'));
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => { const [a, b] = document.querySelector('.scene .caption .pill')!.textContent!.split('/'); return a === b; });
+  await page.keyboard.press('Home');
+  await page.waitForFunction(() => document.querySelector('.scene .caption .pill')?.textContent?.startsWith('1/'));
+  await page.keyboard.press('Space');
+  await page.locator('.scene button[aria-label="일시정지"]').waitFor();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: '끝내기', exact: true }).click();
+  await full.waitFor();
+  check((await step.innerText()).startsWith('1/'), 'fullscreen lost the selected step');
+
+  await visit('learn/course/14', '.course .faults');
+  check(await page.locator('#run-s-dep').count() === 1, 'duplicate comparison step in the fault list');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = '2';
+    document.querySelectorAll<HTMLDetailsElement>('.course details').forEach(el => el.open = true);
+  });
+  const zoomed = await page.locator('.hn-main,.course,.course .card,.course .cmd').evaluateAll(es => es.filter(e => e.scrollWidth > e.clientWidth + 2).map(e => e.className));
+  check(!zoomed.length, '200% zoom overflow ' + zoomed);
+  await page.evaluate(() => document.documentElement.style.zoom = '');
+  await visit('learn/course/11', '#run-env');
+  const linkLines = await page.locator('.guide-line a').evaluate(a => a.clientHeight / parseFloat(getComputedStyle(a).lineHeight));
+  check(linkLines < 1.5, 'Compose Studio link wraps its arrow onto a line alone');
+  if (errors.length) throw Error(errors.join('\n'));
+
+  let screens = 0, copies = 0;
+  for (const design of ['classic', 'ember', 'dense', 'arena']) for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(({ design, theme }) => {
+      localStorage.setItem('dac.design', design); localStorage.setItem('dac.theme', theme);
+    }, { design, theme });
+    await page.emulateMedia({ colorScheme: theme });
+    await page.reload();
+    await page.locator('#study').waitFor();
+    const look = await page.evaluate(() => document.documentElement.dataset);
+    check((look.skin || look.design) === design && look.theme === theme, JSON.stringify(look));
+    for (let i = 1; i <= 17; i++) {
+      const no = String(i).padStart(2, '0');
+      await visit('learn/course/' + no, '.course .page-head .course-no:text-is("PART 0' + (i <= 4 ? 1 : i <= 10 ? 2 : 3) + ' · ' + no + '")');
+      const key = design + '-' + theme + '-' + no;
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      check(await page.locator('.coach[open]').count() === 0, key + ' answer exposed');
+      const jumps = await page.locator('#study nav button').evaluateAll(bs => bs.map(b => {
+        (b as HTMLButtonElement).click();
+        return document.activeElement?.classList.contains('run') && document.activeElement.getBoundingClientRect().height > 0;
+      }));
+      check(jumps.length >= 2 && jumps.every(Boolean), key + ' lost comparison target');
+      await page.evaluate(() => {
+        document.querySelectorAll<HTMLButtonElement>('.try button[aria-expanded="false"]').forEach(x => x.click());
+        document.querySelectorAll<HTMLDetailsElement>('.course details').forEach(x => x.open = true);
+      });
+      if (design === 'classic' && theme === 'light') {
+        const saved = JSON.parse(readFileSync(join(import.meta.dirname, '../../content/course/results', no + '.json'), 'utf8'));
+        const expected = new Set(Object.values<any>(saved.examples).filter(e => e.kind !== 'module').map(e => e.cmd));
+        const copied = new Set<string>();
+        for (const b of await page.locator('.course .cmd .copy').all()) {
+          await b.click();
+          const actual = await page.evaluate(() => navigator.clipboard.readText());
+          const id = await b.evaluate(el => el.closest('[data-example]')?.getAttribute('data-example'));
+          check(!!id && saved.examples[id].cmd === actual, no + ' copied different text');
+          copied.add(actual); copies++;
+        }
+        check(copied.size === expected.size, no + ' missed commands');
+        const buttons = page.locator('.shell-copy button');
+        if (await buttons.count()) {
+          await buttons.first().click();
+          const actual = await page.evaluate(() => navigator.clipboard.readText());
+          check(actual.startsWith('(\n') && actual.endsWith('\n)') && expected.has(actual.slice(2, -2)), no + ' shell wrapper');
+        }
+      }
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        const issues = await page.evaluate(() => {
+          const nodes = document.querySelectorAll<HTMLElement>('.hn-main,.course,.course .card,.course .card-b,.course .cmd,.course .run,.course .guide-line,.course .parts dd,.course .btn,.course .caption');
+          return [...nodes].filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 2)
+            .map(e => e.className + ' ' + (e.textContent ?? '').trim().slice(0, 14));
+        });
+        check(!issues.length, key + '-' + width + ' overflow ' + issues.join(', '));
+        screens++;
+      }
+    }
+    console.log(design, theme, screens, 'screens,', copies, 'raw copies,', errors.length, 'issues');
+  }
 } finally {
   await browser.close();
 }
