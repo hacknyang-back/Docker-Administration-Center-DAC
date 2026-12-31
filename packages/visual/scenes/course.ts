@@ -442,3 +442,23 @@ export const courseSecurity: Scene = {
     { when: { view: 'less' }, caption: { ko: '실행 중에 권한이 늘어나는 길도 막습니다. 하나가 뚫려도 다른 것이 남습니다.', en: 'And no way to gain rights later.' }, show: ['w4'], on: ['p2', 'w4'], mark: { p2: 'ok' } },
   ],
 };
+
+const road = ['읽기', '배포', '견주기', '고치기', '고장', '백업', '검토', '설명'];
+export const courseFinal: Scene = {
+  id: 'scene-course-final', title: { ko: '과제의 순서와 그다음', en: 'The task, and what comes next' }, w: 900, h: 260,
+  params: [{ id: 'view', label: { ko: '장면', en: 'View' }, options: [{ v: 'road', label: { ko: '① 과제의 순서', en: '1. The steps' } }, { v: 'next', label: { ko: '② 서버가 세 대가 되면', en: '2. With three servers' } }] }],
+  nodes: [
+    ...road.map((label, i): SNode => ({ id: 'r' + i, kind: i === 7 ? 'user' : 'file', x: 10 + i * 111, y: 95, w: 88, h: 52, label, hidden: true })),
+    { id: 'one', kind: 'host', x: 20, y: 90, w: 200, h: 70, label: '서버 한 대', sub: 'Docker, Compose', hidden: true }, { id: 'boss', kind: 'daemon', x: 360, y: 90, w: 200, h: 70, label: 'Kubernetes', sub: '원하는 상태를 지킨다', hidden: true },
+    ...[0, 1, 2].map((i): SNode => ({ id: 'n' + i, kind: 'host', x: 690, y: 15 + i * 82, w: 180, h: 60, label: `서버 ${i + 1}`, sub: i === 1 ? '고장' : '컨테이너들', hidden: true })),
+  ],
+  edges: [...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ id: 'e' + i, from: 'r' + i, to: 'r' + (i + 1) })), { id: 'grow', from: 'one', to: 'boss' }, ...[0, 1, 2].map((i) => ({ id: 'k' + i, from: 'boss', to: 'n' + i }))],
+  steps: [
+    { when: { view: 'road' }, caption: { ko: '켜기 전에 파일을 읽어 구조를 말하고, 켠 다음 화면과 명령이 같은지 견줍니다.', en: 'Read, deploy, compare.' }, show: ['r0', 'r1', 'r2'], on: ['r0', 'r1', 'r2'], flow: ['e0', 'e1'] },
+    { when: { view: 'road' }, caption: { ko: '고쳐서 다시 배포하고, 일부러 고장 내서 찾아 봅니다.', en: 'Change it, break it, find it.' }, show: ['r3', 'r4'], on: ['r3', 'r4'], flow: ['e2', 'e3'] },
+    { when: { view: 'road' }, caption: { ko: '자료를 백업하고 되살린 다음, 보안 설정을 검토합니다. 끝으로 왜 그렇게 되는지 자기 말로 설명합니다.', en: 'Back up, restore, review, explain.' }, show: ['r5', 'r6', 'r7'], on: ['r5', 'r6', 'r7'], flow: ['e4', 'e5', 'e6'] },
+    { when: { view: 'next' }, caption: { ko: '여기까지는 서버 한 대의 일입니다. 그 서버가 고장 나면 모두 멈춥니다.', en: 'All this is one server.' }, show: ['one'], on: ['one'] },
+    { when: { view: 'next' }, caption: { ko: '서버가 여러 대이면 어느 서버에 켤지, 서로 어떻게 찾을지를 정할 것이 필요합니다. Kubernetes가 그 일을 합니다.', en: 'Something must decide where things run.' }, show: ['boss', 'n0', 'n1', 'n2'], on: ['boss', 'n0', 'n1', 'n2'], flow: ['grow', 'k0', 'k1', 'k2'] },
+    { when: { view: 'next' }, caption: { ko: '한 대가 고장 나면 거기 있던 것을 남은 서버에 다시 켭니다. 컨테이너와 이미지는 이 과정에서 배운 그대로입니다.', en: 'One fails: its containers start elsewhere.' }, on: ['boss', 'n0', 'n2'], flow: ['k0', 'k2'], mark: { n1: 'warn', n0: 'ok', n2: 'ok' } },
+  ],
+};

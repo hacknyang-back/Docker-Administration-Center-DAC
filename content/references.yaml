@@ -174,6 +174,11 @@
   url: https://docs.docker.com/reference/cli/docker/container/export/
   checkedAt: 2026-12-31
   status: stable
+- id: kac
+  title: { ko: "KAC: 쿠버네티스 관리센터 (이 과정 다음)", en: "KAC: Kubernetes Administration Center" }
+  url: https://github.com/hacknyang-back/Kubernetes-Administration-Center-KAC
+  checkedAt: 2026-12-31
+  status: stable
 - id: postgres-backup-file
   title: { ko: "PostgreSQL: 파일 복사로 백업하기", en: "PostgreSQL: file system level backup" }
   url: https://www.postgresql.org/docs/17/backup-file.html

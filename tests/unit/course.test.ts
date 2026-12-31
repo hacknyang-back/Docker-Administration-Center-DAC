@@ -108,9 +108,18 @@ describe.each(ready)('unit %s', (no) => {
     expect((JSON.stringify(u.unit).match(/\*\*[^*]+\*\*|`[^`]+`/g) ?? []).filter((m) => m[0] === '*' && m.includes('`')), 'code inside bold is not drawn').toEqual([]);
     const facts = (v: any): any[] => Array.isArray(v) ? v.flatMap(facts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'facts' ? [x] : facts(x))) : [];
     for (const f of facts(u.unit)) for (const [k] of f.rows) expect(k, 'the first column is plain text').not.toMatch(/[`*]/);
+    expect(JSON.stringify(u.unit), 'an address comes from references.yaml, not from the text').not.toMatch(/https?:\/\/[a-z][\w-]*\.[a-z]/);
+    const links = (v: any): string[] => Array.isArray(v) ? v.flatMap(links) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'link' ? [x] : links(x))) : []; for (const l of links(u.unit)) expect(refs).toContain(l);
     expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
     for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting', trust: 'Trust' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
+});
+
+it('unit 17 says at each step when it is finished, and gathers the interview questions', () => {
+  const u = courseUnit('17')?.unit; expect(u).toBeTruthy();
+  for (const b of u.sections) { expect(b.done, b.title).toMatch(/다\.$/); expect(b.task, b.title).toMatch(/다\.$/); }
+  expect(u.interview.groups.map((g: any) => [g.name, g.rows.length])).toEqual([['기초', 5], ['중급', 7], ['운영', 5]]);
+  for (const r of u.interview.groups.flatMap((g: any) => g.rows)) { expect(r.q).toMatch(/\?$/); expect(r.a, r.q).toMatch(/다\.$/); expect(ready, r.q).toContain(r.unit); }
 });
 
 it('unit 14 has the fourteen faults', () => {

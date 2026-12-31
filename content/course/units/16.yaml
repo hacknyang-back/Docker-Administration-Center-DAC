@@ -102,7 +102,8 @@ extras:
   - { id: backup, title: 백업 파일은 누구나 읽게 만들어진다 }
   parts:
   - ['LABEL owner=', 이미지에 이름표를 붙입니다. 그 이미지로 만든 컨테이너가 물려받습니다.]
-  say: '예전의 DAC는 라벨에 적힌 폴더를 그대로 믿어, 라벨에 `/etc`라고 적은 이미지가 편집기에서 그 폴더를 열게 했습니다. 지금은 **다른 사실로 확인**합니다. 볼륨 백업도 처음에는 위처럼 누구나 읽을 수 있어서(`-rw-r--r--`) 나만 읽게 고쳤습니다. 나머지는 [고친 약점으로 배우기](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/master/docs/SECURITY_LESSONS.md)에 있습니다.'
+  say: '예전의 DAC는 라벨에 적힌 폴더를 그대로 믿어, 라벨에 `/etc`라고 적은 이미지가 편집기에서 그 폴더를 열게 했습니다. 지금은 **다른 사실로 확인**합니다. 볼륨 백업도 처음에는 위처럼 누구나 읽을 수 있어서(`-rw-r--r--`) 나만 읽게 고쳤습니다. 나머지는 아래 글에 있습니다.'
+  link: dac-security-lessons
 refs: [security-engine, run-privilege, security-docker-daemon, linux-postinstall, security-seccomp, security-apparmor, rootless, userns-remap, compose-secrets, build-attestations, trusted-content, dac-security-lessons]
 cleanup: clean
 does:

@@ -85,7 +85,7 @@ faults:
   - name: 이름을 못 찾음
     sign: s-name
     look: l-name
-    why: '`bad address`는 이름을 못 찾았다는 뜻입니다. 둘 다 **기본** `bridge`에 있는데, 여기에는 이름을 알려 주는 DNS가 없습니다. 09단원에서 본 것입니다.'
+    why: '`bad address`는 이름을 못 찾았다는 뜻입니다. 둘 다 **기본** `bridge`에 있는데, 여기에는 이름을 알려 주는 DNS가 없습니다. 06단원에서 본 것입니다.'
     fix: 사용자 네트워크를 만들어 둘 다 붙입니다.
     fixed: f-name
     to: dns-default-bridge
@@ -163,7 +163,7 @@ mistake:
   say: '항상 다시 켜라고 했는데도 0번입니다. 재시작 정책은 프로세스가 **끝났을 때**만 움직입니다. unhealthy를 보고 무언가 하려면 따로 지켜보는 것이 있어야 합니다.'
 try:
 - q: '종료 코드가 모두 137인 컨테이너가 셋입니다. 저마다 무엇 때문에 끝났을까요?'
-  a: '`dacedu-client`는 `docker kill`, `dacedu-stay`는 `docker stop`이 기다리다 못해 보낸 SIGKILL입니다. PID 1인 `sleep`이 SIGTERM을 처리하지 않았습니다(08단원). `dacedu-oom`은 메모리 제한입니다. 137은 **SIGKILL로 끝났다**는 것까지만 알려 줍니다.'
+  a: '`dacedu-client`는 `docker kill`, `dacedu-stay`는 `docker stop`이 기다리다 못해 보낸 SIGKILL입니다. PID 1인 `sleep`이 SIGTERM을 처리하지 않았습니다(05단원). `dacedu-oom`은 메모리 제한입니다. 137은 **SIGKILL로 끝났다**는 것까지만 알려 줍니다.'
   runs:
   - { id: answer, table: [컨테이너, 종료 코드, OOMKilled, 메모리 제한] }
 - interview: true
@@ -181,7 +181,7 @@ extras:
     - [Connection reset, 이어졌다가 바로 끊김, 앱이 0.0.0.0에서 기다리나]
     - [timed out, 답이 없음, 네트워크가 나뉘었나, 방화벽이 막나]
     - [502 / 503 / 504, 앞의 서버는 살아 있고 뒤가 안 됨, 뒤의 서비스의 상태와 로그]
-  say: 같은 "안 됨"이라도 글이 다르면 막힌 자리가 다릅니다. 09단원의 계단과 함께 봅니다.
+  say: 같은 "안 됨"이라도 글이 다르면 막힌 자리가 다릅니다. 06단원의 계단과 함께 봅니다.
 refs: [dockerfile-reference, restart-policy, k8s-probes, cli-compose-ps, cli-container-inspect, resource-constraints, build-multi-platform]
 cleanup: clean
 cleaning:

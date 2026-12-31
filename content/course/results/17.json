@@ -1,0 +1,101 @@
+{
+ "unit": "17",
+ "date": "2026-12-31",
+ "env": {
+  "engine": "29.1.3",
+  "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
+  "kernel": "6.8.0-149-generic",
+  "cgroup": "v2",
+  "os": "Ubuntu 22.04.5 LTS",
+  "arch": "x86_64"
+ },
+ "images": {
+  "busybox": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+  "nginx:alpine": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+  "redis:7-alpine": "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+  "node:22-alpine": "node@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400"
+ },
+ "examples": {
+  "read": {
+   "kind": "ok",
+   "cmd": "cd three-tier\necho \"서비스: $(docker compose config --services | sort | xargs)\"\necho \"볼륨: $(docker compose config --volumes)\"\ngrep -E 'FROM|USER|HEALTHCHECK|CMD' Dockerfile | cut -c1-60\ngrep proxy_pass nginx.conf",
+   "out": "서비스: app db web\n볼륨: db-data\nFROM node:22-alpine\nUSER node\nHEALTHCHECK --interval=5s --timeout=3s --retries=5 CMD wget \nCMD [\"node\", \"app.js\"]\n  location / { proxy_pass http://app:3000; }",
+   "exit": 0
+  },
+  "up": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet up -d --build --wait\ndocker compose ps -a --format '{{.Service}} | {{.State}} | {{.Health}}'\ncurl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs",
+   "out": "app | running | healthy\ndb | running | healthy\nweb | running | \nDAC 3-Tier template 방문 수(redis): 1",
+   "exit": 0,
+   "varies": [
+    "줄의 순서"
+   ]
+  },
+  "compare": {
+   "kind": "ok",
+   "cmd": "for s in web app db; do\n  docker inspect -f \"$s | {{range \\$n, \\$v := .NetworkSettings.Networks}}{{\\$n}} {{end}} | {{range .Mounts}}{{.Type}} → {{.Destination}} {{end}} | {{range \\$p, \\$b := .NetworkSettings.Ports}}{{range \\$b}}{{.HostIp}}:{{.HostPort}} → {{\\$p}}{{end}}{{end}}\" tpl-3tier-$s-1\ndone",
+   "out": "web | tpl-3tier_front  | bind → /etc/nginx/conf.d/default.conf  | 127.0.0.1:8114 → 80/tcp\napp | tpl-3tier_back tpl-3tier_front  |  | \ndb | tpl-3tier_back  | volume → /data  |",
+   "exit": 0
+  },
+  "change": {
+   "kind": "ok",
+   "cmd": "cd three-tier\nlook() { echo \"$1 | $(curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs) | $(docker compose ps -q app | cut -c1-8) | $(docker compose ps -q db | cut -c1-8)\"; }\nlook '고치기 전'\necho 'MESSAGE=내가 고친 3-Tier' > .env\ndocker compose --progress quiet up -d --wait; look '고친 뒤'",
+   "out": "고치기 전 | DAC 3-Tier template 방문 수(redis): 2 | b734bd52 | 26f057fb\n고친 뒤 | 내가 고친 3-Tier 방문 수(redis): 3 | fad15bd0 | 26f057fb",
+   "exit": 0,
+   "varies": [
+    "ID"
+   ]
+  },
+  "break": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet stop app\ncurl -s -m 40 -o /dev/null -w '사용자가 받는 코드 %{http_code}\\n' http://127.0.0.1:8114\ndocker compose ps -a --format '{{.Service}} | {{.State}}'\ndocker compose logs --no-log-prefix web | grep -oE 'connect\\(\\) failed \\([^)]*\\)' | tail -1",
+   "out": "사용자가 받는 코드 502\napp | exited\ndb | running\nweb | running\nconnect() failed (113: Host is unreachable)",
+   "exit": 0,
+   "varies": [
+    "줄의 순서"
+   ]
+  },
+  "mend": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet up -d --wait\ncurl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs",
+   "out": "내가 고친 3-Tier 방문 수(redis): 4",
+   "exit": 0
+  },
+  "backup": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet stop db\ndocker run --rm -v tpl-3tier_db-data:/from:ro busybox tar czf - -C /from . > db.tar.gz\ntar tzf db.tar.gz | grep -v '/$' | wc -l; docker compose --progress quiet start db",
+   "out": "4",
+   "exit": 0
+  },
+  "lose": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet down -v\ndocker volume ls --filter name=tpl-3tier -q | wc -l",
+   "out": "0",
+   "exit": 0
+  },
+  "restore": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet create\ndocker run --rm -i -v tpl-3tier_db-data:/to busybox tar xzf - -C /to < db.tar.gz\ndocker compose --progress quiet up -d --wait\ncurl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs",
+   "out": "내가 고친 3-Tier 방문 수(redis): 5",
+   "exit": 0
+  },
+  "review": {
+   "kind": "ok",
+   "cmd": "for s in web app db; do\n  c=tpl-3tier-$s-1\n  echo \"$s | $(docker exec $c cat /proc/1/status | grep Uid | cut -f2) | $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} | {{len .HostConfig.CapDrop}} | {{.HostConfig.Memory}} | {{.HostConfig.RestartPolicy.Name}}' $c)\"\ndone",
+   "out": "web | 0 | false | 0 | 0 | no\napp | 1000 | false | 0 | 0 | no\ndb | 999 | false | 0 | 0 | no",
+   "exit": 0
+  },
+  "alive": {
+   "kind": "answer",
+   "cmd": "cd three-tier\nfor s in web app db; do\n  docker compose --progress quiet up -d --wait --force-recreate --no-deps $s; sleep 1\n  echo \"$s | $(curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs)\"\ndone",
+   "out": "web | 내가 고친 3-Tier 방문 수(redis): 6\napp | 내가 고친 3-Tier 방문 수(redis): 7\ndb | 내가 고친 3-Tier 방문 수(redis): 8",
+   "exit": 0
+  },
+  "clean": {
+   "kind": "ok",
+   "cmd": "cd three-tier; docker compose --progress quiet down -v --rmi local\ndocker ps -aq --filter name=tpl-3tier | wc -l",
+   "out": "0",
+   "exit": 0
+  }
+ }
+}

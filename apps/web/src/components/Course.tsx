@@ -13,11 +13,12 @@ interface Outline { parts: { no: number; title: string; desc: string }[]; units:
 interface Saved { kind: 'ok' | 'fail' | 'answer'; cmd: string; does?: string[]; out: string; exit: number; varies?: string[] }
 interface Shown { id: string; title?: string; table?: string[]; fold?: boolean; whole?: boolean } // fold: the output is folded; whole: the command too
 interface Facts { head: string[]; rows: string[][] }
-interface Block { title?: string; text?: string; facts?: Facts; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string } // side: what it means stands beside the first result; half: two such cards share a row
+interface Block { title?: string; text?: string; facts?: Facts; runs?: Shown[]; cols?: number; side?: boolean; half?: boolean; parts?: [string, string][]; say?: string; link?: string; task?: string; done?: string } // task: what to do, with the commands folded; done: what must be seen before going on; side: what it means stands beside the first result; half: two such cards share a row
 interface Faults { title: string; text: string; setup: Shown[]; parts?: [string, string][]; rows: { name: string; sign: string; look: string; why: string; fix: string; fixed?: string; to?: string }[] }
+interface Interview { title: string; text: string; groups: { name: string; rows: { q: string; a: string; unit: string }[] }[] }
 interface Unit {
   goal: string; what: string; scene: string; sections: Block[]; after?: Block[]; steps?: { title: string; text: string; parts?: [string, string][]; rows: { name: string; means: string; ok: string; stuck: string; say: string }[] };
-  faults?: Faults; screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning?: { parts: [string, string][] }; does: Record<string, string | string[]>;
+  faults?: Faults; interview?: Interview; screens: { to: string; label: string; see: string }[]; mistake: Block; try: { q: string; a: string; interview?: boolean; runs?: Shown[]; parts?: [string, string][] }[]; extras: Block[]; refs: string[]; cleanup: string; cleaning?: { parts: [string, string][] }; does: Record<string, string | string[]>;
 }
 type Results = Record<string, Saved>;
 
@@ -64,9 +65,16 @@ function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: nu
 const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
 const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts"><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
 const Say = ({ children, of }: { children: string; of?: Shown[] }) => <div className="say"><b>{of?.length ? '이 결과가 말해 주는 것' : '기억할 것'}</b><Markdown text={children} /></div>;
-const Body = ({ b, res }: { b: Block; res: Results }) => b.side
+/** An address in a text comes from references.yaml by its id. */
+function RefLink({ id }: { id: string }) {
+  const { data } = useApi<any[]>('/content/references'), x = data?.find((r) => r.id === id);
+  return x ? <p className="ref-link"><a href={x.url} target="_blank" rel="noreferrer">{L(x.title)} <ExternalLink size={12} aria-hidden="true" /></a></p> : null;
+}
+const Body = ({ b, res }: { b: Block; res: Results }): ReactNode => b.task
+  ? <><Markdown text={b.task} />{b.done && <div className="say done"><b>이것이 보이면 끝</b><Markdown text={b.done} /></div>}<details className="whole"><summary>명령과 결과 보기</summary><Body b={{ ...b, task: undefined, done: undefined }} res={res} /></details></>
+  : b.side
   ? <>{b.text && <Markdown text={b.text} />}<div className="runs c2"><Run r={res[b.runs![0].id]} x={b.runs![0]} /><div><FactTable f={b.facts} /><Runs runs={b.runs!.slice(1)} res={res} /><Parts parts={b.parts} />{b.say && <Say of={b.runs}>{b.say}</Say>}</div></div></>
-  : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say of={b.runs}>{b.say}</Say>}</>;
+  : <>{b.text && <Markdown text={b.text} />}<FactTable f={b.facts} /><Runs runs={b.runs} res={res} cols={b.cols} /><Parts parts={b.parts} />{b.say && <Say of={b.runs}>{b.say}</Say>}{b.link && <RefLink id={b.link} />}</>;
 
 /** A card for each block; two `half` ones that follow each other share a row. */
 function Cards({ blocks, res }: { blocks: Block[]; res: Results }) {
@@ -104,6 +112,17 @@ function FaultList({ f, res }: { f: Faults; res: Results }) {
           <details className="whole mend"><summary>해결과 다시 확인</summary><Markdown text={r.fix} />{r.fixed && <Run r={res[r.fixed]} small />}{r.to && <a className="btn sm" href={'#/troubleshooting/' + r.to}>트러블슈팅에서 더 보기<ArrowRight /></a>}</details>
         </details></li>))}</ol>
       <Parts parts={f.parts} />
+    </Card>
+  );
+}
+
+/** The interview questions of the whole course. The answer comes when asked for, with the unit it is from. */
+function Questions({ v }: { v: Interview }) {
+  return (
+    <Card title={v.title}>
+      <Markdown text={v.text} />
+      <div className="asks">{v.groups.map((g) => <section key={g.name}><h4>{g.name}</h4>{g.rows.map((r) => (
+        <details key={r.q}><summary><ChevronRight aria-hidden="true" />{r.q}</summary><div><Markdown text={r.a} /><a href={'#/learn/course/' + r.unit}>{r.unit}단원에서 보기</a></div></details>))}</section>)}</div>
     </Card>
   );
 }
@@ -147,6 +166,7 @@ export function CourseUnit({ no }: { no: string }) {
       <Cards blocks={u.sections} res={res} />
       {u.steps && <Steps s={u.steps} res={res} />}
       {u.faults && <FaultList f={u.faults} res={res} />}
+      {u.interview && <Questions v={u.interview} />}
       {u.after && <Cards blocks={u.after} res={res} />}
       <div className="halves tools">
       <Card title="DAC에서 보기" icon={<MonitorCheck size={16} />}><ul className="screens">{u.screens.map((s) => <li key={s.to}><a className="btn sm" href={'#/' + s.to}>{s.label}<ArrowRight /></a><Markdown text={s.see} /></li>)}</ul></Card>

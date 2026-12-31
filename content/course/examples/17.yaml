@@ -1,0 +1,100 @@
+# Run by scripts/course-results.ts, in this order. What the fields mean: scripts/course-lib.ts
+# The whole way with the template three-tier: read, deploy, compare, change, break, back up and restore, review.
+images: [busybox, 'nginx:alpine', 'redis:7-alpine', 'node:22-alpine']
+projects: [three-tier]
+examples:
+- id: read
+  kind: ok
+  cmd: |
+    cd three-tier
+    echo "서비스: $(docker compose config --services | sort | xargs)"
+    echo "볼륨: $(docker compose config --volumes)"
+    grep -E 'FROM|USER|HEALTHCHECK|CMD' Dockerfile | cut -c1-60
+    grep proxy_pass nginx.conf
+  expect: ['^서비스: app db web$', '^볼륨: db-data$', '^FROM node', '^USER node$', 'proxy_pass http://app:3000']
+- id: up
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet up -d --build --wait
+    docker compose ps -a --format '{{.Service}} | {{.State}} | {{.Health}}'
+    curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs
+  expect: ['^app \| running \| healthy$', '^db \| running \| healthy$', '^web \| running \| *$', '방문 수\(redis\): 1$']
+  varies: [{ what: 줄의 순서, order: true }]
+- id: compare
+  kind: ok
+  cmd: |
+    for s in web app db; do
+      docker inspect -f "$s | {{range \$n, \$v := .NetworkSettings.Networks}}{{\$n}} {{end}} | {{range .Mounts}}{{.Type}} → {{.Destination}} {{end}} | {{range \$p, \$b := .NetworkSettings.Ports}}{{range \$b}}{{.HostIp}}:{{.HostPort}} → {{\$p}}{{end}}{{end}}" tpl-3tier-$s-1
+    done
+  expect: ['^web \| tpl-3tier_front +\| bind → /etc/nginx/conf\.d/default\.conf +\| 127\.0\.0\.1:8114 → 80/tcp$', '^app \| tpl-3tier_back tpl-3tier_front +\| +\| *$', '^db \| tpl-3tier_back +\| volume → /data +\| *$']
+- id: change
+  kind: ok
+  cmd: |
+    cd three-tier
+    look() { echo "$1 | $(curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs) | $(docker compose ps -q app | cut -c1-8) | $(docker compose ps -q db | cut -c1-8)"; }
+    look '고치기 전'
+    echo 'MESSAGE=내가 고친 3-Tier' > .env
+    docker compose --progress quiet up -d --wait; look '고친 뒤'
+  expect: ['^고치기 전 \| DAC 3-Tier template 방문 수\(redis\): 2 \| \w{8} \| (\w{8})\n고친 뒤 \| 내가 고친 3-Tier 방문 수\(redis\): 3 \| \w{8} \| \1$']
+  save: { a: '^고치기 전 \|.*\| (\w{8}) \| ', b: '^고친 뒤 \|.*\| (\w{8}) \| ' }
+  differ: [[a, b]]
+  varies: [{ what: ID, re: '\b[0-9a-f]{8}\b' }]
+- id: break
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet stop app
+    curl -s -m 40 -o /dev/null -w '사용자가 받는 코드 %{http_code}\n' http://127.0.0.1:8114
+    docker compose ps -a --format '{{.Service}} | {{.State}}'
+    docker compose logs --no-log-prefix web | grep -oE 'connect\(\) failed \([^)]*\)' | tail -1
+  expect: ['^사용자가 받는 코드 502$', '^app \| exited$', '^web \| running$', '^connect\(\) failed \(113: Host is unreachable\)$']
+  varies: [{ what: 줄의 순서, order: true }]
+- id: mend
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet up -d --wait
+    curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs
+  expect: ['^내가 고친 3-Tier 방문 수\(redis\): 4$']
+- id: backup
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet stop db
+    docker run --rm -v tpl-3tier_db-data:/from:ro busybox tar czf - -C /from . > db.tar.gz
+    tar tzf db.tar.gz | grep -v '/$' | wc -l; docker compose --progress quiet start db
+  expect: ['^[1-9]\d*$']
+- id: lose
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet down -v
+    docker volume ls --filter name=tpl-3tier -q | wc -l
+  expect: ['^0$']
+- id: restore
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet create
+    docker run --rm -i -v tpl-3tier_db-data:/to busybox tar xzf - -C /to < db.tar.gz
+    docker compose --progress quiet up -d --wait
+    curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs
+  expect: ['^내가 고친 3-Tier 방문 수\(redis\): 5$']
+- id: review
+  kind: ok
+  cmd: |
+    for s in web app db; do
+      c=tpl-3tier-$s-1
+      echo "$s | $(docker exec $c cat /proc/1/status | grep Uid | cut -f2) | $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} | {{len .HostConfig.CapDrop}} | {{.HostConfig.Memory}} | {{.HostConfig.RestartPolicy.Name}}' $c)"
+    done
+  expect: ['^web \| 0 \| false \| 0 \| 0 \| no$', '^app \| 1000 \| false \| 0 \| 0 \| no$', '^db \| (999|\d+) \| false \| 0 \| 0 \| no$']
+- id: alive
+  kind: answer
+  cmd: |
+    cd three-tier
+    for s in web app db; do
+      docker compose --progress quiet up -d --wait --force-recreate --no-deps $s; sleep 1
+      echo "$s | $(curl -s http://127.0.0.1:8114 | sed 's/<[^>]*>/ /g' | xargs)"
+    done
+  expect: ['^web \| .*: 6$', '^app \| .*: 7$', '^db \| .*: 8$']
+- id: clean
+  kind: ok
+  cmd: |
+    cd three-tier; docker compose --progress quiet down -v --rmi local
+    docker ps -aq --filter name=tpl-3tier | wc -l
+  expect: ['^0$']
