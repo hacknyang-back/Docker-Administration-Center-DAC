@@ -1,3 +1,4 @@
+import { LessonView } from '../components/LessonView';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import YAML from 'yaml';
 import { Save, Play, Square, RotateCw, ArrowDownToLine, ShieldCheck, Trash2, FolderOpen, Plus, FileCode2, Eye } from 'lucide-react';
@@ -46,7 +47,7 @@ export default function Compose({ route }: { route: { parts: string[]; query?: R
 }
 
 function ProjectsRunning() {
-  const { data, error } = useApi<any>('/cli/compose-ls');
+  const { data, error } = useApi<any>('/cli/compose-ls', 5000);
   const list = Array.isArray(data?.data) ? data.data.flat() : [];
   return <Card title="이 VM의 Compose 프로젝트 (docker compose ls --all)" extra={<RealBadge />}>
     {list.length ? <table className="t" style={{ tableLayout: 'fixed' }}><tbody>{list.map((p: any) => <tr key={p.Name}>
@@ -61,7 +62,7 @@ function ProjectsRunning() {
 interface StudioProps { dir: string; files?: string[]; project?: string; /** The file in the editor, when it is not the first one. */ edit?: string }
 /** First ask which files and project name Compose will use: the editor opens one of those, not a file of the usual name that nothing reads. */
 function Studio(p: StudioProps) {
-  const { data: plan, error, reload } = useApi<Plan>(planUrl(p.dir, p.files));
+  const { data: plan, error, reload } = useApi<Plan>(planUrl(p.dir, p.files), 10000);
   const main = useRef<string | null>(null); // chosen once: saving can change the plan, but not what is being edited
   if (!plan && !error) return <div className="muted">불러오는 중…</div>;
   main.current ??= p.edit ?? p.files?.[0] ?? plan?.files?.[0] ?? `${p.dir}/compose.yaml`;
@@ -91,7 +92,7 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, fr
   const { data: meta } = useApi<{ workspace?: string }>('/meta');
   const target = planTarget(dir, plan, { files, project: labelProject }), project = labelProject || plan?.project || undefined;
   const { data: running, reload: reloadRun } = useApi<any[]>(s && engineUp(s) && project ? `/docker/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: [`com.docker.compose.project=${project}`] }))}` : null, 4000);
-  const anyDirty = dirty || envF.dirty, stuck = !!(f.blocked || (envF.blocked && envF.blocked.why !== 'binary')); // Compose reads a .env that is not UTF-8 (only this editor does not)
+  const anyDirty = dirty || envF.dirty, stuck = !!(f.readFailed || envF.readFailed || f.blocked || (envF.blocked && envF.blocked.why !== 'binary')); // Compose reads a .env that is not UTF-8 (only this editor does not)
   const used = plan?.files ?? [], unused = used.length > 0 && !used.some((x) => sameFile(x, main));
   // the same project name started from another folder: this page's up/down would change those containers
   const elsewhere = otherFolders((running ?? []).map((c) => c.Labels?.['com.docker.compose.project.working_dir']), dir, meta?.workspace);
@@ -113,9 +114,9 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, fr
     await runAction(id, { ...target, ...extra }).catch(() => {}); setTimeout(reloadRun, 1500);
   };
   const validate = async () => { try { if (!(await ready())) return; } catch (e) { toast('err', (e as Error).message); return; } setCfg({ loading: true }); setTab('config'); try { setCfg(await runAction('compose.config', target, { quiet: true })); } catch (e) { setCfg({ ok: false, error: (e as Error).message }); } };
-  if (text === null && !f.blocked) return <div className="muted">불러오는 중…</div>;
+  if (text === null && !f.blocked) return f.readFailed ? <Callout kind="warn">파일 확인 실패 · 다시 읽는 중</Callout> : <div className="muted">불러오는 중…</div>;
   const errs = diags.filter((d) => d.severity === 'error').length;
-  const no = !engineUp(s) || !!problem || stuck; // nothing that reads the files
+  const no = !engineUp(s) || !!problem || stuck || f.deleted && !dirty; // nothing that reads the files
   const parts = used.length > 1 || !!model?.include; // the editor shows only a part of the project
   return (
     <>
@@ -132,6 +133,7 @@ function StudioEdit({ dir, files, project: labelProject, main, plan, problem, fr
         <span className="spacer" /><button className="btn danger" disabled={!engineUp(s)} onClick={() => setDown(true)}><Trash2 />down</button>
       </div>
       <PlanInfo plan={plan} problem={f.exists || f.blocked || !fresh ? problem : problem && `${fileName} 이(가) 아직 없습니다. 저장하면 만들어지고 실행할 수 있습니다. (${problem})`} main={main} unused={unused} given={{ project: labelProject, files }} dir={dir} dirty={anyDirty} />
+      {(project === "dacedu-shop" || project === "tpl-3tier") && <LessonView key={project} dir={dir} project={project} />}
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="col" style={{ gap: 8, minWidth: 0 }}>
           {elsewhere.length > 0 && <Callout kind="warn" title={`프로젝트 ${project} 은(는) 다른 폴더에서 실행됐습니다`}><code>{elsewhere.join(', ')}</code><br />여기서 up·stop·down 하면 그 컨테이너와 볼륨이 바뀌거나 삭제됩니다. 따로 쓰려면 <code>name:</code> 을 다른 이름으로 바꾸세요.</Callout>}

@@ -34,6 +34,7 @@ try {
   await page.reload();
   await page.getByText('HTTP 확인', { exact: true }).first().waitFor();
   check(await main.locator('a[href^="http://127.0.0.1:"]').evaluateAll(as => as.map(a => a.getAttribute('href')).join() === 'http://127.0.0.1:18081'), 'HTTP link for UDP or another IP');
+  check(await page.locator('.scene animate,.scene .flow').count() === 0, 'paused scene keeps animating');
   await visit('learn/course/05', '.course .run');
   check((await main.textContent())?.includes('ls: /none: No such file or directory') === true, 'table silently discarded stderr');
   await page.evaluate(() => {
@@ -44,7 +45,7 @@ try {
   await copy.click();
   check(await copy.locator('.lucide-check').count() === 0 && (await page.locator('body').innerText()).includes('복사 실패'), 'failed copy was reported as success');
   await page.reload(); // restore the real clipboard
-  await page.locator('#study').waitFor();
+  await page.locator('#study').waitFor().catch(async e => { console.error('study load failed', new URL(page.url()).hash.split('=')[0], errors.length, await page.locator('.hn-main > *').evaluateAll(es => es.map(el => el.className))); throw e; });
   await page.locator('#study nav button').first().press('Enter');
   check(await page.locator('.run:focus').count() === 1, 'keyboard jump did not focus the command');
   const result = page.locator('.run:focus .run-out summary');
@@ -93,7 +94,7 @@ try {
     }, { design, theme });
     await page.emulateMedia({ colorScheme: theme });
     await page.reload();
-    await page.locator('#study').waitFor();
+    await page.locator('#study').waitFor().catch(async e => { console.error('study load failed', new URL(page.url()).hash.split('=')[0], errors.length, await page.locator('.hn-main > *').evaluateAll(es => es.map(el => el.className))); throw e; });
     const look = await page.evaluate(() => document.documentElement.dataset);
     check((look.skin || look.design) === design && look.theme === theme, JSON.stringify(look));
     for (let i = 1; i <= 17; i++) {

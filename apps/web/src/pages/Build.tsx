@@ -14,7 +14,7 @@ import { parseBuildLog } from '../../../../packages/lint/buildlog';
 import { ACTIONS, projectFolder } from '../../../../packages/actions/registry';
 import { route as path_ } from '../lib/route';
 
-interface Rec { at: number; ms: number; tag: string; /** Missing: the log was too long to tell. */ steps?: number; cached?: number; size?: number; ok: boolean }
+interface Rec { at: number; ms: number; tag: string; /** Missing: the log was too long to tell. */ steps?: number; cached?: number; size?: number; image?: string; layers?: string[]; ok: boolean }
 const cachedOf = (r: Rec) => (r.steps === undefined ? '—' : `${r.cached}/${r.steps}`);
 const recKey = (dir: string) => 'dac.builds.' + dir;
 const readRecs = (dir: string): Rec[] => { try { const r = JSON.parse(localStorage.getItem(recKey(dir)) ?? '[]'); return Array.isArray(r) ? r.filter((x) => x && typeof x.ms === 'number') : []; } catch { return []; } };
@@ -38,6 +38,7 @@ function BuildRun({ dir }: { dir: string }) {
   const [noCache, setNoCache] = useState(false);
   const [target, setTarget] = useState('');
   const [jobId, setJobId] = useState<string | null>(null);
+  const [requestedTag, setRequestedTag] = useState('');
   const [t0, setT0] = useState(0);
   const { log, end } = useJob(jobId);
   const steps = useMemo(() => parseBuildLog(log), [log]), cut = useMemo(() => leftOut(log) > 0, [log]);
@@ -46,14 +47,13 @@ function BuildRun({ dir }: { dir: string }) {
   useEffect(() => {
     if (!end || !jobId) return;
     (async () => {
-      let size: number | undefined;
-      size = (await get(`/docker/images/${encodeURIComponent(tag)}/json`).catch(() => null))?.Size;
+      const img = end.status === 'success' ? await get(`/docker/images/${encodeURIComponent(requestedTag)}/json`).catch(() => null) : null;
       const count = cut ? {} : { steps: steps.length, cached: steps.filter((s) => s.cached).length };
-      const r: Rec = { at: Date.now(), ms: Date.now() - t0, tag, ...count, size, ok: end.status === 'success' };
+      const r: Rec = { at: Date.now(), ms: Date.now() - t0, tag: requestedTag, ...count, image: img?.Id, layers: img?.RootFS?.Layers, size: img?.Size, ok: end.status === 'success' };
       const next = [r, ...recs].slice(0, 10); setRecs(next); localStorage.setItem(recKey(dir), JSON.stringify(next));
     })();
   }, [end]);
-  const start = async () => { setT0(Date.now()); const r = await runAction('build.run', args, { drawer: false }).catch(() => null); if (r?.jobId) setJobId(r.jobId); };
+  const start = async () => { setRequestedTag(tag); setT0(Date.now()); const r = await runAction('build.run', args, { drawer: false }).catch(() => null); if (r?.jobId) setJobId(r.jobId); };
   const running = jobId && !end;
   const prev = recs[1]; const last = recs[0];
   return (
@@ -85,10 +85,14 @@ function BuildRun({ dir }: { dir: string }) {
             <tr><td>시간</td><td>{(prev.ms / 1000).toFixed(1)}s</td><td><b>{(last.ms / 1000).toFixed(1)}s</b></td></tr>
             <tr><td>CACHED</td><td>{cachedOf(prev)}</td><td><b>{cachedOf(last)}</b></td></tr>
             <tr><td>태그</td><td className="mono small">{prev.tag}</td><td className="mono small">{last.tag}</td></tr>
-            <tr><td>이미지 크기</td><td>{fmtBytes(prev.size)}</td><td><b>{fmtBytes(last.size)}</b></td></tr>
+            <tr><td>종료 후 태그 ID</td>{[prev,last].map((r,i) => <td key={i}><code title={r.image}>{r.image?.slice(7,19) ?? '—'}</code></td>)}</tr>
+            <tr><td>RootFS</td><td>{prev.layers?.length ?? '—'}</td><td>{last.layers?.length ?? '—'}</td></tr>
+            <tr><td>공통 diff ID</td><td colSpan={2}>{prev.layers && last.layers ? new Set(last.layers.filter(x => prev.layers!.includes(x))).size : '—'}</td></tr>
+            <tr><td>이미지 Size</td><td>{fmtBytes(prev.size)}</td><td><b>{fmtBytes(last.size)}</b></td></tr>
             <tr><td>결과</td><td>{prev.ok ? '성공' : '실패'}</td><td>{last.ok ? '성공' : '실패'}</td></tr></tbody></table>
             : <p className="small muted">두 번 빌드하면 시간과 캐시 재사용을 비교합니다. 아무것도 바꾸지 않고 다시 빌드해 보세요 — 거의 모든 단계가 CACHED가 됩니다.</p>}
         </Card>
+        <p className="small muted">{tr('CACHED는 빌드 로그의 단계입니다. 같은 diff ID나 캐시 적중만으로 이미지 ID, 압축 전송량 또는 물리 디스크 사용량을 알 수 없습니다.', 'CACHED describes build steps. Shared diff IDs or cache hits do not establish image identity, compressed transfer or physical usage.')}</p>
         <ScenePlayer scene={SCENES['scene-build-cache']} />
       </div>
     </div>

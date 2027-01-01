@@ -180,13 +180,13 @@ function Context() {
         <div className="table-wrap"><table className="t"><thead><tr><th>이름</th><th>엔드포인트</th><th /></tr></thead><tbody>
           {list.map((c) => <tr key={c.Name}><td><b>{c.Name}</b> {c.Current && <Badge kind="ok">현재</Badge>}</td><td className="mono small">{c.DockerEndpoint}</td><td className="actions">{!c.Current && <button className="btn sm" onClick={() => runAction('context.use', { name: c.Name }).then(reload).catch(() => {})}>use</button>}</td></tr>)}
         </tbody></table></div>
-        {list.some((c) => c.Current && !c.DockerEndpoint?.startsWith('unix:')) && <Callout kind="warn" title="터미널과 DAC가 다른 Engine을 봅니다">현재 context는 원격 Engine이지만 DAC는 이 VM의 소켓 <code>{s?.socketPath}</code>에 연결되어 있습니다.</Callout>}
+        {list.some((c) => c.Current && !c.DockerEndpoint?.startsWith('unix:')) && <Callout kind="warn" title="원격 context 확인">DAC는 로컬 Unix 소켓만 지원합니다. 연결 대상을 확인하고 로컬 context를 선택하세요.</Callout>}
         <KV rows={[['DAC 연결 대상', <code>{s?.socketPath}</code>], ['DAC가 읽은 context', <code>{s?.contextName}</code>]]} />
       </Card>
       <Card title="우선순위">
-        <ol className="small"><li><code>DOCKER_HOST</code> 환경 변수</li><li><code>DOCKER_CONTEXT</code> 환경 변수</li><li><code>docker context use</code> 로 고른 값 (~/.docker/config.json)</li><li>기본 unix:///var/run/docker.sock</li></ol>
+        <ol className="small"><li><code>DOCKER_CONTEXT</code> 환경 변수</li><li><code>DOCKER_HOST</code> 환경 변수</li><li><code>docker context use</code> 로 고른 값 (~/.docker/config.json)</li><li>기본 unix:///var/run/docker.sock</li></ol>
         <Cmd cmd={'docker context create remote --docker "host=ssh://user@server"\ndocker --context remote ps'} />
-        <p className="small muted">SSH 원격 context는 소개만 합니다. DAC는 이 VM의 Engine만 관리합니다.</p>
+        <p className="small muted">명령별 --context가 최우선입니다. DAC_DOCKER_SOCK을 따로 지정한 DAC는 해당 소켓을 사용합니다. SSH 원격 context는 소개만 합니다.</p>
       </Card>
     </div>
   );

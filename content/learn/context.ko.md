@@ -24,7 +24,7 @@ verified:
 - docker context ls / use <name>
 - CLI에서 DOCKER_CONTEXT는 DOCKER_HOST보다, DOCKER_HOST는 context use로 저장한 선택보다 우선합니다.
 - Rootless 설치 시 rootless context가 추가됨
-- DAC는 로컬 Unix 소켓에 연결합니다. 별도로 지정한 DAC_DOCKER_SOCK이나 서버의 DOCKER_HOST가 있으면 CLI와 가리키는 곳이 다를 수 있습니다.
+- DAC는 로컬 Unix 소켓에 연결합니다. 별도로 지정한 DAC_DOCKER_SOCK이나 서버와 터미널의 환경 변수가 다르면 CLI와 가리키는 곳이 다를 수 있습니다. 원격 context나 찾을 수 없는 대상에서는 이전 소켓으로 작업하지 않습니다.
 
 ## 직접 해 보기
 

@@ -132,6 +132,7 @@ export async function apiRoutes(app: FastifyInstance) {
     return data;
   });
   app.get('/topology', async () => (await import('../lib/topology.ts')).topology());
+  app.post('/compose/observe', async (req) => (await import('../lib/lesson.ts')).lesson(req.body as any));
   app.get('/cli/:name', async (req, reply) => {
     const name = (req.params as any).name as string;
     const args = CLI_READ[name];

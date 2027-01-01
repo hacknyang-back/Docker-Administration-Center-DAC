@@ -14,16 +14,29 @@ export class DockerError extends Error {
 export const gone = (e: unknown) => { if ((e as DockerError).status === 404) return null; throw e; };
 
 let socketPath = process.env.DAC_DOCKER_SOCK || '/var/run/docker.sock';
-let contextName = 'default';
+let contextName = process.env.DAC_DOCKER_SOCK ? 'DAC_DOCKER_SOCK' : 'default';
 let apiVersion: string | null = null;
 export const conn = () => ({ socketPath, contextName, apiVersion });
 
 /** Follow the current Docker Context (e.g. rootless) when the CLI is available. */
 export async function refreshContext() {
   if (process.env.DAC_DOCKER_SOCK) return;
-  const host = process.env.DOCKER_HOST || (await sh('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']));
-  contextName = process.env.DOCKER_CONTEXT || (await sh('docker', ['context', 'show'])) || 'default';
-  if (host.startsWith('unix://')) socketPath = host.slice(7);
+  // The CLI gives an explicit context precedence over DOCKER_HOST. Keep the
+  // socket and its displayed name together, even on a switch to an unsupported context.
+  const name = process.env.DOCKER_CONTEXT || (await sh('docker', ['context', 'show']));
+  const host = (!process.env.DOCKER_CONTEXT && process.env.DOCKER_HOST) ||
+    (name && await sh('docker', ['context', 'inspect', name, '--format', '{{.Endpoints.docker.Host}}']));
+  if (!host && !name && !process.env.DOCKER_CONTEXT) return; // socket-only installation
+  if (!host?.startsWith('unix:///')) {
+    // A remote or unresolved selection must never operate on the previous local daemon.
+    contextName = (name || 'DOCKER_HOST') + ' (local Unix socket required)';
+    socketPath = '';
+    apiVersion = null;
+    return;
+  }
+  if (socketPath !== host.slice(7)) apiVersion = null;
+  socketPath = host.slice(7);
+  contextName = name || 'DOCKER_HOST';
 }
 
 /** `timeoutMs` = longest silence accepted (0 = none). `signal` defaults to the running job's; null = keep going after a cancel (cleanup). */
@@ -53,6 +66,7 @@ export function apiPath(path: string, q?: Record<string, unknown>, versioned = t
 
 /** Low-level request returning the response stream. */
 export function request(method: string, path: string, o: ReqOpts = {}): Promise<http.IncomingMessage> {
+  if (!socketPath) return Promise.reject(new DockerError(contextName, 503, 'unsupported_context'));
   return new Promise((resolveP, reject) => {
     const body = o.body === undefined ? undefined : typeof o.body === 'string' || Buffer.isBuffer(o.body) ? o.body : JSON.stringify(o.body);
     const signal = (o.signal === undefined ? jobSignal.getStore() : o.signal) ?? undefined;

@@ -1,6 +1,6 @@
 {
  "unit": "12",
- "date": "2026-12-31",
+ "date": "2027-01-01",
  "env": {
   "engine": "29.1.3",
   "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
@@ -42,7 +42,7 @@
   "redeploy": {
    "kind": "ok",
    "cmd": "cd dacedu-tier; export COMPOSE_FILE=1-web.yaml:2-app.yaml:3-link.yaml:4-db.yaml:5-net.yaml\nid() { docker inspect -f \"$1\" $2 | cut -d: -f2 | cut -c1-8; }\nlook() {\n  echo \"$1 | $(curl -s http://127.0.0.1:18120 | sed 's/<[^>]*>/ /g' | xargs) | $(id {{.Id}} dacedu-tier-web-1) | $(id {{.Id}} dacedu-tier-app-1) | $(id {{.Id}} dacedu-tier-db-1) | $(id {{.Image}} dacedu-tier-app-1)\"\n}\nlook '고치기 전'\nsed -i 's/방문 수/방문 횟수/' app.js\ndocker compose --progress quiet up -d --wait; look 'up -d'\ndocker compose --progress quiet up -d --build --wait; look 'up -d --build'",
-   "out": "고치기 전 | 3-Tier 방문 수(redis): 3 | c96eb454 | 2c6080f5 | 89ea73c7 | ae83223b\nup -d | 3-Tier 방문 수(redis): 4 | c96eb454 | 2c6080f5 | 89ea73c7 | ae83223b\nup -d --build | 3-Tier 방문 횟수(redis): 5 | c96eb454 | 7733cdc8 | 89ea73c7 | ef69767c",
+   "out": "고치기 전 | 3-Tier 방문 수(redis): 3 | 8cb2a3db | de82fe56 | 8e5206b4 | 10486c4c\nup -d | 3-Tier 방문 수(redis): 4 | 8cb2a3db | de82fe56 | 8e5206b4 | 10486c4c\nup -d --build | 3-Tier 방문 횟수(redis): 5 | 8cb2a3db | 6e7d0e30 | 8e5206b4 | 0f8ae9b0",
    "exit": 0,
    "varies": [
     "ID"

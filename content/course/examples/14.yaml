@@ -50,7 +50,7 @@ examples:
     docker volume create dacedu-data > /dev/null
     docker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1
     mkdir site page; echo 안녕 > site/index.html; printf 'FROM busybox\nCOPY indx.html /\n' > site/Dockerfile
-    echo '첫째 글' > page/index.html; printf 'FROM nginx:alpine\nCOPY index.html /usr/share/nginx/html/\n' > page/Dockerfile
+    echo '첫째 글' > page/index.html; printf 'FROM nginx:alpine\nCOPY --chmod=0644 index.html /usr/share/nginx/html/\n' > page/Dockerfile
     docker build -q -t dacedu-page page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null
     printf 'FROM busybox\nCMD ["uname", "-m"]\n' > Dockerfile.cpu; docker build -q --platform linux/arm64 -t dacedu-cpu:arm - < Dockerfile.cpu > /dev/null
     python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('locked.sock')"; chmod 000 locked.sock

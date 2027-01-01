@@ -222,8 +222,9 @@ export async function oneShot(image: string, cmd: string[], host: A = {}, timeou
 
 /** docker CLI with argv array; streams into the job log. */
 export async function dockerCli(args: string[], ctx?: JobCtx, o: { cwd?: string; input?: string; allowFail?: boolean; timeoutMs?: number; env?: Record<string, string> } = {}) {
+  if (!conn().socketPath && args[0] !== 'context') throw bad(conn().contextName);
   // pin the CLI to the Engine the API calls use: a tcp/ssh context would otherwise send compose/build to another Engine
-  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: ctx?.log, signal: ctx?.signal, env: { ...o.env, DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_HOST: `unix://${conn().socketPath}` }) } });
+  const r = await run('docker', args, { cwd: o.cwd, input: o.input, timeoutMs: o.timeoutMs, onData: ctx?.log, signal: ctx?.signal, env: { ...o.env, DOCKER_CLI_HINTS: 'false', ...(args[0] === 'context' ? {} : { DOCKER_CONTEXT: '', DOCKER_HOST: `unix://${conn().socketPath}` }) } });
   if (r.code !== 0 && ctx?.signal.aborted) throw Object.assign(new Error('cancelled'), { code: 'cancelled', exitCode: r.code });
   if (r.code !== 0 && !o.allowFail) throw Object.assign(new Error((r.stderr || r.stdout).trim().split('\n').slice(-3).join('\n') || `docker exited ${r.code}`), { exitCode: r.code, stdout: r.stdout, stderr: r.stderr });
   return r;

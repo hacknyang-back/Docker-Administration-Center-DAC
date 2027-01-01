@@ -552,3 +552,23 @@ ol.flow li.past { opacity: .85; } ol.flow li.on { opacity: 1; border-color: var(
   [data-design='ember'] .page-head h1, [data-skin='arena'] .page-head h1 { font-size: 24px; } [data-design='ember'] .kpi { padding: 14px 14px 12px; } [data-design='ember'] .kpi .v { font-size: 26px; }
   [data-skin='dense'] :is(.btn, .btn.sm) { height: 32px; }
 }
+
+/* Compose classroom. Snapshots and evidence stay in their own scroll regions. */
+.lesson-view { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 16px; overflow-wrap: anywhere; }
+.lesson-view:fullscreen { overflow: auto; border-radius: 0; }
+.lesson-view.enlarged { zoom: 1.25; }
+.lesson-view .input { width: auto; }
+.lesson-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.lesson-list, .lesson-info { max-height: 58vh; overflow: auto; min-width: 0; }
+.lesson-list table.t { table-layout: fixed; width: 100%; min-width: 0; }
+.lesson-list table.t :is(th,td) { white-space: normal; overflow-wrap: anywhere; }
+.lesson-list th { position: sticky; top: 0; background: var(--surface); }
+.lesson-list td { white-space: pre-line; font-family: var(--mono); }
+.lesson-list button { text-align: left; cursor: pointer; color: var(--text); background: none; border: 0; font: inherit; overflow-wrap: anywhere; }
+.lesson-list .chosen { background: var(--surface-3); }
+.lesson-list button[aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+.lesson-info pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+@media (max-width: 920px) { .lesson-grid { grid-template-columns: minmax(0,1fr); } }
+.topo-proof { overflow-wrap: anywhere; padding: 12px; background: var(--surface-3); }
+svg [role=button] { cursor: pointer; }
+svg [role=button]:is(:focus-visible,[aria-pressed=true]) { outline: 2px solid var(--dac-primary); outline-offset: 2px; }

@@ -16,7 +16,7 @@ const C = join(import.meta.dirname, '../content/course');
 const [mode, ...only] = process.argv.slice(2);
 if (!['make', 'check'].includes(mode)) { console.error('usage: node scripts/course-results.ts make|check [unit …]'); process.exit(2); }
 const units = readdirSync(join(C, 'examples')).map((f) => f.slice(0, -5)).filter((u) => !only.length || only.includes(u)).sort();
-if (!units.length) { console.error('no such unit'); process.exit(2); }
+if (!units.length || only.some(u => !units.includes(u))) { console.error('no such unit'); process.exit(2); }
 
 const docker = (...a: string[]) => { const r = spawnSync('docker', a, { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`docker ${a.join(' ')}: ${r.stderr.trim()}`); return r.stdout.trim(); };
 const lines = (s: string) => s.split('\n').filter(Boolean);
@@ -41,9 +41,10 @@ const made = new Map<string, Kind>(); // the IDs this run made
 const madeImages = new Map<string, string>(), madeCache = new Set<string>(); // tag or ID → ID
 const ledger = join(mkdtempSync(join(tmpdir(), 'dac-course-')), 'made.txt'), written = new Set<string>();
 const note = () => {
-  for (const k of ['container', 'network', 'volume'] as const) for (const [id, name] of list(k)) if (mine(name) && !before[k].has(id)) made.set(id, k);
+  const current = { container: list('container'), network: list('network'), volume: list('volume') };
+  for (const k of ['container', 'network', 'volume'] as const) for (const [id, name] of current[k]) if (mine(name) && !before[k].has(id)) made.set(id, k);
   // the unnamed volumes of those containers: they stay when a container is removed without -v
-  for (const [id, k] of made) if (k === 'container' && list('container').has(id)) for (const v of lines(docker('inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}', id))) if (!before.volume.has(v)) made.set(v, 'volume');
+  for (const [id, k] of made) if (k === 'container' && current.container.has(id)) for (const v of lines(docker('inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}', id))) if (!before.volume.has(v)) made.set(v, 'volume');
   for (const [tag, id] of images()) if (!images0.has(tag) && (mine(tag) || [...madeImages.values()].includes(tag))) madeImages.set(tag, id);
   // the ledger only grows: what was made stays readable after it is gone
   const now = [...[...made].map(([id, k]) => `${k} ${id}`), ...[...madeImages].map(([t, id]) => `image ${t} ${id}`), ...[...madeCache].map((id) => `cache ${id}`)].filter((l) => !written.has(l));
@@ -92,6 +93,7 @@ for (const unit of units) {
       if (was) noteCache(was); else note();
       const wrong = judge(e, { out: text, exit }, vars);
       for (const l of leaks(text, me)) wrong.push(`would tell who measured it: ${l === me.user ? 'the user' : l === me.host ? 'the computer' : 'a folder or an address'}`);
+      if (mode === 'check' && (cmd !== old!.examples[e.id]?.cmd || e.kind !== old!.examples[e.id]?.kind)) wrong.push('command or category differs from the saved one');
       if (mode === 'check' && !same(e, old!.examples[e.id] ?? { kind: e.kind, cmd, out: '\0', exit: 0 }, text)) wrong.push('the output is not the saved one');
       out.examples[e.id] = { kind: e.kind, cmd, out: text, exit, ...(e.varies ? { varies: e.varies.map((v) => v.what) } : {}), ...(e.verifies ? { verifies: e.verifies } : {}) };
       count[e.kind][wrong.length ? 1 : 0]++; if (wrong.length) bad++;
@@ -100,10 +102,10 @@ for (const unit of units) {
   } finally { sweep(); rmSync(cwd, { recursive: true, force: true }); }
   if (mode === 'make' && !bad) { mkdirSync(join(C, 'results'), { recursive: true }); writeFileSync(file, JSON.stringify(out, null, 1) + '\n'); }
 }
-const after = everything();
+const after = everything(), cacheAfter = cache();
 const lost = (Object.keys(before) as (keyof typeof before)[]).flatMap((k) => [...before[k].keys()].filter((id) => !after[k].has(id)).map((id) => `${k} ${id}`));
-const left = [...(['container', 'network', 'volume'] as const).flatMap((k) => [...after[k]].filter(([id]) => !before[k].has(id)).map(([, n]) => `${k} ${n}`)), ...[...images().keys()].filter((t) => !images0.has(t)).map((t) => `image ${t}`), ...[...cache()].filter((id) => !cache0.has(id)).map((id) => `build cache ${id}`)];
-for (const id of cache0) if (!cache().has(id)) lost.push(`build cache ${id}`);
+const left = [...(['container', 'network', 'volume'] as const).flatMap((k) => [...after[k]].filter(([id]) => !before[k].has(id)).map(([, n]) => `${k} ${n}`)), ...[...images().keys()].filter((t) => !images0.has(t)).map((t) => `image ${t}`), ...[...cacheAfter].filter((id) => !cache0.has(id)).map((id) => `build cache ${id}`)];
+for (const id of cache0) if (!cacheAfter.has(id)) lost.push(`build cache ${id}`);
 console.log(`\n${Object.entries(count).map(([k, [a, b]]) => `${k} ${a}/${a + b}`).join(' · ')}\nbefore = after: ${lost.length ? 'NO, gone: ' + lost.join(', ') : 'yes'}${left.length ? ` · left behind: ${left.join(', ')}` : ''} · ledger ${ledger}`);
 if (mode === 'make' && bad) console.log('nothing was written for a unit with a wrong result');
 process.exit(bad || lost.length || left.length ? 1 : 0);

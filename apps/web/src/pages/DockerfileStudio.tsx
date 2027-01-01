@@ -62,7 +62,7 @@ function Studio({ dir }: { dir: string }) {
   const curHelp = instr?.find((i) => i.id === cur?.cmd.toUpperCase());
   const save = async () => { try { await f.save(); toast('ok', `${path} 저장`); } catch (e) { toast('err', (e as Error).message); throw e; } };
   if (f.blocked) return <><button className="btn ghost sm mb" onClick={() => go('dockerfile')}><FolderOpen />{dir}</button><BlockedFile f={f} name={path} /></>;
-  if (text === null) return <div className="muted">불러오는 중…</div>;
+  if (text === null) return f.readFailed ? <Callout kind="warn">파일 확인 실패 · 다시 읽는 중</Callout> : <div className="muted">불러오는 중…</div>;
   return (
     <div className="grid g-side">
       <div className="col" style={{ gap: 12, minWidth: 0 }}>
@@ -70,7 +70,7 @@ function Studio({ dir }: { dir: string }) {
           <button className="btn ghost sm" onClick={() => go('dockerfile')}><FolderOpen />{dir}</button><code className="small muted">{dir.startsWith('/') ? path : `~/dac-workspace/${path}`}</code>{dirty && <Badge kind="warn">저장 안 됨</Badge>}
           <span className="spacer" />
           <button className="btn" onClick={() => save().catch(() => {})} disabled={!dirty}><Save />저장</button>
-          <button className="btn primary" disabled={!engineUp(s)} title={!engineUp(s) ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) await save(); go(path_('build', dir)); }}><Hammer />빌드하러 가기</button>
+          <button className="btn primary" disabled={!engineUp(s) || f.readFailed || (f.deleted && !dirty)} title={!engineUp(s) ? 'Docker가 필요합니다' : ''} onClick={async () => { if (dirty) { try { await save(); } catch { return; } } go(path_('build', dir)); }}><Hammer />빌드하러 가기</button>
         </div>
         <ConflictBar f={f} name="Dockerfile" />
         <Editor value={text} onChange={setText} lang="dockerfile" onCursor={setLine} ariaLabel="Dockerfile 편집기"
@@ -79,22 +79,22 @@ function Studio({ dir }: { dir: string }) {
       </div>
       <div className="col" style={{ gap: 12, minWidth: 0 }}>
         <Tabs tabs={[['help', '지시사항'], ['check', `검사 ${findings.length || ''}`], ['visual', '비주얼 빌더'], ['layers', '레이어'], ['context', '컨텍스트']]} value={tab} onChange={setTab} />
-        {tab === 'help' && <Card title={cur ? <span className="mono">{cur.cmd.toUpperCase()}</span> : '지시사항'} extra={curHelp?.layer ? <Badge kind="info">레이어 생성</Badge> : curHelp?.id === 'FROM' ? <Badge>베이스 이미지 레이어 · 새 스테이지</Badge> : curHelp?.id === 'WORKDIR' ? <Badge>디렉터리를 새로 만들면 레이어</Badge> : <Badge>메타데이터</Badge>}>
+        {tab === 'help' && <Card title={cur ? <span className="mono">{cur.cmd.toUpperCase()}</span> : '지시사항'} extra={curHelp?.layer ? <Badge kind="info">파일 변경 가능</Badge> : curHelp?.id === 'FROM' ? <Badge>베이스 이미지 레이어 · 새 스테이지</Badge> : curHelp?.id === 'WORKDIR' ? <Badge>디렉터리를 새로 만들면 레이어</Badge> : <Badge>메타데이터</Badge>}>
           {curHelp ? <><p>{curHelp.ko}</p><Cmd cmd={curHelp.example} prompt={false} /></> : <p className="small muted">편집기에서 커서를 옮기면 그 줄의 지시사항 설명이 나타납니다.</p>}
           <hr /><div className="col" style={{ gap: 2 }}>{instr?.map((i) => <div key={i.id} className="row small" style={{ flexWrap: 'nowrap' }}><code style={{ width: 96, flex: 'none' }}>{i.id}</code><span className="muted ellipsis" title={i.ko}>{i.ko}</span></div>)}</div>
         </Card>}
         {tab === 'check' && <Card title="Build Checks" extra={<RealBadge />}>
           {findings.length ? findings.map((f, i) => <div key={i} className="mb small"><Badge kind="warn">{f.line}행</Badge> <b>{f.rule}</b><div className="muted">{ruleText(f.rule)}</div></div>) : <Callout kind="ok">편집기 검사에서 문제를 찾지 못했습니다.</Callout>}
           <p className="small muted">편집기 검사는 공식 규칙 21개 중 일부를 흉내 낸 것입니다. 정확한 결과는 BuildKit으로 확인하세요.</p>
-          <button className="btn" disabled={!engineUp(s)} onClick={async () => { if (dirty) await save(); setCheckOut({ running: true }); try { setCheckOut(await runAction('build.check', { dir }, { quiet: true })); } catch (e) { setCheckOut({ output: (e as Error).message, code: 1 }); } }}><ShieldCheck />docker build --check 실행</button>
+          <button className="btn" disabled={!engineUp(s) || f.readFailed || (f.deleted && !dirty)} onClick={async () => { if (dirty) { try { await save(); } catch { return; } } setCheckOut({ running: true }); try { setCheckOut(await runAction('build.check', { dir }, { quiet: true })); } catch (e) { setCheckOut({ output: (e as Error).message, code: 1 }); } }}><ShieldCheck />docker build --check 실행</button>
           {checkOut && (checkOut.running ? <p className="small muted">검사 중…</p> : <><Callout kind={checkOut.code === 0 ? 'ok' : 'warn'}>{checkOut.code === 0 ? '경고 없음' : '경고/오류가 있습니다'}</Callout><LogBox text={checkOut.output} max={260} /></>)}
         </Card>}
         {tab === 'visual' && <VisualBuilder onApply={(t) => { setText(t); toast('info', '편집기에 반영했습니다. 저장을 눌러 주세요.'); }} />}
-        {tab === 'layers' && <Card title="빌드 단계 미리보기" extra={<span className="small muted">위 → 아래 순서로 실행</span>}>
+        {tab === 'layers' && <Card title="빌드 단계 미리보기" extra={<span className="small muted">선언 순서 · 실행 미확인</span>}>
           <div className="col" style={{ gap: 4 }}>{parsed.map((p, i) => { const C = p.cmd.toUpperCase(); const layer = ['RUN', 'COPY', 'ADD'].includes(C); return (
             <div key={i} className="row small" style={{ flexWrap: 'nowrap', padding: '6px 8px', borderRadius: 6, background: C === 'FROM' ? 'var(--surface-3)' : layer ? 'color-mix(in srgb, var(--dac-primary) 12%, transparent)' : 'transparent', border: '1px solid var(--border)' }}>
-              <code style={{ width: 92, flex: 'none', fontWeight: 700 }}>{C}</code><code className="ellipsis" title={p.args}>{p.args}</code><span className="spacer" />{layer ? <Badge kind="info">레이어</Badge> : C === 'FROM' ? <Badge>스테이지 {p.stage + 1}</Badge> : C === 'WORKDIR' ? <Badge>없으면 레이어</Badge> : null}</div>); })}</div>
-          <p className="small muted mt">파일시스템을 바꾸는 명령이 레이어가 됩니다(WORKDIR은 디렉터리가 없을 때). 자주 바뀌는 COPY(소스)는 아래쪽에 두어야 위쪽 레이어의 캐시가 유지됩니다.</p>
+              <code style={{ width: 92, flex: 'none', fontWeight: 700 }}>{C}</code><code className="ellipsis" title={p.args}>{p.args}</code><span className="spacer" />{layer ? <Badge kind="info">파일 변경 가능</Badge> : C === 'FROM' ? <Badge>스테이지 {p.stage + 1}</Badge> : C === 'WORKDIR' ? <Badge>없으면 레이어</Badge> : null}</div>); })}</div>
+          <p className="small muted mt">멀티스테이지에서는 필요한 단계만 빌드될 수 있습니다. ENV·CMD는 메타데이터입니다. 지시문 수와 RootFS 레이어 수는 다를 수 있습니다. 자주 바뀌는 COPY(소스)는 아래쪽에 두어야 위쪽 레이어의 캐시가 유지됩니다.</p>
         </Card>}
         {tab === 'context' && <ContextPreview dir={dir} />}
       </div>

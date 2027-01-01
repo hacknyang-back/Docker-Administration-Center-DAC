@@ -51,6 +51,13 @@ if (!await until(() => fetch(base).then(() => true, () => false), 10_000)) throw
 const token = readFileSync(join(tmp, 'data/token'), 'utf8').trim();
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+// Distinguish an asset delivery problem from the injected Docker failure.
+ctx.on('requestfailed', r => {
+  if (r.resourceType()==='script') console.error('script load', new URL(r.url()).pathname, r.failure()?.errorText);
+});
+ctx.on('response', r => {
+  if (r.request().resourceType()==='script' && r.status()>=400) console.error('script HTTP', new URL(r.url()).pathname, r.status());
+});
 const login = await ctx.newPage(); await login.goto(`${base}/?token=${token}`); await login.waitForFunction(() => localStorage.getItem('dac.session')); await login.close();
 // ready = the shell knows the Engine state and the page chunk is drawn; only then do the waits below measure DAC and not the load time
 // "route>tab" opens a tab that has no address of its own

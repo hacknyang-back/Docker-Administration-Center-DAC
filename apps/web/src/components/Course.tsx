@@ -1,5 +1,5 @@
 // The course (정규 과정): an outline of 17 units, and the page of a unit. The text is in content/course/units, the results were measured by scripts/course-results.ts.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, ChevronRight, CircleX, ExternalLink, FlaskConical, MonitorCheck, TerminalSquare } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
@@ -196,6 +196,26 @@ function Try({ t, n, res }: { t: Unit['try'][number]; n: number; res: Results })
   );
 }
 
+function Challenge() {
+  const [until, start] = useState(0), [seconds, show] = useState(180);
+  useEffect(() => {
+    if (!until) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      show(left);
+      if (!left) start(0);
+    };
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [until]);
+  return <Card title="3분 진단 · 해설 없이">
+    <p>강사는 정상 표본을 고정한 뒤 앞선 장애와 다른 구간 하나를 중단합니다. 학생은 같은 URL의 결과를 바탕으로 두 가설을 제시하고 하나를 명령으로 반증하세요. 최소한의 복구 뒤 같은 요청을 다시 보내 무엇이 그대로인지 설명하세요.</p>
+    <div className="row"><b role="timer">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</b>
+      <button className="btn sm" onClick={() => until ? start(0) : start(Date.now() + (seconds || 180)*1000)}>{until ? '일시 정지' : seconds && seconds < 180 ? '이어서 설명' : '설명 시작'}</button>
+      <button className="btn sm" onClick={() => { start(0); show(180); }}>초기화</button></div>
+  </Card>;
+}
+
 export function CourseUnit({ no }: { no: string }) {
   const { data: c, error: noOutline, reload: again } = useApi<Outline>('/content/course');
   const { data, error, reload } = useApi<{ unit: Unit; results: { date: string; env: Record<string, string>; images: Record<string, string>; examples: Record<string, RecordEntry> } }>(`/content/course/${encodeURIComponent(no)}`);
@@ -235,6 +255,11 @@ export function CourseUnit({ no }: { no: string }) {
         <div className="row"><button className="btn sm" onClick={() => jump('practice')}>해 보기</button><button className="btn sm" onClick={() => jump('more')}>보충·정리</button></div>
       </div>
       <Card title="무엇이고 왜 필요한가"><Markdown text={u.what} /></Card>
+      {no === '17' && <Challenge />}
+      {['11','14','17'].includes(no) && <div className="lesson-tools">
+        <a href="#/compose" className="btn sm">Compose Studio에서 {no === '11' ? 'dacedu-shop' : 'tpl-3tier'} 열기</a>
+        <span>{no === '11' ? '아래 보충의 실시간 시연에서 vi 저장과 COPY 교체를 한 단계씩 따라 합니다.' : '실시간 수업 비교에서 정상·중단·복구 표본을 고정하세요. /health와 8114번의 /를 구분합니다. 요청할 때마다 방문 수가 바뀔 수 있습니다.'}</span>
+      </div>}
       <Guide u={u} />
       <ScenePlayer scene={SCENES[u.scene]} big />
       <Cards blocks={u.sections} res={res} />
