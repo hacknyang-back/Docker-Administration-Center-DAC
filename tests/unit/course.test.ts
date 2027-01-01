@@ -104,12 +104,17 @@ describe.each(ready)('unit %s', (no) => {
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
+    const entry = course().units.find(x => x.no === no)!;
+    expect(u.related.refs).toEqual(references().filter(x => u.unit.refs.includes(x.id)).map(({ id, title, url }) => ({ id, title, url })));
+    for (const [links, all, expected] of [[u.related.mods, learnIndex(), entry.modules], [u.related.easy, easySteps(), entry.easy]]) {
+      expect(links).toEqual(all.filter((x: any) => expected.includes(x.id)).map(({ id, title }: any) => ({ id, title })));
+    }
     for (const s of u.unit.screens) { expect(Object.keys(s).sort(), s.to).toEqual(['label', 'see', 'to']); expect(s.see, s.to).toMatch(/\.$/); }
     expect((JSON.stringify(u.unit).match(/\*\*[^*]+\*\*|`[^`]+`/g) ?? []).filter((m) => m[0] === '*' && m.includes('`')), 'code inside bold is not drawn').toEqual([]);
     const facts = (v: any): any[] => Array.isArray(v) ? v.flatMap(facts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'facts' ? [x] : facts(x))) : [];
     for (const f of facts(u.unit)) for (const [k] of f.rows) expect(k, 'the first column is plain text').not.toMatch(/[`*]/);
     expect(JSON.stringify(u.unit), 'an address comes from references.yaml, not from the text').not.toMatch(/https?:\/\/[a-z][\w-]*\.[a-z]/);
-    const links = (v: any): string[] => Array.isArray(v) ? v.flatMap(links) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'link' ? [x] : links(x))) : []; for (const l of links(u.unit)) expect(refs).toContain(l);
+    const links = (v: any): string[] => Array.isArray(v) ? v.flatMap(links) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'link' ? [x] : links(x))) : []; for (const l of links(u.unit)) expect(ids(u.related.refs)).toContain(l);
     expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
     for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting', trust: 'Trust' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
@@ -202,6 +207,16 @@ it('a result with the name of the user, of the computer or its address is not ke
   const me = { user: 'kim', host: 'kim-vm', home: '/home/kim', ips: ['192.168.7.9'] };
   expect(leaks('root sleep 3600\n172.18.0.2', me)).toEqual([]);
   expect(leaks('kim 1234 bash', me)).toHaveLength(1); expect(leaks('via 192.168.7.9', me)).toHaveLength(1); expect(leaks('/home/kim/x', me).length).toBeGreaterThan(0); expect(leaks('kimchi', me)).toEqual([]);
+});
+
+it('checks the outside byte count, exit and OOM event independently for the swap exercise', () => {
+  const e = examples('13').examples.find(x => x.id === 'swap')!;
+  const saved = courseUnit('13')!.results.examples.swap;
+  expect(e.cmd).toContain('busybox tail | wc -c');
+  expect(e.cmd).not.toContain('2> /dev/null');
+  for (const [token, replacement] of [['스왑 없이: 0', ''], ['스왑 없이: 0', '스왑 없이: 1'], ['허용 종료: 0', '허용 종료: 1'], ['금지 종료: 137', '금지 종료: 0'], ['oom', 'die'], ['16777216', '33554432']]) {
+    expect(judge(e, { ...saved, out: saved.out.replace(token, replacement) }, {}), token).not.toEqual([]);
+  }
 });
 
 it('checks all 281 stored observations against the same rules as the Engine run, in order', () => {

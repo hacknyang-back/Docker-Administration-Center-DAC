@@ -88,9 +88,15 @@ examples:
 - id: swap
   kind: ok
   cmd: |
-    docker run --rm --memory 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c'
-    docker run --rm --memory 16m --memory-swap 16m busybox sh -c 'head -c 24m /dev/zero | tail | wc -c' 2> /dev/null | sed 's/^/스왑 없이: /'
-  expect: ['^25165824$', '^스왑 없이: 0$']
+    head -c 24M /dev/zero | docker run --rm -i --memory 16m --log-driver none busybox tail | wc -c
+    echo "스왑 허용 종료: ${PIPESTATUS[1]}"
+    since=$(date +%s)
+    head -c 24M /dev/zero | docker run -i --name dacedu-noswap --memory 16m --memory-swap 16m busybox tail | wc -c | sed 's/^/스왑 없이: /'
+    echo "스왑 금지 종료: ${PIPESTATUS[1]}"
+    docker inspect -f '{{.State.ExitCode}} | {{.State.OOMKilled}} | {{.HostConfig.Memory}} | {{.HostConfig.MemorySwap}}' dacedu-noswap
+    docker events --since "$since" --until $(($(date +%s) + 1)) --filter container=dacedu-noswap --filter event=oom --format '{{.Action}}' | head -1
+  expect: ['^25165824$', '^스왑 허용 종료: 0$', '^스왑 없이: 0$', '^스왑 금지 종료: 137$', '^137 \| (true|false) \| 16777216 \| 16777216$', '^oom$']
+  varies: [{ what: OOMKilled, re: '(?<=137 \| )(true|false)' }]
   verifies: [resource-limits]
 - id: update
   kind: ok
@@ -114,6 +120,6 @@ examples:
 - id: clean
   kind: ok
   cmd: |
-    docker rm -f dacedu-web dacedu-busy dacedu-oom dacedu-oom0 dacedu-kill dacedu-log dacedu-local dacedu-nolog
+    docker rm -f dacedu-web dacedu-busy dacedu-oom dacedu-oom0 dacedu-kill dacedu-log dacedu-local dacedu-nolog dacedu-noswap
     docker volume rm dacedu-unused; docker rmi dacedu-share | grep Untagged
   expect: ['^dacedu-web$', '^dacedu-unused$', '^Untagged: dacedu-share:latest$']

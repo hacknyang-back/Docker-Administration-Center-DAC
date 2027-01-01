@@ -1,5 +1,5 @@
 // The course (정규 과정): an outline of 17 units, and the page of a unit. The text is in content/course/units, the results were measured by scripts/course-results.ts.
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, ChevronRight, CircleX, ExternalLink, FlaskConical, MonitorCheck, TerminalSquare } from 'lucide-react';
 import { SCENES } from '../../../../packages/visual/scenes/index';
 import { useApi } from '../lib/api';
@@ -118,9 +118,12 @@ function Runs({ runs, res, cols = 1 }: { runs?: Shown[]; res: Results; cols?: nu
 const Parts = ({ parts }: { parts?: [string, string][] }) => parts?.length ? <details className="whole parts"><summary>명령 풀이</summary><dl>{parts.map(([k, v]) => <div key={k}><dt><code>{k}</code></dt><dd><Markdown text={v} /></dd></div>)}</dl></details> : null;
 const FactTable = ({ f }: { f?: Facts }) => f ? <div className="table-wrap facts" tabIndex={0}><table className="t"><thead><tr>{f.head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{f.rows.map((row) => <tr key={row[0]}>{row.map((c, j) => <td key={j}><Markdown text={j ? c : `**${c}**`} /></td>)}</tr>)}</tbody></table></div> : null;
 const Say = ({ children, of }: { children: string; of?: Shown[] }) => <div className="say"><b>{of?.length ? '이 결과가 말해 주는 것' : '기억할 것'}</b><Markdown text={children} /></div>;
+type Label = { id: string; title: string | { ko: string; en?: string } };
+type Related = { refs: (Label & { url: string })[]; mods: { id: string; title: string }[]; easy: Label[] };
+const UnitRefs = createContext<Related['refs']>([]);
 /** An address in a text comes from references.yaml by its id. */
 function RefLink({ id }: { id: string }) {
-  const { data } = useApi<any[]>('/content/references'), x = data?.find((r) => r.id === id);
+  const x = useContext(UnitRefs).find(r => r.id === id);
   return x ? <p className="ref-link"><a href={x.url} target="_blank" rel="noreferrer">{L(x.title)} <ExternalLink size={12} aria-hidden="true" /></a></p> : null;
 }
 const Body = ({ b, res }: { b: Block; res: Results }): ReactNode => b.task
@@ -218,16 +221,13 @@ function Challenge() {
 
 export function CourseUnit({ no }: { no: string }) {
   const { data: c, error: noOutline, reload: again } = useApi<Outline>('/content/course');
-  const { data, error, reload } = useApi<{ unit: Unit; results: { date: string; env: Record<string, string>; images: Record<string, string>; examples: Record<string, RecordEntry> } }>(`/content/course/${encodeURIComponent(no)}`);
-  const { data: refs } = useApi<any[]>('/content/references');
-  const { data: mods } = useApi<any[]>('/content/learn');
-  const { data: easy } = useApi<any[]>('/easy');
+  const { data, error, reload } = useApi<{ unit: Unit; related: Related; results: { date: string; env: Record<string, string>; images: Record<string, string>; examples: Record<string, RecordEntry> } }>(`/content/course/${encodeURIComponent(no)}`);
   const back = <button className="btn ghost sm" onClick={() => go('learn')}><ArrowLeft />정규 과정 목차</button>;
   if (error?.status === 404) return <>{back}<Empty title="아직 없는 단원입니다" mood="sad" /></>;
   if (!data && error) return <>{back}<ErrorState error={error} onRetry={reload} /></>;
   if (!c && noOutline) return <>{back}<ErrorState error={noOutline} onRetry={again} /></>;
   if (!data || !c) return <div className="muted">불러오는 중…</div>;
-  const { unit: u, results: r } = data;
+  const { unit: u, results: r, related: { refs, mods, easy } } = data;
   const res: Results = Object.fromEntries(Object.entries(r.examples).map(([id, e]) => {
     const index = u.study.path.findIndex(([k]) => k === id);
     const step = index < 0 ? undefined : { n: index + 1, label: u.study.path[index][1], next: u.study.path[index + 1] };
@@ -239,7 +239,7 @@ export function CourseUnit({ no }: { no: string }) {
     ? <a className={'btn ' + (x.d > 0 ? 'primary' : '')} href={'#/learn/course/' + x.no}>{x.d < 0 && <ArrowLeft />}{x.no} {x.title}{x.d > 0 && <ArrowRight />}</a>
     : <span className="small muted">{x.d < 0 ? '이전' : '다음'}: {x.no} {x.title} <Badge>준비 중</Badge></span>;
   return (
-    <div className="course">
+    <UnitRefs.Provider value={refs}><div className="course">
       <PageHead title={<><span className="course-no">PART 0{me.part} · {no}</span>{me.title}</>} desc={<><b>마치면</b> {u.goal}</>} actions={back} />
       <div className="measured"><TerminalSquare aria-hidden="true" /><span><b>저장된 실습 기록</b> {r.date}, {r.env.os.replace(' LTS', '')}, Docker Engine {r.env.engine}, Compose {r.env.compose.split('+')[0]}, 커널 {r.env.kernel.replace('-generic', '')}, cgroup {r.env.cgroup}. 지금 이 컴퓨터의 값이 아닙니다.</span></div>
       <div className="lesson-tools">
@@ -281,6 +281,6 @@ export function CourseUnit({ no }: { no: string }) {
         <details><summary><ExternalLink aria-hidden="true" />근거가 된 공식 문서 {u.refs.length}개</summary>{u.refs.map((id) => { const x = refs?.find((y) => y.id === id); return x && <a key={id} href={x.url} target="_blank" rel="noreferrer">{L(x.title)}</a>; })}</details>
       </div></Card>
       <nav className="course-nav" aria-label="이전과 다음 단원">{step(near(-1))}{step(near(1))}</nav>
-    </div>
+    </div></UnitRefs.Provider>
   );
 }

@@ -88,6 +88,12 @@ try {
   if (errors.length) throw Error(errors.join('\n'));
 
   let screens = 0, copies = 0;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (['/api/content/learn', '/api/content/references', '/api/easy'].includes(path)) {
+      errors.push('unit fetched a full catalog ' + path);
+    }
+  });
   for (const design of ['classic', 'ember', 'dense', 'arena']) for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(({ design, theme }) => {
       localStorage.setItem('dac.design', design); localStorage.setItem('dac.theme', theme);
@@ -102,6 +108,9 @@ try {
       await visit('learn/course/' + no, '.course .page-head .course-no:text-is("PART 0' + (i <= 4 ? 1 : i <= 10 ? 2 : 3) + ' · ' + no + '")');
       const key = design + '-' + theme + '-' + no;
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      const refs = page.locator('.course .more details');
+      const count = Number((await refs.locator('summary').textContent())?.match(/(\d+)개/)?.[1]);
+      check(count > 0 && await refs.locator('a[href^="https://"]').count() === count, key + ' missing reference links');
       check(await page.locator('.coach[open]').count() === 0, key + ' answer exposed');
       const jumps = await page.locator('#study nav button').evaluateAll(bs => bs.map(b => {
         (b as HTMLButtonElement).click();
