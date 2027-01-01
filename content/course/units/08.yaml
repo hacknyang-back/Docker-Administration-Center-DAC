@@ -97,6 +97,7 @@ extras:
   - { id: check, title: Docker가 미리 알려 주는 것 }
   parts:
   - [/proc/1/comm, PID 1인 프로그램의 이름입니다.]
+  - ['--progress=quiet', 단계별 진행 표시를 끕니다. 검사 경고와 해당 줄은 그대로 읽습니다.]
   - [docker build --check, '빌드하지 않고 Dockerfile을 검사만 합니다. 고칠 것이 있으면 종료 코드가 1입니다.']
   - [-f Dockerfile.bad, 읽을 Dockerfile의 이름을 정합니다.]
   say: '`CMD sleep 3600`은 셸이 PID 1이 되어 `sleep`이 종료 신호를 못 받을 수 있습니다. 이미지의 셸에 따라 다르므로 늘 exec 형식으로 적습니다. 경고 `JSONArgsRecommended`가 이것입니다.'

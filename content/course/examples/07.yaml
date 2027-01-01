@@ -85,7 +85,7 @@ examples:
 - id: ro
   kind: fail
   exit: 1
-  cmd: docker run --rm -v dacedu-data:/named:ro busybox sh -c 'cat /named/note; echo 고침 > /named/note'
+  cmd: docker run --rm -v dacedu-data:/named:ro busybox sh -c 'exec 2>&1; cat /named/note; echo 고침 > /named/note'
   expect: ['^소중한 자료$', 'Read-only file system$']
 - id: swap
   kind: ok

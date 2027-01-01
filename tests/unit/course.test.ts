@@ -209,6 +209,27 @@ it('a result with the name of the user, of the computer or its address is not ke
   expect(leaks('kim 1234 bash', me)).toHaveLength(1); expect(leaks('via 192.168.7.9', me)).toHaveLength(1); expect(leaks('/home/kim/x', me).length).toBeGreaterThan(0); expect(leaks('kimchi', me)).toEqual([]);
 });
 
+it('preserves read-before-denial order in a single container stream for the read-only mount', () => {
+  const e = examples('07').examples.find(x => x.id === 'ro')!;
+  const saved = courseUnit('07')!.results.examples.ro;
+  expect(e.cmd).toContain("sh -c 'exec 2>&1; cat /named/note; echo 고침 > /named/note'");
+  expect(saved.exit).toBe(1);
+  expect(saved.out.split('\n')).toEqual(['소중한 자료', expect.stringMatching(/Read-only file system$/)]);
+  expect(same(e, saved, saved.out.split('\n').reverse().join('\n'))).toBe(false);
+  expect(judge(e, { ...saved, out: saved.out.replace('Read-only file system', 'No such file or directory') }, {})).not.toEqual([]);
+});
+
+it('checks both named Dockerfile warnings and their source lines without matching progress frames', () => {
+  const e = examples('08').examples.find(x => x.id === 'check')!;
+  const saved = courseUnit('08')!.results.examples.check;
+  expect(e.cmd).toContain('docker build --check --progress=quiet');
+  expect(saved.out).not.toContain('transferring context');
+  expect(saved.exit).toBe(1);
+  for (const token of ['WARNING: JSONArgsRecommended', 'WARNING: SecretsUsedInArgOrEnv', 'Dockerfile.bad:2', 'Dockerfile.bad:3', '2 warnings']) {
+    expect(judge(e, { ...saved, out: saved.out.replace(token, 'other') }, {}), token).not.toEqual([]);
+  }
+});
+
 it('checks the outside byte count, exit and OOM event independently for the swap exercise', () => {
   const e = examples('13').examples.find(x => x.id === 'swap')!;
   const saved = courseUnit('13')!.results.examples.swap;

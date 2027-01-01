@@ -1,6 +1,6 @@
 {
  "unit": "08",
- "date": "2027-01-01",
+ "date": "2027-01-02",
  "env": {
   "engine": "29.1.3",
   "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
@@ -34,7 +34,7 @@
   "when": {
    "kind": "ok",
    "cmd": "docker build -q --no-cache -t dacedu-when - > /dev/null <<'EOF'\nFROM busybox\nRUN date +%T > /built.txt\nCMD echo \"빌드 $(cat /built.txt), 실행 $(date +%T)\"\nEOF\ndocker run --rm dacedu-when; sleep 2; docker run --rm dacedu-when",
-   "out": "빌드 14:49:18, 실행 14:49:19\n빌드 14:49:18, 실행 14:49:22",
+   "out": "빌드 17:29:49, 실행 17:29:50\n빌드 17:29:49, 실행 17:29:53",
    "exit": 0,
    "varies": [
     "시각"
@@ -79,7 +79,7 @@
   "same": {
    "kind": "answer",
    "cmd": "for n in 1 2; do\n  printf 'FROM busybox\\nRUN date +%%s%%N > /when.txt\\n' | docker build -q --no-cache -t dacedu-same$n -\ndone",
-   "out": "sha256:e39a7a9cdbd9effc154fedf161394375bf540c6cc5d6b390a814dc544b930fc1\nsha256:55b6c55ef80cdfdebb9f9ffbc5f3d2c9fe60122ae2db3aa0810ab92fd7963863",
+   "out": "sha256:87b5bf663a6014c86f0c08445aac150e71ae9ec9698571a30567a91baa4c4f0a\nsha256:d9fa34aca2338f40627b75701a583f5cd69033262f3226240e65b5caccfe9c01",
    "exit": 0,
    "varies": [
     "이미지 ID"
@@ -99,8 +99,8 @@
   },
   "check": {
    "kind": "fail",
-   "cmd": "printf 'FROM busybox\\nARG TOKEN\\nCMD sleep 3600\\n' > Dockerfile.bad\ndocker build --check -f Dockerfile.bad .",
-   "out": "#0 building with \"default\" instance using docker driver\n\n#1 [internal] load build definition from Dockerfile.bad\n#1 transferring dockerfile: 79B done\n#1 DONE 0.0s\n\n#2 [internal] load metadata for docker.io/library/busybox:latest\n#2 DONE 0.0s\n\n#3 [internal] load .dockerignore\n#3 transferring context: 2B done\n#3 DONE 0.0s\nCheck complete, 2 warnings have been found!\n\nWARNING: SecretsUsedInArgOrEnv - https://docs.docker.com/go/dockerfile/rule/secrets-used-in-arg-or-env/\nDo not use ARG or ENV instructions for sensitive data (ARG \"TOKEN\")\nDockerfile.bad:2\n--------------------\n   1 |     FROM busybox\n   2 | >>> ARG TOKEN\n   3 |     CMD sleep 3600\n   4 |     \n--------------------\n\nWARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-args-recommended/\nJSON arguments recommended for CMD to prevent unintended behavior related to OS signals\nDockerfile.bad:3\n--------------------\n   1 |     FROM busybox\n   2 |     ARG TOKEN\n   3 | >>> CMD sleep 3600\n   4 |     \n--------------------",
+   "cmd": "printf 'FROM busybox\\nARG TOKEN\\nCMD sleep 3600\\n' > Dockerfile.bad\ndocker build --check --progress=quiet -f Dockerfile.bad .",
+   "out": "\nCheck complete, 2 warnings have been found!\n\nWARNING: SecretsUsedInArgOrEnv - https://docs.docker.com/go/dockerfile/rule/secrets-used-in-arg-or-env/\nDo not use ARG or ENV instructions for sensitive data (ARG \"TOKEN\")\nDockerfile.bad:2\n--------------------\n   1 |     FROM busybox\n   2 | >>> ARG TOKEN\n   3 |     CMD sleep 3600\n   4 |     \n--------------------\n\nWARNING: JSONArgsRecommended - https://docs.docker.com/go/dockerfile/rule/json-args-recommended/\nJSON arguments recommended for CMD to prevent unintended behavior related to OS signals\nDockerfile.bad:3\n--------------------\n   1 |     FROM busybox\n   2 |     ARG TOKEN\n   3 | >>> CMD sleep 3600\n   4 |     \n--------------------",
    "exit": 1,
    "verifies": [
     "build-checks"
