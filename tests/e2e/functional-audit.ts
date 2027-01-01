@@ -219,9 +219,19 @@ async function containers() {
   check('exit 3 → inspect·목록 모두 Exited (3)', inspect(`${R}-exit3`)?.State.ExitCode === 3 && /Exited \(3\)/.test(l3?.Status), l3?.Status);
   await act('container.run', { image: 'busybox:latest', name: `${R}-onfail`, cmd: 'exit 1', restart: 'on-failure:2', lab: 'audit' });
   check('on-failure:2 → 2회 재시작 후 정지', await until(() => { const x = inspect(`${R}-onfail`); return x?.RestartCount === 2 && x.State.Status === 'exited'; }, 40000), `RestartCount ${inspect(`${R}-onfail`)?.RestartCount}`);
-  await act('container.run', { image: 'busybox:latest', name: `${R}-oom`, cmd: 'tail /dev/zero', memory: '16m', lab: 'audit' });
+  // A killed PID 1 can disappear before the Engine observes the cgroup OOM.
+  // Keep its parent alive briefly, propagating the child's actual status.
+  const sinceOOM = String(Math.floor(Date.now() / 1000));
+  await act('container.run', { image: 'busybox:latest', name: `${R}-oom`, cmd: 'tail /dev/zero; rc=$?; sleep 1; exit "$rc"', memory: '16m', lab: 'audit' });
   const oom = await until(() => { const x = inspect(`${R}-oom`); return x?.State?.Status === 'exited' && x; }, 40000);
-  check('memory 16m 초과 → OOMKilled·exit 137', oom?.State?.OOMKilled === true && oom.State.ExitCode === 137, `OOMKilled ${oom?.State?.OOMKilled} exit ${oom?.State?.ExitCode}`);
+  const seen = oom && (await api('GET', `/docker/containers/${oom.Id}/json`)).j;
+  const events = oom && dockerTry('events', '--since', sinceOOM, '--until', String(Math.floor(Date.now() / 1000) + 1),
+    '--filter', `container=${oom.Id}`, '--filter', 'event=oom', '--format', '{{.Actor.ID}} {{.Action}}');
+  const witnessed = events?.code === 0 && lines(events.out).includes(`${oom.Id} oom`);
+  check('memory 16m 초과 → OOM 이벤트·OOMKilled·exit 137, DAC와 CLI 일치',
+    oom?.State?.OOMKilled === true && oom.State.ExitCode === 137 && witnessed && oom.HostConfig.Memory === 16 * 1024 ** 2
+    && seen?.Id === oom.Id && seen.State?.OOMKilled === true && seen.State.ExitCode === 137 && seen.HostConfig?.Memory === oom.HostConfig.Memory,
+    `oom event ${witnessed} OOMKilled ${oom?.State?.OOMKilled} exit ${oom?.State?.ExitCode}`);
   const others = () => lines(docker('ps', '-a', '--format', '{{.ID}} {{.Labels}}')).filter((l) => !l.includes(`${LAB}=audit`)).map((l) => l.split(' ')[0]).sort().join();
   const before = others();
   const pr = await act('container.prune', { label: `${LAB}=audit` });
