@@ -72,6 +72,17 @@ const each = async (routes: string[], f: (r: string, p: Page) => Promise<void>) 
   for (let n = 0; n < routes.length; n += 5) await Promise.all(routes.slice(n, n + 5).map(async (r) => { const p = await openPage(r); try { await f(r, p); } finally { await p.close(); } }));
 };
 
+// A transient lost route bundle should recover once, only on the first page.
+if (only.includes('first')) {
+  const boot = await ctx.newPage();
+  let requests = 0;
+  await boot.route(/\/assets\/Volumes-[^/]+\.js$/, r => ++requests === 1 ? r.abort('failed') : r.continue());
+  await boot.goto(base + '/#/volumes');
+  const visible = await boot.locator('.toolbar input').first().waitFor({timeout:12000}).then(()=>true,()=>false);
+  check('lost initial page bundle → one automatic reload', visible && requests===2, String(requests));
+  await boot.close();
+}
+
 // ── 1. the first read fails: an error is shown, and no text that would be a statement about Docker
 if (only.includes('first')) {
 fail = true;

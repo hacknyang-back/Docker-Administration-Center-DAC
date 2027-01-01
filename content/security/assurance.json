@@ -806,7 +806,7 @@
     "date": "2027-01-02",
     "basedOn": "b7f5d88",
     "sourceFiles": 330,
-    "sourceDigest": "sha256:d79897aab7a694feb8159897d30a0d4d65342c75e9d3a4dcedb132fcf8e06aea",
+    "sourceDigest": "sha256:b87e2619a9224c0bcbf5cd2eb98c99d04453d7473cb4e9ee12256a82f36c03ae",
     "changes": "기존 정규 과정에 시점 비교를 추가했다. 지정한 두 실습만 폴더와 Compose 라벨을 대조한다. 고정 시 루프백으로 한 번 요청하고 허용한 표본만 반환한다. 지원하지 않는 context에서 이전 Engine 사용을 막고, 외부 편집을 덮어쓸 때도 해시를 확인한다. 정적 파일 서버의 glob 의존성을 갱신했다.",
     "checks": [
       {
