@@ -112,14 +112,16 @@ try {
         const repeat=docker('image','inspect','-f','{{.Id}}',ref);
         console.log('repeat build: same image ID',repeat===tag(g),'cache hit observed');
         assert.equal(docker('inspect','-f','{{.Image}}',service(g).name),service(e).image);
-        if(process.env.DAC_SAMPLE_SHOT){
+        {
           // Only changed image evidence. Exclude personal paths, Engine identity and message rows.
           const view=page.locator('.lesson-view');
           await view.locator('select').selectOption('5');
           await view.getByLabel('변경만').check();
           await view.locator('.lesson-list button').filter({hasText:'Tag · dacedu-shop-page:lab'}).click();
           assert.doesNotMatch(await view.locator('.lesson-grid').innerText(),/MESSAGE|\.env|\/home\//);
-          await view.screenshot({path:process.env.DAC_SAMPLE_SHOT,style:'.lesson-view > p.mono {display:none}'});
+          const layers=await view.locator('tbody tr',{hasText:'RootFS · dacedu-shop-page:lab'}).locator('td').allInnerTexts();
+          assert.equal(layers.length,3);assert.notEqual(layers[1],layers[2]);
+          if(process.env.DAC_SAMPLE_SHOT) await view.screenshot({path:process.env.DAC_SAMPLE_SHOT,style:'.lesson-view > p.mono {display:none}'});
           await view.getByLabel('변경만').uncheck();
         }
         compose('up','-d','--no-build','--wait');
@@ -130,6 +132,9 @@ try {
         for (const [width,height,zoom] of [[1366,768,1],[1920,1080,1],[1366,768,2]]) {
           await page.setViewportSize({width,height}); await page.evaluate(z=>document.documentElement.style.zoom=String(z),zoom);
           assert(await page.locator('.lesson-view').evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+          const cmds=await page.locator('.lesson-info .cmd').evaluateAll(es=>es.map(el=>el.scrollWidth-el.clientWidth));
+          assert.equal(cmds.length,2);
+          assert(cmds.every(delta=>delta<=2),'evidence command is clipped');
         }
         await page.evaluate(()=>document.documentElement.style.zoom='');
       } else {

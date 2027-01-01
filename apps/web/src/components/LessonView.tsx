@@ -6,7 +6,10 @@ import { comparable, evidence } from '../lib/lesson';
 import { Badge, Callout, Cmd } from './ui';
 
 const time = (t: number) => new Date(t).toISOString().slice(11,23);
-const short = (v?: string) => v && /^(?:sha256:)?[\da-f]{64}/.test(v) ? v.replace(/^sha256:/, '').slice(0,16) + '…' : v || '—';
+// RootFS is an ordered list. A shared base can hide a different last layer.
+const short = (value?: string) => value?.split('\n').map(line =>
+  /^(?:sha256:)?[\da-f]{64}$/.test(line) ? line.replace(/^sha256:/, '').slice(0,16) + '…' : line
+).join('\n') || '—';
 
 export function LessonView({ dir, project }: { dir: string; project: string }) {
   const el = useRef<HTMLElement>(null);

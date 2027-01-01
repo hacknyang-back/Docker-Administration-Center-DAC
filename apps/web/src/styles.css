@@ -567,6 +567,7 @@ ol.flow li.past { opacity: .85; } ol.flow li.on { opacity: 1; border-color: var(
 .lesson-list button { text-align: left; cursor: pointer; color: var(--text); background: none; border: 0; font: inherit; overflow-wrap: anywhere; }
 .lesson-list .chosen { background: var(--surface-3); }
 .lesson-list button[aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+.lesson-info .cmd { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 8px; }
 .lesson-info pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
 @media (max-width: 920px) { .lesson-grid { grid-template-columns: minmax(0,1fr); } }
 .topo-proof { overflow-wrap: anywhere; padding: 12px; background: var(--surface-3); }
