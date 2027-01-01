@@ -31,6 +31,10 @@
 
 수업용 예제의 실제 화면입니다. 접속 대상 식별 줄은 촬영에서 제외했습니다.
 
+v0.5.0에서 v0.6.0으로 바꿨을 때 실제 Engine의 외부 생성 표시 p95는 4,852ms에서 56ms로, vi 저장 표시는 2,370ms에서 1,326ms로 줄었습니다. 버전별 6회 표본의 p95는 최대와 같습니다.
+
+실시간 수업 비교를 열면 3초마다 확인합니다. 11단원 실시간 수집 중 CPU 중앙값은 한 코어의 25%였습니다. 설명 중에는 표본을 고정하면 자동 수집이 멈춥니다. [전체 수치와 한계](docs/TEST_REPORT.md)를 함께 보세요.
+
 [강사 진행표](docs/CLASS_REHEARSAL.md) · [설치·업데이트·복구](docs/STUDENT_INSTALL_KO.md) · [실측과 한계](docs/TEST_REPORT.md) · [성능 기준](docs/CLASS_BENCHMARK.md)
 
 > **보안 공지 (2026-12-23)**: v0.3.1 이하에는 데스크톱에서 DAC를 켤 때 **접속 토큰이 프로세스 목록에 보이는 문제**가 있고, v0.3.0 이하에는 **로그인 우회**도 있습니다. [v0.6.0으로 업데이트](docs/STUDENT_INSTALL_KO.md#기존-설치-업데이트와-복구)한 뒤 [토큰을 바꾸세요](docs/STUDENT_INSTALL_KO.md#관리자-토큰-재설정). [자세히](#v032-보안-업데이트). v0.3.2 사용자도 [안정성 문제](#v033-보안-업데이트) 때문에 업데이트를 권장합니다
@@ -185,7 +189,7 @@ v0.4.0을 실제 Docker Engine 29.10.2에 연결해 Chromium에서 촬영했습�
 | | Ubuntu 22.04 VM, 실제 Engine 29.1.3(docker.io)과 29.10.2(docker-ce): 기능 감사(템플릿 15종 포함) · `e2e:real` · `security-check` | 247/247(처음에 4개는 시험 환경과 검사의 문제로 다시 돌림) · 49/49 · 79/79. [자세히](docs/TEST_REPORT.md) |
 | | 실제 sudo: 설치 센터로 설치·제거·다시 설치 · `daemon.json` 적용과 되돌리기 · Docker 중지와 복구 | 통과. [자세히](docs/TEST_REPORT.md) |
 | | snap판 Firefox · 로그인이 필요한 레지스트리 · 창이 있는 데스크톱 | **미검증**. [직접 확인할 항목](docs/TO_VERIFY.md) |
-| **v0.6.0 실전 수업** | 실제 Docker, 가짜 Engine, 저장 기록을 구분한 비교 | [회귀·성능·재시험 결과](docs/TEST_REPORT.md) |
+| **v0.6.0 실전 수업** | 전용 Docker에서 17단원 281/281 두 번, 저장 기록 재채점 281/281, 단위 시험 723/723 | [회귀·성능·재시험 결과](docs/TEST_REPORT.md) |
 | **v0.5.0 릴리스** | 단위 테스트 · 타입 검사 · 빌드 · npm audit | 692/692 · 통과 · 통과 · 높음 0, 보통 1건(DAC가 쓰지 않는 기능). 발행 뒤 같은 라이브러리에 낮음 1건이 더 나옴 |
 | | 가짜 Engine: 장애 화면 · 배치·대비 · 로그인과 편집기(Chromium·Firefox) · 화면 감사 | 63/63 · 78/78 · 28/28 · 1440·420폭 화면 100개 문제 0 |
 | | Ubuntu 22.04 VM, 실제 Engine 29.1.3(docker.io): **정규 과정의 명령** · 기능 감사(템플릿 15종 포함) · `e2e:real` · `security-check` | 281/281 · 203/203(처음에 하나가 떨어져 고침) · 49/49 · 79/79. [자세히](docs/TEST_REPORT.md) |
@@ -311,7 +315,8 @@ v0.3.3의 코드를 다시 읽어 찾은 약점을 고쳤습니다. 대부분은
 | 07-A+ | 보안 점검, 네 가지 디자인, 새 마스코트 ([v0.4.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.0), [약점 기록](docs/SECURITY_LESSONS.md)) | Released — 클라우드의 실제 Engine과 Ubuntu 22.04 VM에서 검사 |
 | 07-A+ | 수업 리허설에서 찾은 문제 수정 ([v0.4.1](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.4.1), [리허설](docs/CLASS_REHEARSAL.md)) | Released — Ubuntu 22.04의 실제 Engine과 실제 sudo로 검사 |
 | 07-A+ | 정규 과정 17개 단원 ([v0.5.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.5.0), [만든 과정](docs/COURSE.md)) | Released — 단원의 명령 281개를 Ubuntu 22.04의 실제 Engine에서 실측 |
-| — | v0.3.1~v0.5.0 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | 새 설치, 업데이트, 자동 검사 끝(v0.4.0). 서비스 제어, `daemon.json`, 모든 템플릿 끝(v0.4.1). Firefox와 데스크톱은 **Next** |
+| — | v0.3.1~v0.5.0 Ubuntu 22.04 VM 통합 검증 ([계획](docs/verification/V031_INTEGRATION_PLAN.md)) | 새 설치, 업데이트, 자동 검사 끝(v0.4.0). 서비스 제어, `daemon.json`, 모든 템플릿 끝(v0.4.1). 데스크톱 통합은 후속 확인 |
+| 07-A+ | 실전 수업과 외부 변경 관찰 ([v0.6.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.6.0)) | [실시간 수업 비교](docs/COURSE.md#실시간-시연) · [검증 범위와 한계](docs/TEST_REPORT.md) |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |

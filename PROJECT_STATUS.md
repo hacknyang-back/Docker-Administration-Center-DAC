@@ -19,8 +19,8 @@
 | 07-A+ | 보안 점검, HSF 1.3.0 디자인, 새 마스코트 (v0.4.0) | Released — 클라우드의 실제 Engine과 Chromium에서 자동 검사 |
 | 07-A+ | 수업 리허설에서 찾은 문제 수정 (v0.4.1) | Released — Ubuntu 22.04의 실제 Engine과 실제 sudo로 검사 |
 | 07-A+ | 정규 과정 17개 단원 (v0.5.0) | Released — 단원의 명령 281개를 Ubuntu 22.04의 실제 Engine에서 실측 |
-| — | v0.3.1~v0.5.0 Ubuntu 22.04 VM 통합 검증 | **Next** — `NEXT.md`, `docs/TO_VERIFY.md` |
-| 07-A+ | v0.6.0 실전 수업과 외부 변경 관찰 | [진행표](docs/CLASS_REHEARSAL.md) |
+| — | v0.3.1~v0.5.0 Ubuntu 22.04 VM 통합 검증 | 이전판별 범위와 미실시는 [검증표](docs/TO_VERIFY.md)에 기록 |
+| 07-A+ | v0.6.0 실전 수업과 외부 변경 관찰 | [실행 결과](docs/TEST_REPORT.md) · [진행표](docs/CLASS_REHEARSAL.md) |
 | 07-B | Real Classroom Validation | Planned |
 | 08 | Targeted Educational Enhancement | Planned |
 | 09 | Final Educational & Functional Regression | Planned |
@@ -47,6 +47,10 @@
 ## 현재 단계
 
 정규 과정 17단원, 비교 실습 76개 명령 묶음, 학습 모듈 39개와 Easy Center 20단계를 유지합니다. 단원에서 저장된 실습 기록을 읽고 Compose Studio에서 현재 Engine의 두 수업 프로젝트를 실측합니다. 명령 복사만으로 실행되거나 진도가 바뀌지 않습니다. 3분 진단은 학생이 설명하는 시간을 재며 답안을 저장하지 않습니다.
+
+## 실전 수업 검증
+
+01~17단원을 실제 Docker에서 두 차례 실행해 각각 281건을 통과했습니다. 각 단원 후 원래 자원 목록과 대조했고 34회 모두 일치했습니다. 저장 기록 재채점도 281건입니다. 11단원의 8개 시점과 3계층의 5개 시점은 실제 브라우저에서 CLI와 대조했습니다. [수업 화면과 명령](docs/COURSE.md#실시간-시연) · [설치·업데이트·복구](docs/STUDENT_INSTALL_KO.md)
 
 ## 확인한 환경
 

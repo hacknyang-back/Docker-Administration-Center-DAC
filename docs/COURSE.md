@@ -149,7 +149,7 @@ ID, 시각, IP처럼 돌릴 때마다 바뀌는 값은 견주지 않고, 화면�
 | "`always`는 언제나 다시 켠다" | 내가 `docker stop`으로 멈춘 것은 그대로 둔다. Docker가 다시 시작하면 그때 켠다 |
 | "`docker logs`는 표준 출력만" | 표준 오류도 나온다 |
 | "`docker ps -s`로 로그의 크기를 본다" | 로그 파일은 그 숫자에 없다. `LogPath`로 자리를 찾아 따로 본다 |
-| "`docker context use default`로 되돌린다" | `DOCKER_HOST`가 있으면 context는 쓰이지 않는다. 변수부터 지운다 |
+| "`docker context use default`로 되돌린다" | `DOCKER_CONTEXT`, `DOCKER_HOST`, 저장된 context 순서로 우선 적용된다. 변경 전 현재 대상과 변수를 확인한다 |
 | "`system prune`은 `--volumes`를 붙이면 볼륨도 지운다" | 이름 없는 볼륨만 지운다 |
 | "일반 사용자라 1024보다 큰 포트를 쓴다" | 도커의 기본 설정에서는 컨테이너 안의 일반 사용자도 80번을 열 수 있다 |
 
