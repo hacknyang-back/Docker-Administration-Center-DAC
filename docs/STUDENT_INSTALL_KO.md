@@ -17,12 +17,27 @@ sudo apt install -y git curl ca-certificates libatomic1
 
 ```bash
 cd ~
-git clone --branch v0.5.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
+git clone --branch v0.6.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git
 cd Docker-Administration-Center-DAC
+git -c alias.gate='!sh memory/gate.sh' gate start
 ./install.sh
 ```
 
 처음 설치할 때 인터넷 연결이 필요합니다. 설치 스크립트는 필요하면 사용자 홈에 Node.js LTS를 설치합니다. Docker는 별도입니다. Docker가 없는 실습 VM에서는 DAC의 **설치 센터**를 열고 수업 안내에 따라 설치합니다.
+
+### Git 없이 공개 배포본 검산
+
+[배포 파일](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.6.0) 세 개를 같은 빈 폴더에 저장합니다. 아래 검사가 모두 성공한 경우에만 설치합니다.
+
+```bash
+sha256sum -c SHA256SUMS &&
+tar -xzf dac-dock-v0.6.0-source.tar.gz &&
+cd dac-dock-0.6.0 &&
+sha256sum -c ../dac-dock-v0.6.0-files.sha256 &&
+./install.sh
+```
+
+설치한 서버와 브라우저가 같은 VM에 있으면 루프백 주소로 엽니다. 관리 주소는 본인만 사용합니다. [실시간 시연](COURSE.md#실시간-시연) 전에는 수업용 VM의 Engine ID와 실습 폴더를 다시 확인하세요.
 
 ## 3. DAC 실행
 
@@ -72,7 +87,7 @@ fi
 
 ## 기존 설치 업데이트와 복구
 
-**v0.3.1 이하에는 접속 토큰이 노출되는 문제가, v0.3.0 이하에는 로그인 우회도 있으므로 반드시 v0.5.0으로 업데이트합니다.** v0.3.2부터 v0.4.1까지에서 올리는 경우에도 같은 순서로 하면 됩니다. 비밀번호 없는 helper를 v0.4.0 이하에서 설치했다면 업데이트한 폴더에서 `sudo ./privileged/setup-helper.sh`를 다시 실행합니다. 업데이트하기 전에는 DAC를 종료해 둡니다.
+**v0.3.1 이하에는 접속 토큰이 노출되는 문제가, v0.3.0 이하에는 로그인 우회도 있으므로 v0.6.0으로 업데이트합니다.** v0.3.2부터 v0.5.0까지에서 올리는 경우에도 같은 순서로 하면 됩니다. 비밀번호 없는 helper를 v0.4.0 이하에서 설치했다면 업데이트한 폴더에서 `sudo ./privileged/setup-helper.sh`를 다시 실행합니다. 업데이트하기 전에는 DAC를 종료해 둡니다.
 
 1. DAC의 작업이 끝날 때까지 기다립니다. DAC를 실행한 터미널에서 Ctrl+C를 누릅니다. Docker Engine과 컨테이너는 그대로 둡니다.
 2. 같은 사용자로 백업합니다. 아래는 기본 경로를 사용한 예입니다. 사용자 지정 설치에서는 실제 `DAC_DATA_DIR`, `DAC_DB`, `DAC_WORKSPACE`와 접속 토큰을 포함하세요.
@@ -87,14 +102,15 @@ fi
 3. 기존 소스·웹 빌드를 보관하고 별도 경로에 설치합니다.
 
    ```bash
-   git clone --branch v0.5.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git ~/dac-v0.5.0
-   cd ~/dac-v0.5.0
+   git clone --branch v0.6.0 https://github.com/hacknyang-back/Docker-Administration-Center-DAC.git ~/dac-v0.6.0
+   cd ~/dac-v0.6.0
+   git -c alias.gate='!sh memory/gate.sh' gate start
    ./install.sh
    rm -- "${XDG_DATA_HOME:-$HOME/.local/share}/dac/token"   # 노출됐을 수 있는 토큰을 버립니다. 다음 줄에서 새로 만듭니다. v0.3.2 이상에서 이미 바꿨다면 이 줄은 빼세요
    ./run.sh --no-browser --port 8002
    ```
 
 4. 터미널에 새로 출력된 **관리자 접속 주소**를 한 번 엽니다. 토큰을 지웠다면 저장해 둔 이전 주소는 쓸 수 없고 모든 브라우저에서 다시 접속해야 합니다. 이어서 버전, 설정, 작업 기록, Docker 자원을 확인합니다. 이전 실행에서 환경 변수나 Docker context를 지정했다면 같은 값으로 시작하세요.
-5. 복구 시 새 DAC를 종료하고 보관한 경로에서 기존 버전을 시작합니다. v0.3.0 이하는 로그인 우회가 있으므로 잠시만 사용하세요. 이번 업데이트는 DB에 세션 표 하나를 추가하며 기존 자료는 바꾸지 않습니다. 데이터 복원까지 필요하면 현재 폴더를 별도로 보관한 뒤 정지 상태에서 백업 사본을 복사하세요.
+5. 복구 시 새 DAC를 종료하고 보관한 경로에서 기존 버전을 시작합니다. v0.5.0에서 올린 경우 이전판과 정지 상태에서 만든 백업을 한 쌍으로 복구합니다. 로그인 우회가 있던 v0.3.0 이하로 되돌리지 마세요. 데이터 복원까지 필요하면 현재 폴더를 별도로 보관한 뒤 정지 상태에서 백업 사본을 복사하세요.
 
 `install.sh`는 종속성과 웹 빌드를 설치하고 작업 폴더와 데스크톱 항목을 준비합니다. 다중 설치 시 `DAC_WORKSPACE`와 `XDG_DATA_HOME`으로 작업 폴더와 데스크톱 항목의 경로를 분리할 수 있습니다.

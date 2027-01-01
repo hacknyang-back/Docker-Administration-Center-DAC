@@ -55,18 +55,22 @@ export function findHints(c: { name: string; env: string[]; cmd: string[]; binds
 
 export async function topology() {
   const list: any[] = await api('GET', '/containers/json', { query: { all: 1 } });
-  const ins: any[] = (await Promise.all(list.map((c) => api('GET', `/containers/${c.Id}/json`).catch(gone)))).filter(Boolean);
+  const ins: any[] = [];
+  // Bound simultaneous socket reads even with hundreds of containers.
+  for (let i = 0; i < list.length; i += 12) {
+    ins.push(...(await Promise.all(list.slice(i, i + 12).map(c => api('GET', `/containers/${c.Id}/json`).catch(gone)))).filter(Boolean));
+  }
   const nets: any[] = await api('GET', '/networks');
   const containers = ins.map((i) => {
     const L = i.Config.Labels ?? {};
     return {
-      id: i.Id, name: i.Name.slice(1), image: i.Config.Image, state: i.State.Status as string, health: i.State.Health?.Status as string | undefined,
+      id: i.Id, started: i.State.StartedAt, name: i.Name.slice(1), image: i.Config.Image, state: i.State.Status as string, health: i.State.Health?.Status as string | undefined,
       project: L[P + 'project'] as string | undefined, service: L[P + 'service'] as string | undefined, number: L[P + 'container-number'],
       workingDir: L[P + 'project.working_dir'], configFiles: L[P + 'project.config_files'], managed: L['com.hacknyang.dac.managed'] === 'true',
       networks: Object.entries<any>(i.NetworkSettings.Networks ?? {}).map(([n, e]) => ({ name: n, ip: e.IPAddress, dns: (e.DNSNames ?? e.Aliases ?? []) as string[] })),
       mounts: (i.Mounts ?? []).map((m: any) => ({ type: m.Type, name: m.Name, source: m.Source, dest: m.Destination, rw: m.RW })),
-      // actual bindings while running (ephemeral ports resolved); the requested ones otherwise
-      ports: Object.entries<any>((i.State.Running ? i.NetworkSettings.Ports : null) ?? i.HostConfig.PortBindings ?? {}).flatMap(([k, bs]) => (bs ?? []).map((b: any) => ({ host: `${b.HostIp || '0.0.0.0'}:${b.HostPort || '?'}`, target: k }))),
+      // HostConfig records a request, even when creation or binding failed.
+      ports: Object.entries<any>((i.State.Running ? i.NetworkSettings.Ports : null) ?? {}).flatMap(([k, bs]) => (bs ?? []).map((b: any) => ({ host: `${b.HostIp || '?'}:${b.HostPort || '?'}`, target: k }))),
       exposed: Object.keys(i.Config.ExposedPorts ?? {}),
       env: (i.Config.Env ?? []) as string[], cmd: [...(i.Config.Entrypoint ?? []), ...(i.Config.Cmd ?? [])] as string[],
     };
@@ -76,8 +80,10 @@ export async function topology() {
   const named = (d: string | undefined): d is string => !!d && d.length <= 253 && /^[\w.-]+$/.test(d) && !/^[0-9a-f]{12}$/.test(d);
   const left = budget(), read = (src: string) => readTexts(src, left);
   const hints = containers.flatMap((c) => {
-    const peers = containers.filter((p) => p.id !== c.id && p.networks.some((n) => n.name !== 'bridge' && c.networks.some((m) => m.name === n.name)))
-      .map((p) => ({ name: p.name, dns: [...new Set([p.service, ...p.networks.flatMap((n) => n.dns)].filter(named))].slice(0, 20), port: p.exposed.find((e) => e.endsWith('/tcp'))?.split('/')[0] }));
+    const common = (n: { name: string }) => !['bridge','host','none'].includes(n.name) && c.networks.some(m => m.name === n.name);
+    const peers = containers.filter((p) => p.id !== c.id && p.networks.some(common))
+      .map((p) => ({ name: p.name, dns: [...new Set([p.service, ...p.networks.filter(common).flatMap((n) => n.dns)].filter(named))].slice(0, 20), port: p.exposed.find((e) => e.endsWith('/tcp'))?.split('/')[0] }));
+    if (!peers.length) return [];
     return findHints({ name: c.name, env: c.env, cmd: c.cmd, binds: c.mounts.filter((m: any) => m.type === 'bind').map((m: any) => m.source) }, peers, read);
   });
   return {

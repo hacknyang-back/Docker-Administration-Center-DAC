@@ -45,10 +45,20 @@ export const course = () => memo('course', () => {
 });
 /** One unit with its measured results. What only checks a module is not part of the page. */
 export function courseUnit(no: string) {
-  if (!/^\d\d$/.test(no) || !course().units.some((u) => u.no === no && u.ready)) return null;
+  if (!/^\d\d$/.test(no)) return null;
+  const entry = course().units.find(u => u.no === no && u.ready);
+  if (!entry) return null;
   return memo('course:' + no, () => {
     const r = JSON.parse(readFileSync(join(C, 'course/results', `${no}.json`), 'utf8'));
-    return { unit: y(join(C, 'course/units', `${no}.yaml`)), results: { ...r, examples: Object.fromEntries(Object.entries<any>(r.examples).filter(([, e]) => e.kind !== 'module')) } };
+    const unit = y(join(C, 'course/units', `${no}.yaml`));
+    // A course page needs only its link labels, never Easy progress, files or commands.
+    const labels = (items: any[], ids: string[]) => items.filter(x => ids.includes(x.id)).map(({ id, title }) => ({ id, title }));
+    const related = {
+      refs: references().filter(x => unit.refs.includes(x.id)).map(({ id, title, url }) => ({ id, title, url })),
+      mods: labels(learnIndex(), entry.modules),
+      easy: labels(easySteps(), entry.easy),
+    };
+    return { unit, related, results: { ...r, examples: Object.fromEntries(Object.entries<any>(r.examples).filter(([, e]) => e.kind !== 'module')) } };
   });
 }
 

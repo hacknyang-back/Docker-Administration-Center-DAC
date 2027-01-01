@@ -3,9 +3,17 @@ what: |
   "실행 중"은 프로세스가 살아 있다는 뜻이고, "정상(healthy)"은 정해 둔 확인 하나가 성공했다는 뜻입니다. 둘 다 **서비스를 쓸 수 있다**는 뜻은 아닙니다.
   고장을 찾는 순서는 늘 같습니다. **증상 → 먼저 볼 명령 → 판단 근거 → 해결 → 다시 확인.** 해결부터 찾으면 원인이 남습니다.
 scene: scene-course-health
+study:
+  to: "architecture"
+  path: [["up", "준비"], ["redis", "DB만 정지"], ["s-dep", "사용자 증상"], ["l-dep", "서비스 상태"], ["f-dep", "복구 후 요청"]]
+  predict: "db만 멈추면 app의 /health와 사용자가 여는 첫 화면은 각각 어떻게 될까요?"
+  observe: "정지 직후 구성도에서 db의 상태와 app의 헬스체크를 읽습니다. 사용자가 받은 HTTP 코드와 본문을 적고 마지막 복구 명령 뒤 같은 주소를 다시 확인합니다."
+  explain: "healthy와 503이 동시에 나왔다면 확인 명령이 어디까지 검사했나요?"
+  recover: "본문이 가리킨 db의 상태와 로그를 확인합니다. 이 실습에서는 멈춘 db를 다시 켠 뒤 방문 수까지 읽어 정상 경로를 확인합니다. nginx가 403을 반환하면 로그의 Permission denied와 index.html의 읽기 권한도 확인합니다. 이 예제는 공개 페이지에만 0644를 지정합니다."
+  coach: "앱 자체의 응답은 의존 서비스의 준비를 보장하지 않습니다. 503만 보고 원인을 확정할 수 없으므로 db의 종료 상태와 복구 전후 응답을 함께 제시합니다."
 sections:
 - title: Redis만 멈춘다
-  text: '12단원의 3-Tier 템플릿을 켜고 `db`(Redis)만 멈춥니다. 다른 것은 건드리지 않습니다.'
+  text: '실습 폴더에 12단원의 템플릿 원본을 `three-tier`로 준비합니다. 프로젝트를 켜고 `db`(Redis)만 멈춥니다. 다른 것은 건드리지 않습니다.'
   runs:
   - { id: up, title: 준비, whole: true }
   - { id: redis, table: [언제, web의 상태, app의 헬스체크, 'app의 /health', 사용자가 받는 코드] }
@@ -22,7 +30,7 @@ sections:
   parts:
   - ['docker compose ps -a', '멈춘 것까지 모두 봅니다. `-a`가 없으면 멈춘 `db`가 **안 보입니다.**']
   - ["sed 's/<[^>]*>/ /g'", HTML 태그를 지웁니다.]
-  say: '글이 `db`라는 이름을 가리켰고, `db`는 끝나 있었습니다. 다시 켠 뒤 **처음에 본 그 화면**으로 확인합니다. 방문 수가 이어진 것은 볼륨에 남아 있었기 때문입니다.'
+  say: '글이 `db`라는 이름을 가리켰고, `db`는 끝나 있었습니다. 다시 켠 뒤 **처음에 본 그 화면**으로 확인합니다. 같은 db를 다시 켠 결과입니다. 새 볼륨으로 복원하는 시험은 17단원에서 합니다.'
 - title: 헬스체크로 무엇을 물을까
   facts:
     head: [이름, 묻는 것, 실패하면]
@@ -33,7 +41,7 @@ sections:
   say: 'Liveness와 Readiness는 Kubernetes의 Probe이고, 도커에는 그 둘의 구분이 없습니다. 뒤의 서비스(DB)까지 묻는 확인은 Readiness에 어울립니다. Liveness에 넣으면 **DB가 죽었을 때 멀쩡한 앱까지 계속 다시 켭니다.**'
 faults:
   title: 장애 열네 가지
-  text: 하나씩 일부러 만들고 찾았습니다. 줄을 누르면 증상과 먼저 볼 명령이 나옵니다. 해결을 누르기 전에 **근거를 먼저** 생각해 봅니다.
+  text: 맨 위 준비를 먼저 펼칩니다. client와 stay는 600초 뒤 종료됩니다. 8번은 위의 Redis 정지와 복구를 다시 읽는 예입니다. 복구 뒤에는 같은 증상이 나오지 않습니다. 줄을 누르면 증상과 먼저 볼 명령이 나옵니다. 해결을 누르기 전에 **근거를 먼저** 생각해 봅니다.
   setup:
   - { id: setup, title: 준비 (고장 낼 컨테이너와 이미지를 만드는 명령), whole: true }
   parts:
@@ -58,15 +66,15 @@ faults:
   - name: Engine에 닿지 않음
     sign: s-engine
     look: l-engine
-    why: '오류에 **어디로 가려 했는지**가 적혀 있습니다. 그 소켓은 없고, 원래 소켓은 있습니다. 주소가 틀린 것입니다. 원래 소켓도 없다면 Engine이 꺼진 것입니다.'
-    fix: '`unset DOCKER_HOST`로 지웁니다. 이 변수가 있으면 context는 쓰이지 않습니다. 변수가 없는데 context가 다른 곳을 가리키면 `docker context use default`로 되돌립니다. Engine이 꺼졌다면 DAC의 설치 센터에서 켭니다.'
+    why: '오류에 **어디로 가려 했는지**가 적혀 있습니다. 그 소켓은 없고, 원래 소켓은 있습니다. 주소가 틀린 것입니다. 기본 소켓이 없어도 다른 주소나 rootless로 동작할 수 있습니다.'
+    fix: '실습용 셸에서만 잘못 지정한 DOCKER_HOST를 해제합니다. DOCKER_CONTEXT와 선택한 주소를 확인하고 서버 버전을 다시 읽습니다.'
     fixed: f-engine
     to: daemon-down
   - name: 권한이 없음
     sign: s-perm
     look: l-perm
-    why: '소켓은 있는데 거절했습니다. 소켓은 `root`와 `docker` 그룹만 읽고 쓸 수 있으니, **내 그룹**에 `docker`가 있어야 합니다. 이 컴퓨터에는 있고, 없으면 둘째 줄이 나오지 않습니다.'
-    fix: '`docker` 그룹에 넣고 **다시 로그인**합니다. 그룹은 로그인할 때 정해집니다. 소켓을 모두에게 열지(666) 않습니다. root가 필요한 일이라 여기서는 돌리지 않았습니다(NOT RUN). 이 그룹의 위험은 16단원에서 봅니다.'
+    why: '실패한 경로는 연습용 `locked.sock`입니다. 준비 때 권한을 000으로 설정했습니다. 다음 명령은 비교용 실제 소켓을 봅니다. 두 경로가 다르므로 이 오류로 docker 그룹이 빠졌다고 판단할 수 없습니다.'
+    fix: '연습용 주소를 벗어나 원래 연결을 확인합니다. 실제 소켓 권한 변경은 관리자가 필요성을 판단합니다. 그룹은 로그인할 때 정해집니다. 소켓을 모두에게 열지(666) 않습니다. root가 필요한 일이라 여기서는 돌리지 않았습니다(NOT RUN). 이 그룹의 위험은 16단원에서 봅니다.'
     to: socket-permission
   - name: 켜자마자 끝남
     sign: s-quick
@@ -78,7 +86,7 @@ faults:
   - name: 포트가 겹침
     sign: s-port
     look: l-port
-    why: '`dacedu-web`이 그 포트를 이미 쓰고 있습니다. 목록이 비었다면 도커가 아닌 프로그램이 쓰는 것이라 `ss -ltn`으로 찾습니다.'
+    why: '`dacedu-web`이 그 포트를 이미 쓰고 있습니다. 목록이 비면 `ss -ltn`으로 다른 수신 프로그램도 확인합니다.'
     fix: 호스트 쪽 포트를 바꿉니다. 컨테이너 쪽(80)은 그대로 둡니다. 실패한 컨테이너도 만들어진 채 남으니 지웁니다.
     fixed: f-port
     to: port-allocated
@@ -140,7 +148,7 @@ faults:
   - name: CPU 종류가 다름
     sign: s-cpu
     look: l-cpu
-    why: 이미지는 arm64용이고 컴퓨터는 x86_64(amd64)입니다. 기계어가 달라 실행할 수 없습니다. 애플 실리콘 맥에서 만든 이미지를 서버로 옮길 때 자주 나옵니다.
+    why: 이미지는 arm64용이고 컴퓨터는 x86_64(amd64)입니다. 이 환경에는 에뮬레이터가 없어 실행에 실패했습니다. 애플 실리콘 맥에서 만든 이미지를 서버로 옮길 때 자주 나옵니다.
     fix: '`--platform`으로 서버의 CPU에 맞게 다시 빌드합니다.'
     fixed: f-cpu
     to: exec-format
@@ -162,8 +170,8 @@ mistake:
   - [--health-retries 2, 두 번 이어서 실패하면 unhealthy로 적습니다.]
   say: '항상 다시 켜라고 했는데도 0번입니다. 재시작 정책은 프로세스가 **끝났을 때**만 움직입니다. unhealthy를 보고 무언가 하려면 따로 지켜보는 것이 있어야 합니다.'
 try:
-- q: '종료 코드가 모두 137인 컨테이너가 셋입니다. 저마다 무엇 때문에 끝났을까요?'
-  a: '`dacedu-client`는 `docker kill`, `dacedu-stay`는 `docker stop`이 기다리다 못해 보낸 SIGKILL입니다. PID 1인 `sleep`이 SIGTERM을 처리하지 않았습니다(05단원). `dacedu-oom`은 메모리 제한입니다. 137은 **SIGKILL로 끝났다**는 것까지만 알려 줍니다.'
+- q: '장애 준비와 3번 해결까지 마쳐 `dacedu-stay`가 실행 중일 때 비교합니다. 종료 코드가 모두 137인 컨테이너가 셋입니다. 저마다 무엇 때문에 끝났을까요?'
+  a: '`dacedu-client`는 `docker kill`, `dacedu-stay`는 `docker stop`이 기다리다 못해 보낸 SIGKILL입니다. PID 1인 `sleep`이 SIGTERM을 처리하지 않았습니다(05단원). `dacedu-oom`은 메모리 제한입니다. 세 원인은 실행한 명령을 알아서 구별했습니다. 137과 OOMKilled만으로 세 가지를 모두 가릴 수 없습니다.'
   runs:
   - { id: answer, table: [컨테이너, 종료 코드, OOMKilled, 메모리 제한] }
 - interview: true

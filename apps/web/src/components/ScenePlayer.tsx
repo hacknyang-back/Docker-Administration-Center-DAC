@@ -48,14 +48,24 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false, big }: {
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(autoPlay);
   const [speed, setSpeed] = useState(1);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!playing || !box.current) { setVisible(false); return; }
+    let onScreen = false;
+    const update = () => setVisible(onScreen && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; update(); });
+    observer.observe(box.current);
+    document.addEventListener('visibilitychange', update);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
+  }, [playing]);
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => { setI(0); }, [scene.id, params]);
   useEffect(() => { onStep?.(i); }, [i]);
   useEffect(() => {
-    if (!playing || reduced) return;
+    if (!playing || !visible || reduced) return;
     const t = setTimeout(() => { if (i < steps.length - 1) setI(i + 1); else setPlaying(false); }, 2600 / speed);
     return () => clearTimeout(t);
-  }, [playing, i, steps.length, speed, reduced]);
+  }, [playing, visible, i, steps.length, speed, reduced]);
 
   // visibility accumulates over steps (show/hide), current step decides highlight
   const vis = useMemo(() => {
@@ -109,7 +119,7 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false, big }: {
         {edges.map(({ e, g, on }) => e.blocked ? (
           <g key={e.id} opacity={on ? 1 : 0.35} style={{ stroke: 'var(--dg-red-tx)' }} strokeWidth="2.5"><line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} strokeDasharray="6 5" /><path d={`M${(g.x1 + g.x2) / 2 - 6},${(g.y1 + g.y2) / 2 - 6} l12,12 m0,-12 l-12,12`} strokeWidth="4" /></g>
         ) : (
-          <line key={e.id} opacity={st?.on && !on ? 0.35 : 1} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={on ? '#2496ED' : '#94A3B8'} strokeWidth={on ? 2.5 : 1.5} className={on && !reduced ? 'flow' : ''} strokeDasharray={e.dashed && !on ? '4 4' : undefined} markerEnd={`url(#${on ? 'ahf' : 'ah'}-${scene.id})`} />
+          <line key={e.id} opacity={st?.on && !on ? 0.35 : 1} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={on ? '#2496ED' : '#94A3B8'} strokeWidth={on ? 2.5 : 1.5} className={on && playing && visible && !reduced ? 'flow' : ''} strokeDasharray={e.dashed && !on ? '4 4' : undefined} markerEnd={`url(#${on ? 'ahf' : 'ah'}-${scene.id})`} />
         ))}
         {scene.nodes.filter((n) => n.kind !== 'zone' && vis.v.has(n.id)).map((n) => {
           const { w, h } = center(n); const k = KIND[n.kind]; const on = st?.on?.includes(n.id); const mark = vis.marks[n.id];
@@ -118,7 +128,7 @@ export function ScenePlayer({ scene, compact, onStep, autoPlay = false, big }: {
           return (
             <g key={n.id} className="node" opacity={dim(n.id) ? 0.38 : 1} style={{ transition: 'opacity .4s' }}>
               <rect className={k.ink ? undefined : 'tint'} style={{ ['--k' as any]: k.stroke }} x={n.x} y={n.y} width={w} height={h} rx={n.kind === 'layer' ? 4 : 10} fill={k.fill} stroke={mark ? MARK[mark as keyof typeof MARK] : on ? '#2496ED' : k.stroke} strokeWidth={on || mark ? 2.5 : 1.3} />
-              {on && !reduced && <rect x={n.x - 4} y={n.y - 4} width={w + 8} height={h + 8} rx="13" fill="none" stroke="#2496ED" strokeOpacity=".35" strokeWidth="2"><animate attributeName="stroke-opacity" values=".5;0;.5" dur="1.6s" repeatCount="indefinite" /></rect>}
+              {on && !reduced && <rect x={n.x - 4} y={n.y - 4} width={w + 8} height={h + 8} rx="13" fill="none" stroke="#2496ED" strokeOpacity=".35" strokeWidth="2">{playing && visible && <animate attributeName="stroke-opacity" values=".5;0;.5" dur="1.6s" repeatCount="indefinite" />}</rect>}
               <text x={n.x + w / 2} y={n.y + (n.sub ? h / 2 - 2 : h / 2 + 5)} textAnchor="middle" className={k.ink ? undefined : 'ink'} style={{ fontSize: fit(n.label, w, 15), fontWeight: 650, fill: k.ink ?? '#0F1B2D' }}>{n.label}</text>
               {n.sub && <text x={n.x + w / 2} y={n.y + h / 2 + 14} textAnchor="middle" className={k.ink ? undefined : 'ink-2'} style={{ fontSize: fit(n.sub, w, 11.5), fill: k.ink ? k.ink : '#475569', fontFamily: 'var(--mono)', opacity: .85 }}>{n.sub}</text>}
               {mark && <circle cx={n.x + w - 4} cy={n.y + 4} r="7" fill={MARK[mark as keyof typeof MARK]} />}

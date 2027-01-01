@@ -50,3 +50,8 @@ export function modelView(model: unknown): ModelView {
   });
   return { services, networks: [...new Set(['default', ...Object.keys(nets)])].filter((n) => n !== 'default' || services.some((s) => s.networks.includes('default'))).map((name) => ({ name, internal: Object.hasOwn(nets, name) && !!obj(nets[name]).internal })), include: !!m.include };
 }
+
+/** Only compare what Compose actually supplied. Images and process state are separate observations. */
+export function compareConfig(desired?: string, label?: string) {
+  return !desired || !label ? 'unknown' : desired === label ? 'equal' : 'different';
+}

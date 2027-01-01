@@ -104,12 +104,17 @@ describe.each(ready)('unit %s', (no) => {
   it('links lead somewhere', () => {
     const refs = ids(references());
     expect(u.unit.refs.filter((r: string) => !refs.includes(r))).toEqual([]);
+    const entry = course().units.find(x => x.no === no)!;
+    expect(u.related.refs).toEqual(references().filter(x => u.unit.refs.includes(x.id)).map(({ id, title, url }) => ({ id, title, url })));
+    for (const [links, all, expected] of [[u.related.mods, learnIndex(), entry.modules], [u.related.easy, easySteps(), entry.easy]]) {
+      expect(links).toEqual(all.filter((x: any) => expected.includes(x.id)).map(({ id, title }: any) => ({ id, title })));
+    }
     for (const s of u.unit.screens) { expect(Object.keys(s).sort(), s.to).toEqual(['label', 'see', 'to']); expect(s.see, s.to).toMatch(/\.$/); }
     expect((JSON.stringify(u.unit).match(/\*\*[^*]+\*\*|`[^`]+`/g) ?? []).filter((m) => m[0] === '*' && m.includes('`')), 'code inside bold is not drawn').toEqual([]);
     const facts = (v: any): any[] => Array.isArray(v) ? v.flatMap(facts) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'facts' ? [x] : facts(x))) : [];
     for (const f of facts(u.unit)) for (const [k] of f.rows) expect(k, 'the first column is plain text').not.toMatch(/[`*]/);
     expect(JSON.stringify(u.unit), 'an address comes from references.yaml, not from the text').not.toMatch(/https?:\/\/[a-z][\w-]*\.[a-z]/);
-    const links = (v: any): string[] => Array.isArray(v) ? v.flatMap(links) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'link' ? [x] : links(x))) : []; for (const l of links(u.unit)) expect(refs).toContain(l);
+    const links = (v: any): string[] => Array.isArray(v) ? v.flatMap(links) : v && typeof v === 'object' ? Object.entries<any>(v).flatMap(([k, x]) => (k === 'link' ? [x] : links(x))) : []; for (const l of links(u.unit)) expect(ids(u.related.refs)).toContain(l);
     expect(u.unit.goal, 'the goal is plain text').not.toMatch(/[`*]/);
     for (const s of u.unit.screens) expect(existsSync(join(import.meta.dirname, '../../apps/web/src/pages', ({ containers: 'Containers', networks: 'Networks', engine: 'Engine', monitoring: 'Monitoring', architecture: 'Architecture', volumes: 'Volumes', images: 'Images', compose: 'Compose', install: 'Install', dashboard: 'Dashboard', build: 'Build', dockerfile: 'DockerfileStudio', registry: 'Registry', terminal: 'Terminal', templates: 'Templates', troubleshooting: 'Troubleshooting', trust: 'Trust' } as any)[s.to.split('/')[0]] + '.tsx')), s.to).toBe(true);
   });
@@ -202,4 +207,98 @@ it('a result with the name of the user, of the computer or its address is not ke
   const me = { user: 'kim', host: 'kim-vm', home: '/home/kim', ips: ['192.168.7.9'] };
   expect(leaks('root sleep 3600\n172.18.0.2', me)).toEqual([]);
   expect(leaks('kim 1234 bash', me)).toHaveLength(1); expect(leaks('via 192.168.7.9', me)).toHaveLength(1); expect(leaks('/home/kim/x', me).length).toBeGreaterThan(0); expect(leaks('kimchi', me)).toEqual([]);
+});
+
+it('preserves read-before-denial order in a single container stream for the read-only mount', () => {
+  const e = examples('07').examples.find(x => x.id === 'ro')!;
+  const saved = courseUnit('07')!.results.examples.ro;
+  expect(e.cmd).toContain("sh -c 'exec 2>&1; cat /named/note; echo 고침 > /named/note'");
+  expect(saved.exit).toBe(1);
+  expect(saved.out.split('\n')).toEqual(['소중한 자료', expect.stringMatching(/Read-only file system$/)]);
+  expect(same(e, saved, saved.out.split('\n').reverse().join('\n'))).toBe(false);
+  expect(judge(e, { ...saved, out: saved.out.replace('Read-only file system', 'No such file or directory') }, {})).not.toEqual([]);
+});
+
+it('checks both named Dockerfile warnings and their source lines without matching progress frames', () => {
+  const e = examples('08').examples.find(x => x.id === 'check')!;
+  const saved = courseUnit('08')!.results.examples.check;
+  expect(e.cmd).toContain('docker build --check --progress=quiet');
+  expect(saved.out).not.toContain('transferring context');
+  expect(saved.exit).toBe(1);
+  for (const token of ['WARNING: JSONArgsRecommended', 'WARNING: SecretsUsedInArgOrEnv', 'Dockerfile.bad:2', 'Dockerfile.bad:3', '2 warnings']) {
+    expect(judge(e, { ...saved, out: saved.out.replace(token, 'other') }, {}), token).not.toEqual([]);
+  }
+});
+
+it('checks the outside byte count, exit and OOM event independently for the swap exercise', () => {
+  const e = examples('13').examples.find(x => x.id === 'swap')!;
+  const saved = courseUnit('13')!.results.examples.swap;
+  expect(e.cmd).toContain('busybox tail | wc -c');
+  expect(e.cmd).not.toContain('2> /dev/null');
+  for (const [token, replacement] of [['스왑 없이: 0', ''], ['스왑 없이: 0', '스왑 없이: 1'], ['허용 종료: 0', '허용 종료: 1'], ['금지 종료: 137', '금지 종료: 0'], ['oom', 'die'], ['16777216', '33554432']]) {
+    expect(judge(e, { ...saved, out: saved.out.replace(token, replacement) }, {}), token).not.toEqual([]);
+  }
+});
+
+it('checks all 281 stored observations against the same rules as the Engine run, in order', () => {
+  const counts = { ok: 0, fail: 0, answer: 0, module: 0 };
+  for (const no of ready) {
+    const vars: Record<string, string> = {};
+    const saved = JSON.parse(readFileSync(join(C, 'results', no + '.json'), 'utf8'));
+    expect(saved.unit).toBe(no);
+    for (const e of examples(no).examples) {
+      const r = saved.examples[e.id], name = no + '/' + e.id;
+      expect(r.kind, name).toBe(e.kind);
+      expect(r.varies, name).toEqual(e.varies?.map(v => v.what));
+      expect(r.verifies, name).toEqual(e.verifies);
+      expect(judge(e, r, vars), name).toEqual([]);
+      counts[e.kind]++;
+    }
+  }
+  expect(counts).toEqual({ ok: 226, fail: 29, answer: 17, module: 9 });
+});
+
+describe.each(ready)('comparison in unit %s', (no) => {
+  it('uses displayed commands in recorded order, with a DAC destination and a separate explanation', () => {
+    const u = courseUnit(no)!.unit, study = u.study;
+    expect(study).toBeDefined();
+    const shown = used(u), order = ids(examples(no).examples);
+    expect(study.path.length).toBeGreaterThanOrEqual(2);
+    let last = -1;
+    for (const [id, label] of study.path) {
+      expect(shown).toContain(id);
+      expect(order.indexOf(id)).toBeGreaterThan(last);
+      expect(label).toBeTruthy();
+      last = order.indexOf(id);
+    }
+    expect(u.screens.map((s: any) => s.to)).toContain(study.to);
+    for (const k of ['predict', 'explain']) expect(study[k], k).toMatch(/\?$/);
+    for (const k of ['observe', 'recover', 'coach']) expect(study[k], k).toMatch(/다\.$/);
+  });
+});
+
+it('classroom instructions include the prerequisites of the actual commands', () => {
+  const unit = (n: string) => courseUnit(n)!.unit;
+  expect(unit('10').screens.find((x: any) => x.to === 'registry').see).toContain('15000');
+  expect(used(unit('11')).indexOf('env')).toBeLessThan(used(unit('11')).indexOf('hash'));
+  expect(used(unit('11')).indexOf('stop')).toBeLessThan(used(unit('11')).indexOf('order'));
+  expect(unit('12').try[0].a).toContain('6-ops.yaml');
+  expect(unit('14').faults.rows[1].why).toContain('locked.sock');
+  expect(unit('14').try[0].q).toContain('dacedu-stay');
+});
+
+it('preserves each original command inside a Bash subshell, including heredocs and exit', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { lessonShell } = await import('../../apps/web/src/lib/commands.ts');
+  for (const no of ready) for (const e of examples(no).examples) {
+    const cmd = e.cmd.trim(), wrapped = lessonShell(cmd);
+    if (/(^|; *)cd |^export |exit \$\{PIPESTATUS/m.test(cmd)) expect(wrapped, e.id).not.toBeNull();
+    if (wrapped) {
+      expect(wrapped).toBe('(\n' + cmd + '\n)');
+      expect(spawnSync('bash', ['-nc', wrapped], { timeout: 2000 }).status, no + '/' + e.id).toBe(0);
+    }
+  }
+  const sample = lessonShell('cd /; export DAC_LESSON=changed; exit 4');
+  const r = spawnSync('bash', ['-c', 'DAC_LESSON=start; dir=$PWD\n' + sample + '\n[ "$?" = 4 ] && [ "$dir" = "$PWD" ] && [ "$DAC_LESSON" = start ]']);
+  expect(r.status).toBe(0);
 });

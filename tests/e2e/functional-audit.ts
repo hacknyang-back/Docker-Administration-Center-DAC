@@ -74,6 +74,10 @@ const EXPECT: Record<string, string> = { noImage: 'pull-not-found', pullNotFound
 const SECRET = 'S3cr3t-' + randomBytes(6).toString('hex');
 let workspace = '';
 let easyRan = false, easyDirs: string[] = [];
+// A class VM may have warm caches and unrelated images. Omit destructive
+// global checks explicitly; they must never contribute to the passed count.
+const noGlobal = process.argv.includes('--no-global-prune');
+const idsBefore = new Set(lines(docker('images', '-a', '--no-trunc', '-q')));
 const imagesBefore = new Set(lines(docker('images', '--format', '{{.Repository}}:{{.Tag}}')));
 const projects = new Set<string>(); // compose projects this run may have created
 
@@ -215,9 +219,19 @@ async function containers() {
   check('exit 3 → inspect·목록 모두 Exited (3)', inspect(`${R}-exit3`)?.State.ExitCode === 3 && /Exited \(3\)/.test(l3?.Status), l3?.Status);
   await act('container.run', { image: 'busybox:latest', name: `${R}-onfail`, cmd: 'exit 1', restart: 'on-failure:2', lab: 'audit' });
   check('on-failure:2 → 2회 재시작 후 정지', await until(() => { const x = inspect(`${R}-onfail`); return x?.RestartCount === 2 && x.State.Status === 'exited'; }, 40000), `RestartCount ${inspect(`${R}-onfail`)?.RestartCount}`);
-  await act('container.run', { image: 'busybox:latest', name: `${R}-oom`, cmd: 'tail /dev/zero', memory: '16m', lab: 'audit' });
+  // A killed PID 1 can disappear before the Engine observes the cgroup OOM.
+  // Keep its parent alive briefly, propagating the child's actual status.
+  const sinceOOM = String(Math.floor(Date.now() / 1000));
+  await act('container.run', { image: 'busybox:latest', name: `${R}-oom`, cmd: 'tail /dev/zero; rc=$?; sleep 1; exit "$rc"', memory: '16m', lab: 'audit' });
   const oom = await until(() => { const x = inspect(`${R}-oom`); return x?.State?.Status === 'exited' && x; }, 40000);
-  check('memory 16m 초과 → OOMKilled·exit 137', oom?.State?.OOMKilled === true && oom.State.ExitCode === 137, `OOMKilled ${oom?.State?.OOMKilled} exit ${oom?.State?.ExitCode}`);
+  const seen = oom && (await api('GET', `/docker/containers/${oom.Id}/json`)).j;
+  const events = oom && dockerTry('events', '--since', sinceOOM, '--until', String(Math.floor(Date.now() / 1000) + 1),
+    '--filter', `container=${oom.Id}`, '--filter', 'event=oom', '--format', '{{.Actor.ID}} {{.Action}}');
+  const witnessed = events?.code === 0 && lines(events.out).includes(`${oom.Id} oom`);
+  check('memory 16m 초과 → OOM 이벤트·OOMKilled·exit 137, DAC와 CLI 일치',
+    oom?.State?.OOMKilled === true && oom.State.ExitCode === 137 && witnessed && oom.HostConfig.Memory === 16 * 1024 ** 2
+    && seen?.Id === oom.Id && seen.State?.OOMKilled === true && seen.State.ExitCode === 137 && seen.HostConfig?.Memory === oom.HostConfig.Memory,
+    `oom event ${witnessed} OOMKilled ${oom?.State?.OOMKilled} exit ${oom?.State?.ExitCode}`);
   const others = () => lines(docker('ps', '-a', '--format', '{{.ID}} {{.Labels}}')).filter((l) => !l.includes(`${LAB}=audit`)).map((l) => l.split(' ')[0]).sort().join();
   const before = others();
   const pr = await act('container.prune', { label: `${LAB}=audit` });
@@ -303,6 +317,7 @@ async function images() {
   const dangling = lines(docker('images', '-f', 'dangling=true', '-q', '--no-trunc'));
   const foreign = dangling.filter((id) => inspect(id, 'image')?.Config?.Labels?.[LAB] !== 'audit');
   if (!dangling.length) check('태그 없는 빌드 → dangling 이미지 생성', false, `build ${ut2?.status}, dangling 0`);
+  else if (noGlobal) console.log('NOT RUN image.prune (--no-global-prune)');
   else if (foreign.length) check('image.prune (dangling) — 실행 보류: 감사 외 dangling 이미지 존재', false, foreign.join(','));
   else {
     const ip = await act('image.prune', {});
@@ -349,7 +364,10 @@ async function netvol() {
   await act('network.create', { name: `${R}-netP`, lab: 'audit' });
   const cand = (JSON.parse(docker('network', 'inspect', ...lines(docker('network', 'ls', '-q')))) as any[]).filter((n) => !['bridge', 'host', 'none'].includes(n.Name) && !Object.keys(n.Containers ?? {}).length);
   const foreignN = cand.filter((n) => n.Labels?.[LAB] !== 'audit');
-  if (foreignN.length) { check('network.prune — 실행 보류: 감사 외 미사용 네트워크 존재', false, foreignN.map((n) => n.Name).join(',')); await act('network.remove', { name: `${R}-netP` }); }
+  if (noGlobal) {
+    console.log('NOT RUN network.prune (--no-global-prune)');
+    await act('network.remove', { name: `${R}-netP` });
+  } else if (foreignN.length) { check('network.prune — 실행 보류: 감사 외 미사용 네트워크 존재', false, foreignN.map((n) => n.Name).join(',')); await act('network.remove', { name: `${R}-netP` }); }
   else { const np = await act('network.prune', {}); check('network.prune → 감사 미사용 네트워크만 삭제', np.status === 200 && !net(`${R}-netP`), np.j.result?.NetworksDeleted?.join(',')); }
 
   // volume persistence: create → write → remove container → reattach → backup → wipe → restore
@@ -391,7 +409,10 @@ async function netvol() {
   await act('volume.create', { name: `${R}-volP`, lab: 'audit' });
   const candV = lines(docker('volume', 'ls', '-q', '-f', 'dangling=true'));
   const foreignV = candV.filter((v) => inspect(v, 'volume')?.Labels?.[LAB] !== 'audit');
-  if (foreignV.length) { check('volume.prune — 실행 보류: 감사 외 미사용 볼륨 존재', false, foreignV.join(',')); await act('volume.remove', { name: `${R}-volP` }); }
+  if (noGlobal) {
+    console.log('NOT RUN volume.prune (--no-global-prune)');
+    await act('volume.remove', { name: `${R}-volP` });
+  } else if (foreignV.length) { check('volume.prune — 실행 보류: 감사 외 미사용 볼륨 존재', false, foreignV.join(',')); await act('volume.remove', { name: `${R}-volP` }); }
   else { const vp = await act('volume.prune', { all: true }); check('volume.prune --all → 감사 미사용 볼륨만 삭제', vp.status === 200 && !exists('volume', `${R}-volP`), vp.j.result?.VolumesDeleted?.join(',')); }
 }
 
@@ -828,7 +849,7 @@ function cleanup() {
   for (const v of [...ids(['volume', 'ls', '-q', '--filter', `label=${LAB}=audit`]), ...E(['volume', 'ls', '-q', '--filter', `label=${LAB}=easy`]), ...lines(dockerTry('volume', 'ls', '-q').out).filter((n) => n.startsWith(R))]) dockerTry('volume', 'rm', v);
   if (!process.argv.includes('--keep-images')) {
     for (const ref of lines(docker('images', '--format', '{{.Repository}}:{{.Tag}}'))) if (!imagesBefore.has(ref) && !ref.includes('<none>')) dockerTry('rmi', ref);
-    for (const id of lines(docker('images', '-q', '-f', 'dangling=true'))) if (inspect(id, 'image')?.Config?.Labels?.['com.hacknyang.dac.built'] === 'true') dockerTry('rmi', id);
+    for (const id of lines(docker('images', '-q', '--no-trunc', '-f', 'dangling=true'))) if (!idsBefore.has(id) && inspect(id, 'image')?.Config?.Labels?.[LAB] === 'audit') dockerTry('rmi', id);
   }
   if (workspace) for (const d of [...readdirSync(workspace).filter((d) => d.startsWith(R)), ...(easyRan ? easyDirs : [])]) rmSync(join(workspace, d), { recursive: true, force: true });
 }

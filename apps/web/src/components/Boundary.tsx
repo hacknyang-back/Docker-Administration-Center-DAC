@@ -13,6 +13,24 @@ export class Boundary extends Component<Props, State> {
   state: State = { at: this.props.at, error: null };
   static getDerivedStateFromError(e: unknown): Partial<State> { return { error: e instanceof Error ? e : new Error(String(e)) }; }
   static getDerivedStateFromProps(p: Props, s: State): Partial<State> | null { return p.at === s.at ? null : { at: p.at, error: null }; }
+  private mountedPage = false;
+  private retry = 0;
+  componentDidMount() { if (!this.state.error) this.mountedPage = true; }
+  componentDidUpdate() { if (!this.state.error) this.mountedPage = true; }
+  componentWillUnmount() { clearTimeout(this.retry); }
+  componentDidCatch(error: Error) {
+    // A bridge change can abort a first module fetch. Browsers cache rejected
+    // imports until navigation. Never reload a page that has accepted edits.
+    if (this.props.what || this.mountedPage || !isLoadError(error)) return;
+    const key = 'dac.firstLoadRetry', at = Date.now();
+    try {
+      if (at - Number(sessionStorage.getItem(key)) < 60000) return;
+      sessionStorage.setItem(key, String(at));
+    } catch { return; }
+    this.retry = window.setTimeout(() => {
+      if (!this.mountedPage && this.state.error === error) location.reload();
+    }, 600);
+  }
   render() {
     const { error } = this.state; if (!error) return this.props.children;
     const again = () => (isLoadError(error) ? location.reload() : this.setState({ error: null }));

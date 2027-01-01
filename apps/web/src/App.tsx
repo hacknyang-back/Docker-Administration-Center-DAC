@@ -46,7 +46,13 @@ export default function App() {
   const { t, lang } = useT();
   const route = useRoute();
   const status = useStatus();
-  useEffect(() => { loadTrouble(); const i = setInterval(() => refreshStatus(), 10000); return () => clearInterval(i); }, []);
+  useEffect(() => {
+    loadTrouble();
+    const refresh = () => { if (!document.hidden) refreshStatus(); };
+    const i = setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(i); document.removeEventListener('visibilitychange', refresh); };
+  }, []);
   const id = PAGE_IDS.includes(route.parts[0]) ? route.parts[0] : PAGE_IDS[0], Page = PAGES[id];
   const { data: prog } = useApi<{ done: number; total: number }>('/progress/summary', 30000);
   const { data: meta } = useApi<{ version: string; workspace: string; home: string }>('/meta');

@@ -20,7 +20,7 @@ DAC는 교육용 시뮬레이터가 아니라 **실제 Docker Engine을 설치·
 
 ```
 apps/server/        Fastify 5 (Node 26이 .ts를 직접 실행 — import 경로에 .ts, 지울 수 있는 타입 문법만)
-  main.ts           127.0.0.1 바인딩, 토큰 쿠키, Host/Origin 검사
+  main.ts           127.0.0.1 바인딩, 토큰 또는 세션 키, Host/Origin 검사
   actions.ts        Action Registry 핸들러 (ID → Engine API / docker CLI / helper)
   adapters/         docker.ts (Unix socket, API 버전 협상), system.ts
   lib/              jobs(작업 실행·마스킹), privileged(sudo -S / helper), verify(검증 조건), content, store(SQLite),

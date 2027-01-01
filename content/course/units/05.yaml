@@ -1,8 +1,16 @@
-goal: 컨테이너가 지금 어떤 상태인지, 왜 끝났는지를 종료 코드로 말하고, stop이 오래 걸리는 까닭을 찾을 수 있습니다.
+goal: 컨테이너가 지금 어떤 상태인지, 종료 원인을 코드와 로그로 좁히고, stop이 오래 걸리는 까닭을 찾을 수 있습니다.
 what: |
   컨테이너는 **첫 프로세스**(PID 1)가 사는 동안만 켜져 있습니다. 그것이 끝나면 컨테이너도 끝납니다. 이 한 가지로 "왜 바로 꺼졌지?"와 "왜 멈추는 데 10초나 걸리지?"를 모두 설명할 수 있습니다.
-  상태(status)는 `docker ps -a`로, 끝난 까닭은 **종료 코드**(exit code)로 봅니다.
+  상태(status)는 `docker ps -a`로, 끝난 까닭은 **종료 코드**(exit code), 로그와 이벤트를 함께 보고 좁힙니다. 명령 묶음의 마지막 종료 코드와 컨테이너의 ExitCode는 따로 봅니다.
 scene: scene-course-life
+study:
+  to: "containers"
+  path: [["states", "상태와 PID"], ["slow", "sleep이 PID 1"], ["init", "init이 PID 1"], ["ends", "종료 비교"]]
+  predict: "일시정지와 재시작 중 PID가 바뀌는 쪽은 어디일까요? 같은 sleep을 멈춰도 소요 시간이 다를까요?"
+  observe: "반복문이 끝난 뒤 `dacedu-c`의 현재 상태를 확인합니다. 중간 PID는 터미널 표에서 읽고 `dacedu-slow`와 `dacedu-init`의 Exit Code와 OOMKilled를 비교합니다."
+  explain: "137을 보고 메모리 부족이라고 결론 내리기 전에 무엇을 확인할까요?"
+  recover: "안 보이면 목록의 상태 필터를 전체로 바꿉니다. 종료 시각과 stop을 보낸 때를 비교하고 로그와 이벤트에서 다른 원인을 찾습니다."
+  coach: "pause는 프로세스를 보존하고 restart는 같은 컨테이너에서 새 프로세스를 시작합니다. 이 비교에서는 PID 1과 신호 전달 방식이 달라졌습니다. 137 하나로 신호의 발신자는 알 수 없습니다."
 sections:
 - title: 상태를 하나씩 바꿔 보기
   text: 명령을 하나씩 내리고, 그때마다 상태와 호스트에서 본 PID를 적습니다.
@@ -28,13 +36,13 @@ sections:
   - [docker run -d --name, 이름을 정해 뒤에서 켭니다.]
   - ['TIMEFORMAT=''%1R초''; time', '`time`은 뒤의 명령이 걸린 시간을 잽니다. 앞의 것은 그 시간을 소수점 한 자리로 적으라는 셸의 설정입니다.']
   - ['{{.State.OOMKilled}}', 메모리가 모자라 커널이 끝냈는지입니다.]
-  say: '`stop`은 **SIGTERM**(끝내 달라)을 보내고 10초를 기다린 뒤 **SIGKILL**(강제로 끝냄)을 보냅니다. PID 1은 SIGTERM을 스스로 처리하지 않으면 무시하게 되어 있어서, `sleep`은 끝까지 버티다 강제로 끝났습니다. 137 = 128+9(SIGKILL)입니다.'
+  say: '이 리눅스 예제의 `stop`은 **SIGTERM**(끝내 달라)을 보내고 기본 10초 안에 끝나지 않으면 **SIGKILL**(강제로 끝냄)을 보냅니다. PID 1은 SIGTERM을 스스로 처리하지 않으면 무시하게 되어 있어서, `sleep`은 끝까지 버티다 강제로 끝났습니다. 137 = 128+9(SIGKILL)입니다.'
 - title: --init을 붙이면
   half: true
   runs:
   - { id: init }
   say: '이번에는 docker-init이 PID 1이고 `sleep`은 그 자식입니다. docker-init이 신호를 전해 주고, 자식은 PID 1이 아니므로 바로 끝납니다. 143 = 128+15(SIGTERM)입니다. 앱이 SIGTERM을 받아 하던 일을 마치고 끝내는 것(graceful shutdown)이 가장 좋습니다.'
-- title: 왜 끝났나를 숫자로 가린다
+- title: 종료 코드와 당시 명령을 함께 읽기
   text: 위의 둘에, 할 일을 마친 것과 오류로 끝난 것과 `kill`한 것을 더해 견줍니다.
   side: true
   runs:
@@ -69,7 +77,7 @@ sections:
   - { id: restart }
   parts:
   - ['--restart on-failure:2', '오류(0이 아닌 코드)로 끝나면 두 번까지 다시 켭니다.']
-  - [docker logs, PID 1이 적은 출력을 봅니다.]
+  - [docker logs, 로그 드라이버가 수집한 표준 출력과 표준 오류를 봅니다.]
   - ['{{.RestartCount}}', 정책이 다시 켠 횟수입니다.]
   say: '처음 한 번과 다시 켠 두 번, 모두 세 번입니다. `always`와 `unless-stopped`는 끝날 때마다 다시 켭니다. 내가 `docker stop`으로 멈춘 것은 둘 다 그대로 두지만, Docker가 다시 시작하면 `always`는 그것도 켭니다. 기본값 `no`는 켜지 않습니다. 다시 켠다고 원인이 고쳐지지는 않습니다.'
 screens:
@@ -78,7 +86,7 @@ screens:
 mistake:
   title: 137은 메모리가 모자란 것이다
   text: '위의 `dacedu-slow`와 `dacedu-kill`은 137이지만 메모리와 상관이 없었습니다(`OOMKilled false`).'
-  say: '137은 **SIGKILL로 끝났다**는 뜻일 뿐입니다. `docker stop`의 10초가 지났거나, 누가 `docker kill`을 했거나, 메모리 한도를 넘었거나입니다. `OOMKilled`, 메모리 한도, 이벤트를 함께 봅니다. 메모리가 모자란 경우는 13단원에서 다룹니다.'
+  say: '이 실험에서는 SIGKILL로 끝났습니다. 앱이 직접 137을 반환할 수도 있습니다. `docker stop`의 10초가 지났거나, 누가 `docker kill`을 했거나, 메모리 한도를 넘었거나입니다. `OOMKilled`, 메모리 한도, 이벤트를 함께 봅니다. 메모리가 모자란 경우는 13단원에서 다룹니다.'
 try:
 - q: '`docker run`을 한 번 더 치면 멈춘 컨테이너가 다시 켜질까요?'
   a: 아닙니다. `run`은 늘 **새 컨테이너**를 만들려고 합니다. 이름이 같으면 겹친다고 실패합니다(Conflict). 있는 것을 다시 켜는 것은 `docker start`입니다. 이름을 안 적었다면 컨테이너가 하나씩 늘어납니다.

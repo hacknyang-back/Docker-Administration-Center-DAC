@@ -3,6 +3,14 @@ what: |
   **레지스트리**(registry)는 이미지를 보관하고 나눠 주는 서버입니다. Docker Hub가 대표적이고, 회사 안에 따로 둘 수도 있습니다. 올리는 것이 **push**, 받는 것이 **pull**입니다.
   어디로 올릴지는 **이미지의 이름**에 적습니다. `localhost:15000/dacedu-page:1.0`이라면 `localhost:15000`이 레지스트리의 주소입니다. 주소가 없으면 Docker Hub입니다.
 scene: scene-course-registry
+study:
+  to: "images"
+  path: [["start", "로컬 push"], ["ask", "태그 조회"], ["back", "다시 받기"], ["move", "같은 태그 교체"]]
+  predict: "같은 주소의 1.0 태그를 다시 받으면 항상 첫 판이 나올까요?"
+  observe: "이미지 목록에서 `localhost:15000/dacedu-page`의 태그와 Inspect의 RepoDigests를 확인합니다. 첫 push의 전체 다이제스트와 다시 받은 값, 교체 뒤 두 응답을 대조합니다."
+  explain: "배포한 내용을 나중에 다시 지정하려면 어떤 값을 기록해야 할까요?"
+  recover: "조회가 비면 주소와 포트를 확인합니다. 원래 저장소에 내용이 남아 있다면 기록한 다이제스트로 다시 받아 출력과 플랫폼을 확인합니다."
+  coach: "태그는 이동할 수 있습니다. 같은 저장소의 다이제스트와 플랫폼을 함께 기록합니다. 로컬 태그 목록만으로 서버에 업로드됐다는 결론을 내리지 않습니다."
 sections:
 - title: 올리고, 물어보기
   text: 이 컴퓨터에 레지스트리를 하나 켜고, 작은 이미지를 만들어 올립니다.
@@ -50,8 +58,8 @@ sections:
     - [다이제스트, '레지스트리와 주고받는 값. 어디서나 같습니다. 플랫폼이 여럿이면 Index의 것과 플랫폼마다의 매니페스트의 것이 따로 있습니다.']
     - [이미지 ID, '이 컴퓨터의 Docker가 붙인 값. 이 Engine(containerd store)에서는 다이제스트와 같게 보이지만 옛 방식에서는 다릅니다(04단원). 견줄 때 쓰지 않습니다.']
 screens:
-- { to: registry, label: Registry, see: '로컬 레지스트리의 이미지와 태그를 보고, Docker Hub에서 찾습니다.' }
-- { to: images, label: 이미지, see: '이미지를 눌러 태그를 붙이고 올립니다.' }
+- { to: registry, label: Registry, see: '이 화면의 로컬 조회는 5000·5001번입니다. 실습의 15000번은 위의 curl로 저장소와 태그를 확인합니다.' }
+- { to: images, label: 이미지, see: '로컬 이미지의 태그와 Inspect의 RepoDigests를 대조합니다. 주소 없는 push는 실행하지 않습니다.' }
 mistake:
   title: 태그가 같으니 같은 이미지다
   text: 고친 이미지를 **같은 태그** `1.0`으로 다시 올립니다. 그리고 태그와 처음의 다이제스트로 각각 받습니다.
@@ -64,7 +72,7 @@ mistake:
   say: 같은 `1.0`인데 내용이 바뀌었습니다. 서버마다 받은 때가 다르면 **다른 것이 돌게** 됩니다. 한 번 올린 버전 태그는 덮어쓰지 말고 새 버전을 올립니다.
 try:
 - q: '주소를 안 적은 `docker push dacedu-page:1.0`은 어디로 갈까요?'
-  a: '**Docker Hub**로 갑니다. `docker.io/library/dacedu-page`로 읽는데, `library`는 공식 이미지의 자리라 거절됩니다. Hub에 올리려면 `내아이디/dacedu-page:1.0`처럼 이름을 붙입니다. 아래처럼 짧은 이름으로 쓰던 이미지도 모두 Hub에서 받은 것입니다. 이 문제는 직접 올려 보지 않고 답만 봅니다.'
+  a: '**Docker Hub**로 갑니다. `docker.io/library/dacedu-page`로 읽는데, `library`는 공식 이미지의 자리라 거절됩니다. Hub에 올리려면 `내아이디/dacedu-page:1.0`처럼 이름을 붙입니다. 아래 조회에는 로컬에 nginx:alpine도 필요합니다. 아래처럼 짧은 이름으로 쓰던 이미지도 모두 Hub에서 받은 것입니다. 이 문제는 직접 올려 보지 않고 답만 봅니다.'
   runs:
   - { id: noname }
 - interview: true

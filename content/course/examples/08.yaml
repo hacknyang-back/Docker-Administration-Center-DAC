@@ -11,7 +11,7 @@ examples:
     cat > Dockerfile <<'EOF'
     FROM node:22-alpine
     WORKDIR /app
-    COPY server.js .
+    COPY --chmod=0644 server.js .
     ENV MESSAGE=안녕
     EXPOSE 3000
     USER node
@@ -131,9 +131,9 @@ examples:
   kind: fail
   cmd: |
     printf 'FROM busybox\nARG TOKEN\nCMD sleep 3600\n' > Dockerfile.bad
-    docker build --check -f Dockerfile.bad .
+    docker build --check --progress=quiet -f Dockerfile.bad .
   exit: 1
-  expect: ['JSONArgsRecommended', 'SecretsUsedInArgOrEnv']
+  expect: ['^Check complete, 2 warnings have been found!$', '^WARNING: JSONArgsRecommended - ', '^WARNING: SecretsUsedInArgOrEnv - ', '^Dockerfile\.bad:2$', '^Dockerfile\.bad:3$']
   verifies: [build-checks]
 - id: ignore
   kind: ok

@@ -6,7 +6,7 @@ import { setImport } from '../lib/composeImport';
 import { cmdText, empty, parseDockerRun, toCompose } from '../lib/dockerRun';
 import { route as path_ } from '../lib/route';
 import { SCENES } from '../../../../packages/visual/scenes/index';
-import { useApi, get, post, shortId, fmtBytes, fmtAgo, cname } from '../lib/api';
+import { useEngineEvents, useApi, get, post, shortId, fmtBytes, fmtAgo, cname } from '../lib/api';
 import { go, toast } from '../lib/state';
 import { PageHead, Card, NeedDocker, StateBadge, Cmd, Dialog, Field, Tabs, KV, JsonView, Badge, Callout, Empty, RealBadge, SearchBox, FilterChips, usePaged, ErrorState } from '../components/ui';
 import { t, tr, useT } from '../lib/i18n';
@@ -27,6 +27,7 @@ type CFilter = 'all' | 'running' | 'stopped' | 'compose' | 'dac';
 function List() {
   useT();
   const { data, error, reload } = useApi<any[]>('/docker/containers/json?all=1', 5000);
+  useEngineEvents(reload);
   const [q, setQ] = useState('');
   const [f, setF] = useState<CFilter>('all');
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -37,8 +38,8 @@ function List() {
   const { view, pager } = usePaged(rows, 25);
   const act = async (id: string, a: string, args: any = {}) => { await runAction('container.' + a, { id, name: id, ...args }, a === 'remove' ? whileRunning(args.force) : {}).catch(() => {}); reload(); };
   // only what the search and filter show: a row ticked earlier and hidden since is not in view when the button is pressed
-  const targets = rows.map(cname).filter((n) => sel.has(n)), hidden = all.filter((c) => sel.has(cname(c))).length - targets.length, allOn = rows.length > 0 && targets.length === rows.length;
-  const bulk = async (a: string) => { for (const id of targets) { const on = a === 'remove' && all.some((c) => cname(c) === id && ['running', 'paused', 'restarting'].includes(c.State)); await runAction('container.' + a, { id, name: id, force: on }, whileRunning(on)).catch(() => {}); } setSel(new Set([...sel].filter((n) => !targets.includes(n)))); reload(); };
+  const targets = rows.filter((c) => sel.has(c.Id)), hidden = all.filter((c) => sel.has(c.Id)).length - targets.length, allOn = rows.length > 0 && targets.length === rows.length;
+  const bulk = async (a: string) => { for (const c of targets) { const id = c.Id, on = a === 'remove' && ['running', 'paused', 'restarting'].includes(c.State); await runAction('container.' + a, { id, name: cname(c), force: on }, whileRunning(on)).catch(() => {}); } setSel(new Set([...sel].filter((n) => !targets.some(c => c.Id === n)))); reload(); };
   const count = (k: CFilter) => (data ? all.filter((c) => is(c, k)).length : undefined); // unknown is not 0
   return (
     <>
@@ -53,16 +54,16 @@ function List() {
         </div>
         <div className="toolbar" style={{ paddingTop: 0 }}>
           {sel.size > 0 ? <><b className="small">{tr(`${targets.length}개 선택됨`, `${targets.length} selected`)}</b><button className="btn sm" disabled={!targets.length} onClick={() => bulk('start')}><Play />{tr('시작', 'Start')}</button><button className="btn sm" disabled={!targets.length} onClick={() => bulk('stop')}><Square />{tr('중지', 'Stop')}</button><button className="btn sm danger" disabled={!targets.length} onClick={() => bulk('remove')}><Trash2 />{tr('삭제', 'Remove')}</button><button className="btn sm ghost" onClick={() => setSel(new Set())}>{tr('선택 해제', 'Clear')}</button>
-            <span className="small mono" style={{ flexBasis: '100%', order: 9, maxHeight: 66, overflowY: 'auto', overflowWrap: 'anywhere' }}>{targets.join(', ')}{hidden > 0 && <span className="muted"> {tr(`(검색·필터로 가려진 ${hidden}개는 제외)`, `(${hidden} hidden by the search or filter are left out)`)}</span>}</span></>
+            <span className="small mono" style={{ flexBasis: '100%', order: 9, maxHeight: 66, overflowY: 'auto', overflowWrap: 'anywhere' }}>{targets.map(cname).join(', ')}{hidden > 0 && <span className="muted"> {tr(`(검색·필터로 가려진 ${hidden}개는 제외)`, `(${hidden} hidden by the search or filter are left out)`)}</span>}</span></>
             : <span className="small muted hide-sm">{tr('행을 선택하면 일괄 시작·중지·삭제할 수 있습니다.', 'Select rows to start, stop or remove them together.')}</span>}
-          <label className="check show-sm"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(cname)) : new Set())} />{tr('검색·필터 결과 전체 선택', 'Select all filtered')}</label>
+          <label className="check show-sm"><input type="checkbox" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(c => c.Id)) : new Set())} />{tr('검색·필터 결과 전체 선택', 'Select all filtered')}</label>
           <span className="spacer" />
           <button className="btn sm" onClick={() => runAction('container.prune').then(reload).catch(() => {})}><Trash2 />{tr('중지된 컨테이너 정리', 'Prune stopped')}</button>
           <RealBadge />
         </div>
-        {error && !data ? <ErrorState error={error} onRetry={reload} /> : <div className="table-wrap flush">
+        {error && (!data || !data.length) ? <ErrorState error={error} onRetry={reload} /> : <div className="table-wrap flush">
           <table className="t stack">
-            <thead><tr><th style={{ width: 30 }}><input type="checkbox" aria-label={tr('검색·필터 결과 전체 선택', 'Select all filtered')} checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(cname)) : new Set())} /></th>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" aria-label={tr('검색·필터 결과 전체 선택', 'Select all filtered')} checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(rows.map(c => c.Id)) : new Set())} /></th>
               <th>{tr('이름', 'Name')}</th><th>{tr('상태', 'State')}</th><th>{tr('이미지', 'Image')}</th><th>{tr('포트', 'Ports')}</th><th className="hide-sm">{tr('생성', 'Created')}</th><th><span className="sr-only">{tr('작업', 'Actions')}</span></th></tr></thead>
             <tbody>
               {!data && [0, 1, 2].map((i) => <tr key={i}><td colSpan={7}><span className="skel" style={{ height: 16, width: `${70 - i * 12}%` }} /></td></tr>)}
@@ -71,20 +72,20 @@ function List() {
                 const health = /\((healthy|unhealthy|health: starting)\)/.exec(c.Status)?.[1];
                 const proj = c.Labels?.['com.docker.compose.project'];
                 return (
-                  <tr key={c.Id} className={sel.has(name) ? 'sel' : ''}>
-                    <td className="cell-check"><input type="checkbox" aria-label={name} checked={sel.has(name)} onChange={(e) => { const s = new Set(sel); e.target.checked ? s.add(name) : s.delete(name); setSel(s); }} /></td>
+                  <tr key={c.Id} className={sel.has(c.Id) ? 'sel' : ''}>
+                    <td className="cell-check"><input type="checkbox" aria-label={name} checked={sel.has(c.Id)} onChange={(e) => { const s = new Set(sel); e.target.checked ? s.add(c.Id) : s.delete(c.Id); setSel(s); }} /></td>
                     <td className="cell-name"><a href={`#/${path_('containers', name)}`}><b>{name}</b></a>
                       <div className="row small muted" style={{ gap: 6, marginTop: 2 }}><code>{shortId(c.Id)}</code>{proj && <span title="com.docker.compose.project">compose: {proj}</span>}{c.Labels?.['com.hacknyang.dac.managed'] && <Badge>{tr('DAC 실습', 'DAC lab')}</Badge>}</div></td>
                     <td data-label={tr('상태', 'State')}><StateBadge state={c.State} health={health} /><div className="small muted nowrap">{c.Status}</div></td>
                     <td data-label={tr('이미지', 'Image')}><span className="ellipsis mono small" title={c.Image}>{c.Image}</span></td>
-                    <td className="small mono" data-label={tr('포트', 'Ports')}>{(c.Ports ?? []).filter((p: any) => p.PublicPort).map((p: any) => <div key={p.IP + p.PublicPort} className="nowrap">{p.IP === '0.0.0.0' || p.IP === '::' ? '' : p.IP + ':'}{p.PublicPort}→{p.PrivatePort}/{p.Type} {p.IP !== '::' && <a href={`http://127.0.0.1:${p.PublicPort}`} target="_blank" rel="noreferrer" aria-label={tr(`포트 ${p.PublicPort} 열기`, `Open port ${p.PublicPort}`)}><ExternalLink size={12} /></a>}</div>)}</td>
+                    <td className="small mono" data-label={tr('포트', 'Ports')}>{(c.Ports ?? []).filter((p: any) => p.PublicPort).map((p: any) => <div key={[p.IP, p.PublicPort, p.PrivatePort, p.Type].join('|')} className="nowrap">{p.IP === '0.0.0.0' || p.IP === '::' ? '' : p.IP + ':'}{p.PublicPort}→{p.PrivatePort}/{p.Type} {p.Type === 'tcp' && ['127.0.0.1','0.0.0.0'].includes(p.IP) && <a href={`http://127.0.0.1:${p.PublicPort}`} target="_blank" rel="noreferrer" aria-label={tr(`포트 ${p.PublicPort} 열기`, `Open port ${p.PublicPort}`)}><ExternalLink size={12} /></a>}</div>)}</td>
                     <td className="small muted nowrap hide-sm">{fmtAgo(c.Created * 1000)}</td>
                     <td className="actions">
-                      {running ? <button className="btn sm icon" title={tr('중지', 'Stop')} aria-label={tr(`${name} 중지`, `Stop ${name}`)} onClick={() => act(name, 'stop')}><Square /></button> : <button className="btn sm icon" title={tr('시작', 'Start')} aria-label={tr(`${name} 시작`, `Start ${name}`)} onClick={() => act(name, 'start')}><Play /></button>}{' '}
-                      <button className="btn sm icon" title={tr('재시작', 'Restart')} aria-label={tr(`${name} 재시작`, `Restart ${name}`)} onClick={() => act(name, 'restart')}><RotateCw /></button>{' '}
+                      {running ? <button className="btn sm icon" title={tr('중지', 'Stop')} aria-label={tr(`${name} 중지`, `Stop ${name}`)} onClick={() => act(c.Id, 'stop')}><Square /></button> : <button className="btn sm icon" title={tr('시작', 'Start')} aria-label={tr(`${name} 시작`, `Start ${name}`)} onClick={() => act(c.Id, 'start')}><Play /></button>}{' '}
+                      <button className="btn sm icon" title={tr('재시작', 'Restart')} aria-label={tr(`${name} 재시작`, `Restart ${name}`)} onClick={() => act(c.Id, 'restart')}><RotateCw /></button>{' '}
                       <button className="btn sm icon" title={tr('로그', 'Logs')} aria-label={tr(`${name} 로그`, `${name} logs`)} onClick={() => go(`containers/${name}/logs`)}><ScrollText /></button>{' '}
                       <button className="btn sm icon" title={tr('터미널', 'Terminal')} aria-label={tr(`${name} 터미널`, `${name} terminal`)} disabled={!running} onClick={() => go(`containers/${name}/terminal`)}><TerminalSquare /></button>{' '}
-                      <button className="btn sm icon danger" title={tr('삭제', 'Remove')} aria-label={tr(`${name} 삭제`, `Remove ${name}`)} onClick={() => act(name, 'remove', { force: running })}><Trash2 /></button>
+                      <button className="btn sm icon danger" title={tr('삭제', 'Remove')} aria-label={tr(`${name} 삭제`, `Remove ${name}`)} onClick={() => act(c.Id, 'remove', { force: running })}><Trash2 /></button>
                     </td>
                   </tr>
                 );
@@ -216,40 +217,62 @@ function Detail({ id, tab = 'overview' }: { id: string; tab?: string }) {
 const STATES = ['created', 'running', 'paused', 'restarting', 'exited', 'dead'];
 function Overview({ c, reload }: { c: any; reload: () => void }) {
   const st = c.State; const name = c.Name.slice(1);
-  const ports = Object.entries(c.NetworkSettings.Ports ?? {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => ({ k, ...b })));
+  const ports = Object.entries((c.State.Running && c.NetworkSettings.Ports) || {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => ({ k, ...b })));
   const [rename, setRename] = useState(name);
   const [restart, setRestart] = useState(c.HostConfig.RestartPolicy?.Name || 'no');
-  const [check, setCheck] = useState<any>(null);
-  const exitHint: Record<number, string> = { 0: '정상 종료', 1: '애플리케이션 오류', 125: 'docker run 자체 실패', 126: '명령을 실행할 수 없음(권한)', 127: '명령을 찾을 수 없음', 137: 'SIGKILL (OOM 또는 kill)', 139: 'Segmentation fault', 143: 'SIGTERM으로 정상 종료' };
+  const exitHint: Record<number, string> = {
+    0: '프로세스가 성공을 보고함', 1: '오류 가능성 · 로그 확인', 126: '실행 권한 등 확인', 127: '명령 경로 확인',
+    137: 'SIGKILL 가능성 · stop 시간 초과, kill, 메모리 한도와 이벤트 확인', 139: 'SIGSEGV 가능성', 143: 'SIGTERM 가능성',
+  };
+  const exited = st.Status === 'exited' || st.Status === 'dead';
   return (
     <div className="grid g2">
-      <Card title="상태 전이" extra={<RealBadge />}>
-        <div className="row" style={{ gap: 6 }}>{STATES.map((s, i) => <span key={s} className="row" style={{ gap: 6 }}><Badge kind={st.Status === s ? (s === 'running' ? 'ok' : s === 'exited' || s === 'dead' ? 'err' : 'warn') : undefined}>{st.Status === s ? '● ' : ''}{s}</Badge>{i < STATES.length - 1 && <span className="muted">→</span>}</span>)}</div>
-        <KV rows={[['Exit Code', st.Running ? '—' : <>{st.ExitCode} <span className="muted small">{exitHint[st.ExitCode]}</span></>], ['OOMKilled', String(st.OOMKilled)], ['Restart Count', c.RestartCount], ['Health', st.Health ? <>{st.Health.Status} · 실패 연속 {st.Health.FailingStreak}</> : '없음'], ['PID (호스트)', st.Pid || '—'], ['시작', st.StartedAt?.slice(0, 19).replace('T', ' ')], ['종료', st.FinishedAt?.startsWith('0001') ? '—' : st.FinishedAt?.slice(0, 19).replace('T', ' ')]]} />
+      <Card title="현재 상태" extra={<RealBadge />}>
+        <div className="row" style={{ gap: 6 }}>{STATES.map(s => <Badge key={s} kind={st.Status === s ? 'info' : undefined}>{st.Status === s ? '● ' : ''}{s}</Badge>)}</div>
+        <KV rows={[['Exit Code', exited && st.ExitCode != null ? <>{st.ExitCode} <span className="muted small">{exitHint[st.ExitCode]}</span></> : '—'], ['OOMKilled', st.OOMKilled?.toString()], ['Restart Count', c.RestartCount], ['Health', st.Health ? <>{st.Health.Status} · 실패 연속 {st.Health.FailingStreak}</> : '없음'], ['PID (호스트)', st.Pid || '—'], ['시작', st.StartedAt?.startsWith('0001') ? '—' : st.StartedAt?.slice(0, 19).replace('T', ' ')], ['종료', st.FinishedAt?.startsWith('0001') ? '—' : st.FinishedAt?.slice(0, 19).replace('T', ' ')]]} />
         {st.Health?.Log?.length > 0 && <details><summary className="small">최근 healthcheck 결과</summary><LogBox text={st.Health.Log.map((l: any) => `[${l.ExitCode}] ${l.Output}`).join('\n')} max={160} /></details>}
       </Card>
       <Card title="관계" extra={<RealBadge />}><Relation c={c} /></Card>
       <Card title="포트 · 접속 확인">
-        {ports.length ? ports.map((p) => (
-          <div key={p.k + p.HostPort} className="row mb"><code>{p.HostIp || '0.0.0.0'}:{p.HostPort} → {p.k}</code>
-            <button className="btn sm" onClick={async () => setCheck(await post('/http-check', { url: `http://127.0.0.1:${p.HostPort}` }))}><Globe />HTTP 확인</button>
-            <a className="btn sm" href={`http://127.0.0.1:${p.HostPort}`} target="_blank" rel="noreferrer"><ExternalLink />열기</a></div>)) : <p className="small muted">게시된 포트가 없습니다. EXPOSE만으로는 호스트에서 접속할 수 없어요.</p>}
-        {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{String(check.body ?? '').slice(0, 120)}</code></Callout>}
+        {ports.length ? <>
+          <p className="small muted">게시 정보만으로 앱의 응답은 알 수 없습니다. HTTP 확인은 이 호스트의 127.0.0.1로 연결되는 TCP 포트에서만 합니다.</p>
+          {ports.map(p => <PortCheck key={[c.Id, st.StartedAt, p.k, p.HostIp, p.HostPort].join('/')} port={p} />)}
+        </> : <p className="small muted">현재 게시된 포트가 없습니다. EXPOSE는 포트 설명입니다. 생성 시 요청한 값은 Inspect의 HostConfig.PortBindings에서 확인하세요.</p>}
       </Card>
       <Card title="설정 변경 (rename · update)">
         <div className="row"><input className="input mono" style={{ maxWidth: 240 }} value={rename} onChange={(e) => setRename(e.target.value)} /><button className="btn" disabled={rename === name} onClick={() => runAction('container.rename', { name, newName: rename }).then(() => go(path_('containers', rename))).catch(() => {})}>이름 변경</button></div>
         <div className="row mt"><select className="input" style={{ maxWidth: 240 }} value={restart} onChange={(e) => setRestart(e.target.value)}>{['no', 'on-failure', 'always', 'unless-stopped'].map((r) => <option key={r}>{r}</option>)}</select><button className="btn" onClick={() => runAction('container.update', { name, restart }).then(reload).catch(() => {})}>재시작 정책 적용</button></div>
-        <KV rows={[['이미지', <code>{c.Config.Image}</code>], ['명령', <code>{[...(c.Config.Entrypoint ?? []), ...(c.Config.Cmd ?? [])].join(' ')}</code>], ['메모리 제한', c.HostConfig.Memory ? fmtBytes(c.HostConfig.Memory) : '무제한'], ['CPU', c.HostConfig.NanoCpus ? c.HostConfig.NanoCpus / 1e9 + ' cores' : '무제한'], ['로그 드라이버', c.HostConfig.LogConfig?.Type]]} />
+        <KV rows={[['생성 시 이미지 이름', <code>{c.Config.Image}</code>], ['이미지 ID', c.Image && <code>{c.Image}</code>], ['명령', <code>{[...(c.Config.Entrypoint ?? []), ...(c.Config.Cmd ?? [])].join(' ')}</code>], ['메모리 제한', c.HostConfig.Memory ? fmtBytes(c.HostConfig.Memory) : '무제한'], ['CPU', c.HostConfig.NanoCpus ? c.HostConfig.NanoCpus / 1e9 + ' cores' : '무제한'], ['로그 드라이버', c.HostConfig.LogConfig?.Type]]} />
       </Card>
     </div>
   );
+}
+
+function PortCheck({ port: p }: { port: { k: string; HostIp: string; HostPort: string } }) {
+  const [check, setCheck] = useState<any>(null);
+  const [pending, setPending] = useState(false);
+  const local = p.k.endsWith('/tcp') && ['127.0.0.1', '0.0.0.0'].includes(p.HostIp) && !!p.HostPort;
+  const url = `http://127.0.0.1:${p.HostPort}`;
+  const probe = async () => {
+    setPending(true); setCheck(null);
+    try { setCheck(await post('/http-check', { url })); }
+    catch (e) { toast('err', (e as Error).message); }
+    finally { setPending(false); }
+  };
+  return <div className="mb">
+    <div className="row"><code>{p.HostIp || '?'}:{p.HostPort || '?'} → {p.k}</code>
+      {local && <><button className="btn sm" disabled={pending} onClick={probe}><Globe />HTTP 확인</button>
+        <a className="btn sm" href={url} target="_blank" rel="noreferrer"><ExternalLink />열기</a></>}
+    </div>
+    {check && <Callout kind={check.ok && check.status < 400 ? 'ok' : 'err'}>마지막 확인 · {url} · HTTP {check.status || '연결 실패'} · {check.ms}ms <code className="small">{String(check.body ?? '').slice(0, 120)}</code></Callout>}
+  </div>;
 }
 
 /** Container ↔ image / networks / volumes / ports relationship diagram (real data). */
 function Relation({ c }: { c: any }) {
   const nets = Object.entries(c.NetworkSettings.Networks ?? {});
   const mounts = c.Mounts ?? [];
-  const ports = Object.entries(c.NetworkSettings.Ports ?? {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => `${b.HostPort}→${k}`));
+  const ports = Object.entries((c.State.Running && c.NetworkSettings.Ports) || {}).flatMap(([k, bs]: any) => (bs ?? []).map((b: any) => `${b.HostPort}→${k}`));
   const rows = Math.max(nets.length, mounts.length, 1);
   const cy = Math.max(rows * 31 + 92, 150); const H = Math.max(rows * 62 + 110, cy + 80); const W = 560;
   const rowY = (i: number, n: number) => cy - (n * 62 - 10) / 2 + i * 62;

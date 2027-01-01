@@ -54,6 +54,18 @@ describe('the file editor', () => {
     for (const overwrite of [false, true]) expect((await save({ path: 'a/한글.txt', content: 'x', base: null, overwrite })).statusCode).toBe(415);
     expect(readFileSync(p)).toEqual(cp949);
   });
+  it('returns no duplicate content for the current base and notices a same-size edit', async () => {
+    const path='poll/test.txt';
+    const file=put(path,'old');
+    const url='/api/files?path='+path;
+    const read=async (hash?:string) => (await app.inject({method:'GET',url,headers:hash?{'x-dac-file-hash':hash}:{}})).json();
+    const initial=await read();
+    expect(initial.content).toBe('old');
+    expect(await read(initial.hash)).toEqual({path,unchanged:true});
+    writeFileSync(file,'new');
+    expect((await read(initial.hash)).content).toBe('new');
+    expect((await save({path,content:'draft',base:initial.hash})).statusCode).toBe(409);
+  });
   it('a UTF-8 file keeps its byte order mark, its permissions and its inode', async () => {
     const p = put('a/b.txt', '\uFEFF가\n'); chmodSync(p, 0o640); const ino = statSync(p).ino;
     const r = (await get('/files?path=a/b.txt')).json(); expect(r.content).toBe('\uFEFF가\n');
@@ -169,6 +181,13 @@ describe('the drawing of the containers', () => {
   const one = (id: string, o: any = {}) => ({ Id: id, Name: `/${id}`, Config: { Image: 'x', Labels: o.labels ?? {}, Env: [], ...o.config }, State: { Status: 'running', Running: true }, HostConfig: {}, NetworkSettings: { Networks: { n: { Aliases: o.dns ?? [] } }, Ports: {} }, Mounts: (o.binds ?? []).map((Source: string) => ({ Type: 'bind', Source })) });
   const draw = async (...cs: any[]) => { containers = cs.map((c) => ({ Id: c.Id, Names: [c.Name], Labels: {} })); inspect = Object.fromEntries(cs.map((c) => [`/containers/${c.Id}/json`, c])); return (await quick(() => get('/topology'))).json(); };
   const db = one('db', { dns: ['db'], config: { ExposedPorts: { '5432/tcp': {} } } });
+  it('does not draw a requested port as a current binding', async () => {
+    const requested = { '80/tcp': [{ HostIp: '127.0.0.1', HostPort: '8080' }] };
+    const off = { ...one('off'), State: { Running: false, Status: 'exited' }, HostConfig: { PortBindings: requested } };
+    const on = { ...one('on'), NetworkSettings: { Ports: requested } };
+    const r = await draw(off, on);
+    expect(r.containers.map((c: any) => c.ports)).toEqual([[], [{ host: '127.0.0.1:8080', target: '80/tcp' }]]);
+  });
   it('a line of a mounted file is shown without its secret', async () => {
     const p = put('m/app.conf', 'url = postgres://app:hunter2@db:5432/x\n'); const r = await draw(one('app', { binds: [p] }), db);
     expect(r.hints).toMatchObject([{ from: 'app', to: 'db', via: 'file' }]); expect(JSON.stringify(r)).not.toContain('hunter2');

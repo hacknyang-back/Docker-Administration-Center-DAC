@@ -6,9 +6,9 @@ import { authHeaders, signedOut, wsProtocols } from './session';
 
 export class ApiError extends Error { status: number; code: string; jobId?: string; constructor(m: string, s: number, c: string, j?: string) { super(m); this.status = s; this.code = c; this.jobId = j; } }
 
-export async function http<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+export async function http<T = any>(method: string, url: string, body?: unknown, fileHash?: string): Promise<T> {
   const auth = authHeaders();
-  const r = await fetch('/api' + url, { method, headers: { ...auth, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit' });
+  const r = await fetch('/api' + url, { method, headers: { ...auth, ...(fileHash ? { 'X-DAC-File-Hash': fileHash } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit' });
   const text = await r.text();
   let j: any = null; try { j = text ? JSON.parse(text) : null; } catch { j = text; }
   if (r.status === 401 && j?.error === 'login_required' && auth.Authorization === authHeaders().Authorization) signedOut.set(true); // not for a late answer from before another tab signed in
@@ -33,11 +33,12 @@ export function useApi<T = any>(url: string | null, poll = 0) {
   const [st, setSt] = useState<{ url: string | null; data: T | null; error: ApiError | null }>({ url, data: null, error: null });
   const [loading, setLoading] = useState(!!url);
   const want = useRef<string | null>(null); // what is on screen now; an answer for anything else is dropped
+  const epoch = useRef(0);
   const at = useRef(0), sent = useRef(0), shown = useRef(0);
   const load = useCallback(async () => {
     if (!url) return;
-    const n = ++sent.current;
-    const late = () => want.current !== url || n < shown.current; // a slow older answer must not replace a newer one
+    const n = ++sent.current, gen = epoch.current;
+    const late = () => epoch.current !== gen || want.current !== url || n < shown.current; // a slow older answer must not replace a newer one
     setLoading(true);
     try {
       const data = await get<T>(url); if (late()) return;
@@ -48,15 +49,23 @@ export function useApi<T = any>(url: string | null, poll = 0) {
       setSt((p) => ({ url, data: p.url === url ? p.data : null, error }));
       // 404 = the thing is gone, which the page itself says; that is an answer, not a failed read. So is a Compose plan that cannot be made.
       report(id, error.status === 404 || (error.status === 400 && url.startsWith('/compose/plan')) ? null : { what: `GET ${url.replace(/\?.*/, '')}`, message: error.message, code: error.code, at: at.current, retry: load });
-    } finally { if (want.current === url) setLoading(false); }
+    } finally { if (!late() && n === sent.current) setLoading(false); }
   }, [url, id]);
   useEffect(() => {
     want.current = url; at.current = 0; setLoading(!!url);
-    let busy = false;
-    const tick = async () => { if (busy) return; busy = true; await load(); busy = false; }; // a slow Engine must not collect a queue of polls
+    let busy = false, queued = false, done = false;
+    const tick = async () => {
+      if (done || (poll && document.hidden) || busy) return;
+      busy = true;
+      await load();
+      busy = false;
+      if (queued) { queued = false; tick(); }
+    };
+    const resume = () => { if (!document.hidden) { if (busy) queued = true; else tick(); } };
+    if (poll) document.addEventListener('visibilitychange', resume);
     tick();
     const t = poll ? setInterval(tick, poll) : null;
-    return () => { want.current = null; report(id, null); if (t) clearInterval(t); };
+    return () => { done = true; epoch.current++; document.removeEventListener('visibilitychange', resume); want.current = null; report(id, null); if (t) clearInterval(t); };
   }, [load, poll, url, id]);
   const cur = st.url === url;
   return { data: cur ? st.data : null, error: cur ? st.error : null, loading, reload: load };
@@ -119,3 +128,30 @@ export const fmtDur = (s: number) => { const d = Math.floor(s / 86400), h = Math
 
 /** Text of a GET /cli/:name result (stdout lines, or stderr on failure). */
 export const cliText = (r: any): string => !r ? '' : r.code !== 0 ? (r.stderr || `exit ${r.code}`) : typeof r.data === 'string' ? r.data : (r.data ?? []).map((x: unknown) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n');
+
+/** Events invalidate a read, never patch a list. Polling still closes gaps. Coalesce
+ * bursts without perpetually postponing refresh on a busy daemon. */
+export function useEngineEvents(reload: () => Promise<void>) {
+  const refresh = useRef(reload); refresh.current = reload;
+  const since = useRef(Math.floor(Date.now() / 1000));
+  const timer = useRef(0), busy = useRef(false), pending = useRef(false);
+  const schedule = () => {
+    if (document.hidden || timer.current) return;
+    if (busy.current) { pending.current = true; return; }
+    timer.current = window.setTimeout(async () => {
+      timer.current = 0;
+      if (document.hidden) return;
+      busy.current = true;
+      try { await refresh.current(); } finally {
+        busy.current = false;
+        if (pending.current) { pending.current = false; schedule(); }
+      }
+    }, 250);
+  };
+  const connected = useRef(false);
+  useWs('/events?since=' + since.current, e => {
+    if (e?.open) { if (connected.current) schedule(); connected.current = true; }
+    if (e?.closed || (['container','image','network','volume'].includes(e?.Type) && !String(e.Action).startsWith('exec_'))) schedule();
+  }, () => '/events?since=' + Math.floor(Date.now() / 1000));
+  useEffect(() => () => { clearTimeout(timer.current); pending.current = false; }, []);
+}

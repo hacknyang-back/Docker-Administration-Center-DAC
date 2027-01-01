@@ -1,6 +1,6 @@
 {
  "unit": "14",
- "date": "2026-12-31",
+ "date": "2027-01-01",
  "env": {
   "engine": "29.1.3",
   "compose": "2.40.3+ds1-0ubuntu1~22.04.1",
@@ -60,7 +60,7 @@
   },
   "setup": {
    "kind": "ok",
-   "cmd": "docker run -d --name dacedu-web -p 127.0.0.1:18141:80 nginx:alpine > /dev/null\ndocker run -d --name dacedu-client busybox sleep 600 > /dev/null\ndocker run -d --name dacedu-local --init -p 127.0.0.1:18143:80 busybox httpd -f -p 127.0.0.1:80 > /dev/null\ndocker run -d --name dacedu-sick --init --health-cmd 'curl -f http://127.0.0.1' --health-interval 1s --health-retries 2 busybox httpd -f -h /etc > /dev/null\ndocker volume create dacedu-data > /dev/null\ndocker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1\nmkdir site page; echo 안녕 > site/index.html; printf 'FROM busybox\\nCOPY indx.html /\\n' > site/Dockerfile\necho '첫째 글' > page/index.html; printf 'FROM nginx:alpine\\nCOPY index.html /usr/share/nginx/html/\\n' > page/Dockerfile\ndocker build -q -t dacedu-page page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null\nprintf 'FROM busybox\\nCMD [\"uname\", \"-m\"]\\n' > Dockerfile.cpu; docker build -q --platform linux/arm64 -t dacedu-cpu:arm - < Dockerfile.cpu > /dev/null\npython3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('locked.sock')\"; chmod 000 locked.sock",
+   "cmd": "docker run -d --name dacedu-web -p 127.0.0.1:18141:80 nginx:alpine > /dev/null\ndocker run -d --name dacedu-client busybox sleep 600 > /dev/null\ndocker run -d --name dacedu-local --init -p 127.0.0.1:18143:80 busybox httpd -f -p 127.0.0.1:80 > /dev/null\ndocker run -d --name dacedu-sick --init --health-cmd 'curl -f http://127.0.0.1' --health-interval 1s --health-retries 2 busybox httpd -f -h /etc > /dev/null\ndocker volume create dacedu-data > /dev/null\ndocker run --name dacedu-oom --memory 32m --memory-swap 32m busybox sh -c 'tail /dev/zero' > /dev/null 2>&1\nmkdir site page; echo 안녕 > site/index.html; printf 'FROM busybox\\nCOPY indx.html /\\n' > site/Dockerfile\necho '첫째 글' > page/index.html; printf 'FROM nginx:alpine\\nCOPY --chmod=0644 index.html /usr/share/nginx/html/\\n' > page/Dockerfile\ndocker build -q -t dacedu-page page > /dev/null; docker run -d --name dacedu-page -p 127.0.0.1:18144:80 dacedu-page > /dev/null\nprintf 'FROM busybox\\nCMD [\"uname\", \"-m\"]\\n' > Dockerfile.cpu; docker build -q --platform linux/arm64 -t dacedu-cpu:arm - < Dockerfile.cpu > /dev/null\npython3 -c \"import socket; socket.socket(socket.AF_UNIX).bind('locked.sock')\"; chmod 000 locked.sock",
    "out": "",
    "exit": 0
   },
@@ -196,7 +196,7 @@
   "s-health": {
    "kind": "ok",
    "cmd": "docker ps --filter name=dacedu-sick --format '{{.Names}} | {{.Status}}'",
-   "out": "dacedu-sick | Up About a minute (unhealthy)",
+   "out": "dacedu-sick | Up 50 seconds (unhealthy)",
    "exit": 0,
    "varies": [
     "지난 시간"
@@ -217,7 +217,7 @@
   "s-build": {
    "kind": "fail",
    "cmd": "docker build --progress plain -t dacedu-site site 2>&1 | grep -o 'ERROR.*' | tail -1; exit ${PIPESTATUS[0]}",
-   "out": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gpjcdhucjalz2613n7hwp9kaq::ytjnm8hoe9eo4tzpmvhnj1qkc: \"/indx.html\": not found",
+   "out": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gpjcdhucjalz2613n7hwp9kaq::84rpjv71a9541sp55kvf8x0v1: \"/indx.html\": not found",
    "exit": 1,
    "varies": [
     "참조 ID"
@@ -304,7 +304,7 @@
   "l-stale": {
    "kind": "ok",
    "cmd": "docker inspect -f '컨테이너가 쓰는 이미지 {{printf \"%.19s\" .Image}}' dacedu-page\ndocker image inspect -f '지금 dacedu-page 이미지 {{printf \"%.19s\" .Id}}' dacedu-page",
-   "out": "컨테이너가 쓰는 이미지 sha256:6432090bc82e\n지금 dacedu-page 이미지 sha256:ef6d414eb96c",
+   "out": "컨테이너가 쓰는 이미지 sha256:0915e7a2e420\n지금 dacedu-page 이미지 sha256:ecd7196389de",
    "exit": 0,
    "varies": [
     "이미지 ID"

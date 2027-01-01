@@ -8,7 +8,20 @@ export interface Status { engine: 'not-installed' | 'stopped' | 'no-permission' 
 export const statusStore = store<Status | null>(null);
 /** DAC's own server did not answer the last status request: whatever the strip says about the Engine is old. */
 export const statusLost = store(false);
-export async function refreshStatus(fresh = false) { try { statusStore.set(await get<Status>('/status' + (fresh ? '?fresh=1' : ''))); statusLost.set(false); } catch { statusLost.set(true); } }
+let serial = 0, reading = false;
+export async function refreshStatus(fresh = false) {
+  if (reading && !fresh) return;
+  const id = ++serial;
+  reading = true;
+  try {
+    const s = await get<Status>('/status' + (fresh ? '?fresh=1' : ''));
+    if (id !== serial) return;
+    const old = statusStore.get();
+    if (JSON.stringify(old) !== JSON.stringify(s)) statusStore.set(s);
+    statusLost.set(false);
+  } catch { if (id === serial) statusLost.set(true); }
+  finally { if (id === serial) reading = false; }
+}
 export function useStatus() {
   const s = statusStore.use();
   useEffect(() => { if (!statusStore.get()) refreshStatus(); }, []);

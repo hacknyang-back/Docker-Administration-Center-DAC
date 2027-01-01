@@ -18,7 +18,7 @@ type IFilter = 'all' | 'used' | 'unused' | 'dangling';
 function List() {
   useT();
   const { data, error, reload } = useApi<any[]>('/docker/images/json', 8000);
-  const { data: cs } = useApi<any[]>('/docker/containers/json?all=1');
+  const { data: cs } = useApi<any[]>('/docker/containers/json?all=1', 5000);
   const [pull, setPull] = useState('');
   const [q, setQ] = useState('');
   const [f, setF] = useState<IFilter>('all');
@@ -64,7 +64,7 @@ function List() {
             {data && all.length > 0 && !rows.length && <div className="state"><h3>{tr('조건에 맞는 이미지가 없습니다', 'No images match')}</h3><button className="btn sm" onClick={() => { setQ(''); setF('all'); }}>{tr('검색·필터 초기화', 'Reset search and filter')}</button></div>}
           </div>}
           {pager}
-          <div className="row small muted" style={{ padding: '10px 12px', borderTop: '1px solid var(--border)' }}><span>{tr(`합계 ${data ? fmtBytes(total) : '—'} (공유 레이어 포함 — 실제 디스크 사용은 대시보드의 system df 참고)`, `Total ${data ? fmtBytes(total) : '—'} (shared layers counted per image; see system df on the dashboard for real disk use)`)}</span><span className="spacer" /><RealBadge /></div>
+          <div className="row small muted" style={{ padding: '10px 12px', borderTop: '1px solid var(--border)' }}><span>{tr(`합계 ${data ? fmtBytes(total) : '—'} (공유 레이어 포함 — system df의 저장 방식별 집계와 다를 수 있음)`, `Total ${data ? fmtBytes(total) : '—'} (shared layers counted per image; system df accounting depends on the storage backend)`)}</span><span className="spacer" /><RealBadge /></div>
         </Card>
         <div className="col" style={{ gap: 16 }}>
           <HubSearch onPick={(n) => setPull(n)} />
@@ -111,9 +111,9 @@ export function HubSearch({ onPick }: { onPick: (name: string) => void }) {
 }
 
 function Detail({ ref_ }: { ref_: string }) {
-  const { data: img, error } = useApi<any>(`/docker/images/${encodeURIComponent(ref_)}/json`);
-  const { data: hist } = useApi<any[]>(`/docker/images/${encodeURIComponent(ref_)}/history`);
-  const { data: cs } = useApi<any[]>('/docker/containers/json?all=1');
+  const { data: img, error } = useApi<any>(`/docker/images/${encodeURIComponent(ref_)}/json`, 5000);
+  const { data: hist, error: historyError } = useApi<any[]>(img?.Id ? `/docker/images/${encodeURIComponent(img.Id)}/history` : null);
+  const { data: cs } = useApi<any[]>('/docker/containers/json?all=1', 5000);
   const [tab, setTab] = useState<'layers' | 'meta' | 'inspect' | 'index'>('layers');
   const [target, setTarget] = useState('');
   const [run, setRun] = useState(false);
@@ -130,8 +130,9 @@ function Detail({ ref_ }: { ref_: string }) {
       <div className="grid g-side">
         <div className="col" style={{ gap: 16 }}>
           <Tabs tabs={[['layers', `레이어·History (${hist?.length ?? 0})`], ['meta', '메타데이터'], ['index', '이미지 인덱스'], ['inspect', 'Inspect']]} value={tab} onChange={setTab} />
-          {tab === 'layers' && <Card title="레이어를 만든 Dockerfile 명령 (docker image history --no-trunc)" extra={<RealBadge />}>
+          {tab === 'layers' && <Card title="이미지 기록 · docker image history --no-trunc" extra={<RealBadge />}>
             <div className="col" style={{ gap: 3 }}>
+              {!hist && <p>{historyError?.message || tr('기록 조회 중…', 'Loading history…')}</p>}
               {(hist ?? []).map((h, i) => {
                 const by = (h.CreatedBy ?? '').replace(/^\/bin\/sh -c #\(nop\)\s*/, '').replace(/^\|\d+ .*? \/bin\/sh -c /, 'RUN ').replace(/^\/bin\/sh -c /, 'RUN ');
                 return <div key={i} className="row" style={{ flexWrap: 'nowrap', alignItems: 'stretch', gap: 10 }}>
@@ -141,7 +142,7 @@ function Detail({ ref_ }: { ref_: string }) {
                 </div>;
               })}
             </div>
-            <p className="small muted mt">크기가 있는 줄은 파일시스템을 바꾼 명령(주로 RUN·COPY·ADD, 새 디렉터리를 만든 WORKDIR 등)입니다. 0B 줄은 대개 설정만 바꾸는 명령(ENV, CMD, EXPOSE 등)입니다.</p>
+            <p className="small muted mt">{tr('History는 메타데이터도 포함합니다. 0B만으로 파일 변경을 판정할 수 없습니다. 오른쪽 RootFS는 최종 이미지의 파일시스템 차이 ID입니다. 빌드 캐시는 빌드 로그에서, 컨테이너 쓰기 계층은 docker diff에서 봅니다.', 'History includes metadata. Zero bytes alone cannot establish a filesystem change. RootFS lists final diff IDs. Check build logs for cache hits and docker diff for container writes.')}</p>
           </Card>}
           {tab === 'meta' && <Card title="이미지 설정"><KV rows={[
             ['RepoTags', img.RepoTags?.join(', ')], ['RepoDigests', <code className="small">{img.RepoDigests?.join('\n') || '없음 (로컬 빌드/아직 push 안 함)'}</code>], ['크기', fmtBytes(img.Size)], ['생성', img.Created?.slice(0, 19)],
