@@ -801,12 +801,12 @@
     "docs/TEST_REPORT.md"
   ],
   "release": {
-    "version": "0.5.0",
-    "tag": "v0.5.0",
+    "version": "0.6.0",
+    "tag": "v0.6.0",
     "date": "2027-01-02",
     "basedOn": "b7f5d88",
-    "sourceFiles": 327,
-    "sourceDigest": "sha256:39676409d5e4437cfc2a9844b86f3434fa9e0791b36fbc4608c2271ec90c43ad",
+    "sourceFiles": 330,
+    "sourceDigest": "sha256:a8ca611ab09d9054f5dc6f1886b4715bd96c41fa643adbd0af1df239f15f839f",
     "changes": "기존 정규 과정에 시점 비교를 추가했다. 지정한 두 실습만 폴더와 Compose 라벨을 대조한다. 고정 시 루프백으로 한 번 요청하고 허용한 표본만 반환한다. 지원하지 않는 context에서 이전 Engine 사용을 막고, 외부 편집을 덮어쓸 때도 해시를 확인한다. 정적 파일 서버의 glob 의존성을 갱신했다.",
     "checks": [
       {
