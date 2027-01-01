@@ -242,9 +242,12 @@ export async function apiRoutes(app: FastifyInstance) {
     if (f.kind === 'missing') return { path, exists: false, hash: null };
     if (f.kind === 'special') throw notPlain(path);
     if (f.kind === 'large') return { path, dir: false, tooLarge: true, size: f.size };
+    const hash = fileHash(f.data);
+    // Keep a content-based check even for same-size, atomically replaced files.
+    if (req.headers['x-dac-file-hash'] === hash) return { path, unchanged: true };
     const content = textOf(f.data);
     if (content === null) return { path, dir: false, binary: true, size: f.data.length };
-    return { path, dir: false, content, size: f.data.length, mtime: f.mtime, hash: fileHash(f.data) };
+    return { path, dir: false, content, size: f.data.length, mtime: f.mtime, hash };
   });
   // Optimistic concurrency: `base` is the hash the editor loaded (null = file did not exist). If the file changed on disk
   // since (vi, git, another tab), reply 409 with the disk copy instead of silently overwriting it. `overwrite` = user chose to.

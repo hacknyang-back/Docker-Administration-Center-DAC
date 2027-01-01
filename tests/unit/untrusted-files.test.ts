@@ -54,6 +54,18 @@ describe('the file editor', () => {
     for (const overwrite of [false, true]) expect((await save({ path: 'a/한글.txt', content: 'x', base: null, overwrite })).statusCode).toBe(415);
     expect(readFileSync(p)).toEqual(cp949);
   });
+  it('returns no duplicate content for the current base and notices a same-size edit', async () => {
+    const path='poll/test.txt';
+    const file=put(path,'old');
+    const url='/api/files?path='+path;
+    const read=async (hash?:string) => (await app.inject({method:'GET',url,headers:hash?{'x-dac-file-hash':hash}:{}})).json();
+    const initial=await read();
+    expect(initial.content).toBe('old');
+    expect(await read(initial.hash)).toEqual({path,unchanged:true});
+    writeFileSync(file,'new');
+    expect((await read(initial.hash)).content).toBe('new');
+    expect((await save({path,content:'draft',base:initial.hash})).statusCode).toBe(409);
+  });
   it('a UTF-8 file keeps its byte order mark, its permissions and its inode', async () => {
     const p = put('a/b.txt', '\uFEFF가\n'); chmodSync(p, 0o640); const ino = statSync(p).ino;
     const r = (await get('/files?path=a/b.txt')).json(); expect(r.content).toBe('\uFEFF가\n');

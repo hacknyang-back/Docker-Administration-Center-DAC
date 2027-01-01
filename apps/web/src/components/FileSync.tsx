@@ -2,7 +2,7 @@
 // clean editor → silently follow the disk; dirty editor → show a conflict bar, never overwrite without the user's choice.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lineDiff } from '../../../../packages/lint/diff';
-import { fmtBytes, get, put, ApiError } from '../lib/api';
+import { fmtBytes, http, put, ApiError } from '../lib/api';
 import { diskOf, stampOf, type Blocked, type Disk } from '../lib/disk';
 import { tr } from '../lib/i18n';
 import { toast } from '../lib/state';
@@ -20,7 +20,7 @@ export function useFile(path: string, starter = '') {
   const opened = useRef(false);
   const [readFailed, setReadFailed] = useState(false);
   const st = useRef({ text, saved }); st.current = { text, saved };
-  const read = async (): Promise<Disk> => diskOf(await get(`/files?path=${encodeURIComponent(path)}`));
+  const read = (hash?: string) => http('GET', `/files?path=${encodeURIComponent(path)}`, undefined, hash);
   const adopt = (d: Disk) => {
     base.current = d.hash; seen.current = stampOf(d); setExists(d.exists); setExternal(null); setBlocked(d.blocked ? { why: d.blocked, size: d.size } : null);
     if (d.exists) opened.current = true;
@@ -33,9 +33,11 @@ export function useFile(path: string, starter = '') {
       pending = true;
       const generation = revision.current;
       try {
-        const d = await read();
+        const response = await read(initial ? undefined : base.current ?? undefined);
         if (!alive || generation !== revision.current) return;
         setReadFailed(false);
+        if (response.unchanged) { setExternal(null); return; }
+        const d = diskOf(response);
         if (initial) { initial = false; adopt(d); return; }
         if (stampOf(d) === seen.current) { setExternal(null); return; }
         const { text: cur, saved: sv } = st.current;
@@ -48,9 +50,10 @@ export function useFile(path: string, starter = '') {
       } finally { pending = false; }
     };
     refresh();
-    const t = setInterval(refresh, 3000);
+    const t = setInterval(refresh, 1500);
     document.addEventListener('visibilitychange', refresh);
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', refresh); };
+    window.addEventListener('focus', refresh);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [path]);
   /** Throws on conflict (caller should stop, e.g. not run `compose up` on a stale file). */
   const save = useCallback(async (overwrite = false) => {
@@ -65,7 +68,7 @@ export function useFile(path: string, starter = '') {
       base.current = r.hash; seen.current = `#${r.hash}`; opened.current = true; setSaved(content); setExists(true); setExternal(null);
       if (st.current.text !== content) throw new Error(tr('저장 중 편집한 내용이 남았습니다', 'New edits remain unsaved'));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) { const d = await read(); setExternal(d); }
+      if (e instanceof ApiError && e.status === 409) { setExternal(diskOf(await read())); }
       throw e;
     } finally { saving.current = false; }
   }, [path, external]);

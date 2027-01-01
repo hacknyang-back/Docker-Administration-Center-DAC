@@ -6,9 +6,9 @@ import { authHeaders, signedOut, wsProtocols } from './session';
 
 export class ApiError extends Error { status: number; code: string; jobId?: string; constructor(m: string, s: number, c: string, j?: string) { super(m); this.status = s; this.code = c; this.jobId = j; } }
 
-export async function http<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+export async function http<T = any>(method: string, url: string, body?: unknown, fileHash?: string): Promise<T> {
   const auth = authHeaders();
-  const r = await fetch('/api' + url, { method, headers: { ...auth, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit' });
+  const r = await fetch('/api' + url, { method, headers: { ...auth, ...(fileHash ? { 'X-DAC-File-Hash': fileHash } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'omit' });
   const text = await r.text();
   let j: any = null; try { j = text ? JSON.parse(text) : null; } catch { j = text; }
   if (r.status === 401 && j?.error === 'login_required' && auth.Authorization === authHeaders().Authorization) signedOut.set(true); // not for a late answer from before another tab signed in
