@@ -1,3 +1,42 @@
+# HackNyang DAC · Dock · 독
+
+**Compose에서 파일을 고친 뒤 컨테이너 응답이 그대로인 이유를 추적합니다.**
+
+[다운로드 v0.6.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.6.0)　·　Ubuntu　·　[English](README.en.md)
+
+**빠른 시작**　소스 압축을 풀고 실습용 Ubuntu에서 install.sh와 run.sh를 차례로 실행합니다.
+
+17단원 중 11단원의 앱과 DB를 띄우고 같은 요청으로 재시작과 재생성을 비교하세요.
+
+<p align="center"><img src="docs/screenshots/v0.6.0/comparison.png" width="620" alt="HackNyang DAC · Dock · 독 — Compose에서 파일을 고친 뒤 컨테이너 응답이 그대로인 이유를 추적합니다."></p>
+
+<details>
+<summary><strong>설치 파일과 SHA-256</strong></summary>
+
+#### [v0.6.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.6.0) · 2027-01-01 UTC
+
+- [dac-dock-v0.6.0-source.tar.gz](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/dac-dock-v0.6.0-source.tar.gz)  
+  SHA-256 `878c3b159916964c78cf9b131cc99ec0778af5246080515e53f0b659fc48a281`
+
+[dac-dock-v0.6.0-files.sha256](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/dac-dock-v0.6.0-files.sha256) · [SHA256SUMS](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/SHA256SUMS)
+
+실행 전 받은 파일의 SHA-256을 위 값과 대조하세요.
+
+</details>
+
+<details>
+<summary><strong>검증 결과와 한계 · 개발 기록</strong></summary>
+
+실제 Docker에서 외부 생성 표시 p95가 4,852→56ms로 줄었습니다. 판별 6회라 p95가 최댓값과 같고 다중 사용자 결과는 없습니다.
+
+[설치·사용](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/STUDENT_INSTALL_KO.md) · [검증](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/TEST_REPORT.md) · [개발 기록](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/CHANGELOG.md) · [계획·남은 검증](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/ROADMAP.md)
+
+</details>
+
+---
+
+> **상세 사용법과 개발 기록**
+
 <div align="center">
 
 <img src="assets/brand/dock.png" alt="HackNyang DAC의 고양이 독(Dock): 머리에 상자를 얹고 책상에서 컨테이너를 정리하는 모습" width="128">
@@ -18,44 +57,6 @@
 [핵심 차별점](#핵심-차별점) · [주요 기능](#주요-기능) · [아키텍처](#제품-아키텍처) · [화면](#화면-둘러보기) · [검증 성과](#검증-성과) · [Security & Trust](#security--trust) · [진행도](#개발-진행도) · [빠른 시작](#빠른-시작) · [문서](#문서)
 
 </div>
-
-[English](README.en.md)　/　**HackNyang**　/　정식판
-
-## DAC · Dock · Ubuntu
-
-**Compose에서 파일을 고친 뒤 컨테이너 응답이 그대로인 이유를 추적합니다.**
-
-17단원 중 11단원의 앱과 DB를 띄우고 같은 요청으로 재시작과 재생성을 비교하세요.
-
-[설치·사용](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/STUDENT_INSTALL_KO.md) · [검증](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/TEST_REPORT.md) · [개발 기록](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/CHANGELOG.md) · [계획·남은 검증](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/blob/1fbfc58ac538789245ff85ecbfabd029006ef317/docs/ROADMAP.md)
-
-<details>
-<summary>화면 보기 · DAC · Dock · v0.6.0</summary>
-
-![DAC · Dock — Compose에서 파일을 고친 뒤 컨테이너 응답이 그대로인 이유를 추적합니다.](docs/screenshots/v0.6.0/comparison.png)
-
-</details>
-
-### 설치와 다운로드
-
-소스 압축을 풀고 실습용 Ubuntu에서 install.sh와 run.sh를 차례로 실행합니다.
-
-#### [v0.6.0](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/tag/v0.6.0) · 2027-01-01 UTC
-
-- [dac-dock-v0.6.0-source.tar.gz](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/dac-dock-v0.6.0-source.tar.gz)  
-  SHA-256 `878c3b159916964c78cf9b131cc99ec0778af5246080515e53f0b659fc48a281`
-
-[dac-dock-v0.6.0-files.sha256](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/dac-dock-v0.6.0-files.sha256) · [SHA256SUMS](https://github.com/hacknyang-back/Docker-Administration-Center-DAC/releases/download/v0.6.0/SHA256SUMS)
-
-실행 전 파일별 SHA-256을 위 GitHub 릴리스 값과 대조하세요.
-
-### 확인한 범위와 한계
-
-실제 Docker에서 외부 생성 표시 p95가 4,852→56ms로 줄었습니다. 판별 6회라 p95가 최댓값과 같고 다중 사용자 결과는 없습니다.
-
-위 근거는 링크한 발행판 기준입니다. 아래에는 기본 브랜치의 상세 사용법과 이전 판의 기록이 포함될 수 있습니다.
-
----
 
 ## 파일도 바꿨고 재시작도 했는데 왜 예전 화면이 나오지?
 
